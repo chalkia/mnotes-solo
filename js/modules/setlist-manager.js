@@ -399,9 +399,11 @@ window.mNotes.ui.setlists = window.mNotes.ui.setlists || {};
         ui.updateButtons();
 
         const btnEmptyTrash = document.getElementById('btnEmptyTrash');
+        const btnEmptyTrashDrawer = document.getElementById('btnEmptyTrashDrawer');
         const setlistArea = document.getElementById('setlist-controls');
         const isTrash = (viewMode === 'setlist' && currentSetlistName === "🗑️ Κάδος");
-        if (btnEmptyTrash) btnEmptyTrash.style.display = isTrash ? 'inline-flex' : 'none'; 
+        if (btnEmptyTrash) btnEmptyTrash.style.display = isTrash ? 'inline-flex' : 'none';
+        if (btnEmptyTrashDrawer) btnEmptyTrashDrawer.style.display = isTrash ? 'flex' : 'none';
         if (setlistArea) {
             if (isTrash) setlistArea.classList.add('trash-mode');
             else setlistArea.classList.remove('trash-mode');
@@ -604,6 +606,7 @@ window.mNotes.ui.setlists = window.mNotes.ui.setlists || {};
         const libCtrl = document.getElementById('library-controls');
         const setCtrl = document.getElementById('setlist-controls');
         const btnEmptyTrash = document.getElementById('btnEmptyTrash');
+        const btnEmptyTrashDrawer = document.getElementById('btnEmptyTrashDrawer');
 
         if (mode === 'setlist') {
             if(libCtrl) libCtrl.style.display = 'none';
@@ -616,6 +619,7 @@ window.mNotes.ui.setlists = window.mNotes.ui.setlists || {};
             if(libCtrl) libCtrl.style.display = 'flex';
             if(setCtrl) setCtrl.style.display = 'none';
             if (btnEmptyTrash) btnEmptyTrash.style.display = 'none';
+            if (btnEmptyTrashDrawer) btnEmptyTrashDrawer.style.display = 'none';
         }
         renderSidebar();
     };

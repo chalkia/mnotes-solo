@@ -699,14 +699,9 @@ window.mNotes.ui.library = window.mNotes.ui.library || {};
     libraryMod.toViewer = function(shouldLoad = true) { 
         if (typeof exitEditor === 'function') exitEditor(); 
         if (isMobileView()) {
-            const drawerBtns = document.querySelectorAll('#rightDrawer .drawer-section .drawer-btn');
-            if (drawerBtns.length > 0) {
-                drawerBtns.forEach(btn => btn.classList.remove('active'));
-                const stageBtn = Array.from(drawerBtns).find(btn => 
-                    btn.getAttribute('onclick') && btn.getAttribute('onclick').includes("'stage'")
-                );
-                if (stageBtn) stageBtn.classList.add('active');
-            }
+            document.querySelectorAll('#rightDrawer .acc-group').forEach(grp => {
+                grp.classList.toggle('is-current-view', grp.dataset.sec === 'stage');
+            });
         }
     };
 
@@ -730,7 +725,10 @@ window.mNotes.ui.library = window.mNotes.ui.library || {};
         }
         
         if (typeof switchMobileTab === 'function') switchMobileTab(tabName);
-        if (typeof toggleRightDrawer === 'function') toggleRightDrawer();
+        if (typeof window.syncDrawerAccordionToCurrentView === 'function') {
+            window.syncDrawerAccordionToCurrentView(tabName);
+        }
+        if (typeof toggleRightDrawer === 'function') toggleRightDrawer(false);
     };
 
     // --- Aliases ---

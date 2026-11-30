@@ -712,6 +712,18 @@
             } catch (_) {}
         },
 
+        /** Restores saved instrument, starts tuner if stopped, and opens fullscreen overlay. */
+        openBigViewAndStart: async function() {
+            if (!this.elNote) this.initUI();
+            this.restoreInstrument();
+            if (!this.isRunning) {
+                await this.start();
+            }
+            if (this.isRunning) {
+                this.openBigView();
+            }
+        },
+
         closeBigView: function(fromPopState) {
             if (!this.isBigViewOpen) return;
             this.isBigViewOpen = false;

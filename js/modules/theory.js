@@ -76,6 +76,8 @@ window.mNotes.theory = window.mNotes.theory || {};
             el.classList.toggle('is-modified', tModified);
             const box = el.closest('.stepper');
             if (box) box.classList.toggle('is-modified', tModified);
+            const row = el.closest('.stepper-row');
+            if (row) row.classList.toggle('is-modified', tModified);
         });
         [dValC, mValC].forEach(el => {
             if (!el) return;
@@ -83,7 +85,10 @@ window.mNotes.theory = window.mNotes.theory || {};
             el.classList.toggle('is-modified', cModified);
             const box = el.closest('.stepper');
             if (box) box.classList.toggle('is-modified', cModified);
+            const row = el.closest('.stepper-row');
+            if (row) row.classList.toggle('is-modified', cModified);
         });
+        if (typeof window.syncDrawerControlsState === 'function') window.syncDrawerControlsState();
     };
 
     theory.autoCapo = function() {

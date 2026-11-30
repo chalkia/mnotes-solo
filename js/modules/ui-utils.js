@@ -151,9 +151,9 @@ window.mNotes.ui.utils = window.mNotes.ui.utils || {};
         if (tabName === 'stage' && btns[1]) btns[1].classList.add('active');
         if (tabName === 'tools' && btns[2]) btns[2].classList.add('active');
 
-        document.querySelectorAll('.drawer-btn').forEach(btn => btn.classList.remove('active'));
-        const drawerBtn = document.querySelector(`.drawer-btn[onclick*="'${tabName}'"]`);
-        if (drawerBtn) drawerBtn.classList.add('active');
+        document.querySelectorAll('#rightDrawer .acc-group').forEach(grp => {
+            grp.classList.toggle('is-current-view', grp.dataset.sec === tabName);
+        });
 
         document.querySelectorAll('.floating-window').forEach(fw => {
             fw.style.display = (tabName === 'stage') ? 'flex' : 'none';
@@ -334,28 +334,93 @@ window.mNotes.ui.utils = window.mNotes.ui.utils || {};
         handle.addEventListener('pointercancel', endDrag);
     };
 
-    utilsMod.toggleRightDrawer = function() {
-        if (utilsMod.isDraggingHandle || utilsMod.justDraggedHandle) return;
+    utilsMod.getCurrentMobileSection = function() {
+        if (document.getElementById('rhythmTools')?.classList.contains('mobile-view-active')) return 'tools';
+        if (document.getElementById('sidebar')?.classList.contains('mobile-view-active')) return 'library';
+        return 'stage';
+    };
+
+    utilsMod.setDrawerAccordionOpen = function(secName, expand) {
+        const groups = Array.from(document.querySelectorAll('#rightDrawer .acc-group'));
+        groups.forEach(grp => {
+            const isTarget = grp.dataset.sec === secName;
+            const shouldOpen = isTarget ? !!expand : false;
+            grp.classList.toggle('is-expanded', shouldOpen);
+            const tBtn = grp.querySelector('.acc-toggle-btn');
+            if (tBtn) tBtn.setAttribute('aria-expanded', shouldOpen ? 'true' : 'false');
+        });
+    };
+
+    utilsMod.syncDrawerAccordionToCurrentView = function(explicitSec) {
+        const cur = explicitSec || utilsMod.getCurrentMobileSection();
+        document.querySelectorAll('#rightDrawer .acc-group').forEach(grp => {
+            grp.classList.toggle('is-current-view', grp.dataset.sec === cur);
+        });
+        utilsMod.setDrawerAccordionOpen(cur, true);
+    };
+
+    utilsMod.toggleDrawerAccordion = function(secName) {
+        const grp = document.querySelector(`#rightDrawer .acc-group[data-sec="${secName}"]`);
+        if (!grp) return;
+        const willOpen = !grp.classList.contains('is-expanded');
+        utilsMod.setDrawerAccordionOpen(secName, willOpen);
+    };
+
+    utilsMod.switchDrawerSectionNav = function(secName) {
+        if (!isMobileView()) return;
+        if (secName === 'stage' && typeof currentSongId !== 'undefined' && currentSongId) {
+            const titleEl = document.getElementById('mainAppTitle');
+            if (!titleEl || titleEl.innerText.trim() === '') {
+                if (typeof loadSong === 'function') loadSong(currentSongId);
+            }
+        }
+        utilsMod.switchMobileTab(secName);
+        utilsMod.syncDrawerAccordionToCurrentView(secName);
+        if (typeof window.syncDrawerControlsState === 'function') window.syncDrawerControlsState();
+    };
+
+    utilsMod.closeRightDrawerIfOpen = function() {
+        const d = document.getElementById('rightDrawer');
+        if (d && d.classList.contains('open')) {
+            utilsMod.toggleRightDrawer(false);
+        }
+    };
+
+    utilsMod.openTunerBigFromDrawer = function() {
+        utilsMod.closeRightDrawerIfOpen();
+        if (window.ChromaticTuner && typeof window.ChromaticTuner.openBigViewAndStart === 'function') {
+            window.ChromaticTuner.openBigViewAndStart();
+        }
+    };
+
+    utilsMod.toggleRightDrawer = function(forceState) {
+        if (typeof forceState !== 'boolean' && (utilsMod.isDraggingHandle || utilsMod.justDraggedHandle)) return;
         const d = document.getElementById('rightDrawer'); if(!d) return;
+        const bd = document.getElementById('drawerBackdrop');
         const isOpen = d.classList.contains('open');
-        
-        if (isOpen) { 
+        const targetOpen = (typeof forceState === 'boolean') ? forceState : !isOpen;
+        if (targetOpen === isOpen) return;
+
+        if (!targetOpen) {
             d.classList.remove('open');
+            if (bd) bd.classList.remove('is-open');
             document.removeEventListener('click', utilsMod.closeDrawerOutside);
             if (window.mNotes?.ui?.assets?.stopActiveRecordingAndTeardown) {
                 window.mNotes.ui.assets.stopActiveRecordingAndTeardown(false);
             }
-        } 
-        else { 
-            d.classList.add('open'); 
-            setTimeout(() => { document.addEventListener('click', utilsMod.closeDrawerOutside); }, 100); 
-            utilsMod.setupDrawerListeners(d); 
+        } else {
+            utilsMod.syncDrawerAccordionToCurrentView();
+            if (typeof window.syncDrawerControlsState === 'function') window.syncDrawerControlsState();
+            d.classList.add('open');
+            if (bd) bd.classList.add('is-open');
+            setTimeout(() => { document.addEventListener('click', utilsMod.closeDrawerOutside); }, 100);
+            utilsMod.setupDrawerListeners(d);
         }
     };
 
     utilsMod.closeDrawerOutside = function(e) {
         const d = document.getElementById('rightDrawer'); const h = document.getElementById('drawerHandle');
-        if (d && d.classList.contains('open') && !d.contains(e.target) && !h.contains(e.target)) { utilsMod.toggleRightDrawer(); }
+        if (d && d.classList.contains('open') && !d.contains(e.target) && (!h || !h.contains(e.target))) { utilsMod.toggleRightDrawer(false); }
     };
 
     utilsMod.setupDrawerListeners = function(drawer) {
@@ -367,9 +432,9 @@ window.mNotes.ui.utils = window.mNotes.ui.utils || {};
             const isLeft = document.body.classList.contains('drawer-left');
             if (Math.abs(diffX) > Math.abs(diffY)) {
                 if (isLeft && diffX < -50) {
-                    utilsMod.toggleRightDrawer();
+                    utilsMod.toggleRightDrawer(false);
                 } else if (!isLeft && diffX > 50) {
-                    utilsMod.toggleRightDrawer();
+                    utilsMod.toggleRightDrawer(false);
                 }
             }
         };
@@ -384,7 +449,8 @@ window.mNotes.ui.utils = window.mNotes.ui.utils || {};
             }
         }
         utilsMod.switchMobileTab(tabName);
-        utilsMod.toggleRightDrawer();
+        utilsMod.syncDrawerAccordionToCurrentView(tabName);
+        utilsMod.toggleRightDrawer(false);
     };
 
     // --- AutoScroll & Bluetooth ---
@@ -1191,6 +1257,11 @@ window.mNotes.ui.utils = window.mNotes.ui.utils || {};
     window.setupGestures = utilsMod.setupGestures;
     window.switchMobileTab = utilsMod.switchMobileTab;
     window.toggleRightDrawer = utilsMod.toggleRightDrawer;
+    window.closeRightDrawerIfOpen = utilsMod.closeRightDrawerIfOpen;
+    window.toggleDrawerAccordion = utilsMod.toggleDrawerAccordion;
+    window.switchDrawerSectionNav = utilsMod.switchDrawerSectionNav;
+    window.syncDrawerAccordionToCurrentView = utilsMod.syncDrawerAccordionToCurrentView;
+    window.openTunerBigFromDrawer = utilsMod.openTunerBigFromDrawer;
     window.applyDrawerHandlePos = utilsMod.applyDrawerHandlePos;
     window.switchDrawerTab = utilsMod.switchDrawerTab;
     utilsMod.updateCompactExpandArrow = function() {

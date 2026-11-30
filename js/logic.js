@@ -4055,7 +4055,7 @@ async function checkMailbox() {
         const mailboxIcon = document.getElementById('btnMailbox');
         if (mailboxIcon) {
             if (window.pendingProposals.length > 0) {
-                mailboxIcon.style.display = 'block'; // Εμφάνιση στο drawer
+                mailboxIcon.style.display = 'flex'; // Εμφάνιση στο drawer
                 const badge = document.getElementById('mailboxBadge');
                 if (badge) badge.innerText = window.pendingProposals.length;
             } else {

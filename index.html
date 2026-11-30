@@ -395,38 +395,6 @@
                 </button>
             </div>
 
-            <div id="drawer-player-controls" class="drawer-section drawer-player-controls-top">
-                <div class="drawer-controls-grid">
-                    <div class="drawer-row">
-                        <span data-i18n="lbl_transpose">Transpose:</span>
-                        <div class="stepper">
-                            <button onclick="transDown()"><i class="fas fa-minus"></i></button>
-                            <span id="drawer-val-t">0</span>
-                            <button onclick="transUp()"><i class="fas fa-plus"></i></button>
-                        </div>
-                    </div>
-                    <div class="drawer-row">
-                        <span data-i18n="lbl_capo_simple">Capo:</span>
-                        <div class="stepper">
-                            <button onclick="capoDown()"><i class="fas fa-minus"></i></button>
-                            <span id="drawer-val-c">0</span>
-                            <button onclick="capoUp()"><i class="fas fa-plus"></i></button>
-                        </div>
-                    </div>
-                </div>
-                <div class="drawer-controls-actions">
-                    <button id="viewModeToggle" class="drawer-btn" onclick="toggleLyricsMode()">
-                        <i class="fas fa-scroll"></i> <span data-i18n="btn_lyrics_mode">Lyrics Mode</span>
-                    </button>
-                    <button class="drawer-btn" onclick="switchToEditor()">
-                        <i class="fas fa-pen"></i> <span data-i18n="btn_edit_song">Edit Song</span>
-                    </button>
-                    <button class="drawer-btn" onclick="showTransferModal()">
-                        <i class="fas fa-paper-plane"></i> <span data-i18n="btn_transfer_share"><span data-i18n="idx_auto_61">Μεταφορά / Κοινοποίηση</span></span>
-                    </button>
-                </div>
-            </div>
-
             <div class="col-content tool-panel"
                 style="padding: 10px; display: flex; flex-direction: column; gap: 10px; flex:1; min-height:0; overflow-y:auto;">
 
@@ -1266,47 +1234,151 @@
 
         <div id="drawerHandle" class="stage-round-ctl" onclick="toggleRightDrawer()"><i class="fas fa-chevron-left"></i></div>
 
-        <aside id="rightDrawer" class="right-drawer">
-            <div class="drawer-header">
-                <span style="font-weight:bold; color:var(--accent);" data-i18n="title_menu">MENU</span>
-                <button type="button" onclick="toggleRightDrawer()" class="modal-close drawer-close" aria-label="Κλείσιμο"><i class="fas fa-times"></i></button>
+        <aside id="rightDrawer" class="right-drawer" aria-label="Πλαϊνό μενού" data-i18n-aria="title_menu">
+            <div class="drawer-header drawer-top">
+                <span class="drawer-top-title" data-i18n="title_menu">ΜΕΝΟΥ</span>
+                <button id="btnCloseDrawer" type="button" onclick="toggleRightDrawer(false)" class="modal-close drawer-close" data-i18n-aria="btn_close" aria-label="Κλείσιμο"><i class="fas fa-times"></i></button>
             </div>
 
-            <div class="drawer-section">
-                <label data-i18n="lbl_navigation">NAVIGATION</label>
-                <button class="drawer-btn active" onclick="switchDrawerTab('library')">
-                    <i class="fas fa-list"></i> <span data-i18n="tab_library">Library</span>
-                </button>
-                <button class="drawer-btn" onclick="switchDrawerTab('stage')">
-                    <i class="fas fa-microphone-alt"></i> <span data-i18n="mob_stage">Stage</span>
-                </button>
-                <button class="drawer-btn" onclick="switchDrawerTab('tools')">
-                    <i class="fas fa-toolbox"></i> <span data-i18n="mob_rhythm">Practice Aids</span>
-                </button>
+            <div class="drawer-scroll">
+                <section class="acc-group" id="accStage" data-sec="stage">
+                    <div class="acc-header">
+                        <button type="button" class="acc-nav-btn" data-nav="stage" onclick="switchDrawerSectionNav('stage')">
+                            <i class="fas fa-microphone-alt" aria-hidden="true"></i>
+                            <span data-i18n="sec_stage">Σκηνή</span>
+                        </button>
+                        <button type="button" class="acc-toggle-btn" data-toggle="stage" onclick="toggleDrawerAccordion('stage')" aria-expanded="false" data-i18n-aria="aria_toggle_stage" aria-label="Άνοιγμα ενότητας Σκηνή">
+                            <i class="fas fa-chevron-down" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                    <div class="acc-body" id="drawer-player-controls">
+                        <div class="key-preview-pill" id="drawerKeyPreviewPill" style="display:none;">
+                            <span data-i18n="lbl_key_preview">Τονικότητα</span>
+                            <span id="drawerKeyPreviewText">-</span>
+                        </div>
+                        <div class="drawer-row stepper-row" id="drawerRowTranspose">
+                            <span class="stepper-lbl" data-i18n="lbl_transpose">Τόνος:</span>
+                            <div class="stepper stepper-ctl">
+                                <button id="btnTransDownDrawer" type="button" class="step-btn" onclick="transDown()" aria-label="Τόνος μείον"><i class="fas fa-minus" aria-hidden="true"></i></button>
+                                <span id="drawer-val-t" class="step-val">0</span>
+                                <button id="btnTransUpDrawer" type="button" class="step-btn" onclick="transUp()" aria-label="Τόνος συν"><i class="fas fa-plus" aria-hidden="true"></i></button>
+                            </div>
+                        </div>
+                        <div class="drawer-row stepper-row" id="drawerRowCapo">
+                            <span class="stepper-lbl" data-i18n="lbl_capo_simple">Capo:</span>
+                            <div class="stepper stepper-ctl">
+                                <button id="btnCapoDownDrawer" type="button" class="step-btn" onclick="capoDown()" aria-label="Capo μείον"><i class="fas fa-minus" aria-hidden="true"></i></button>
+                                <span id="drawer-val-c" class="step-val">0</span>
+                                <button id="btnCapoUpDrawer" type="button" class="step-btn" onclick="capoUp()" aria-label="Capo συν"><i class="fas fa-plus" aria-hidden="true"></i></button>
+                            </div>
+                        </div>
+                        <button id="viewModeToggle" type="button" class="drawer-btn" onclick="toggleLyricsMode(); closeRightDrawerIfOpen();">
+                            <i class="fas fa-scroll" aria-hidden="true"></i>
+                            <span data-i18n="btn_lyrics_mode">Λειτουργία Στίχων</span>
+                        </button>
+                        <button id="btnToggleSplitMobile" type="button" class="drawer-btn" onclick="toggleSongSplit(); closeRightDrawerIfOpen();">
+                            <span class="drawer-btn-icon" id="drawerSplitIcon" aria-hidden="true"></span>
+                            <span data-i18n="lbl_split_mode">Διαχωρισμός</span>
+                            <span class="drawer-btn-sub" id="drawerSplitSub"></span>
+                        </button>
+                        <div class="drawer-split-pair">
+                            <button id="btnEditSongDrawer" type="button" class="drawer-btn center" onclick="switchToEditor()">
+                                <i class="fas fa-pen" aria-hidden="true"></i>
+                                <span data-i18n="btn_edit_song">Επεξεργασία</span>
+                            </button>
+                            <button id="btnTransferDrawer" type="button" class="drawer-btn center" data-pro-only onclick="closeRightDrawerIfOpen(); showTransferModal();">
+                                <i class="fas fa-paper-plane" aria-hidden="true"></i>
+                                <span data-i18n="btn_transfer_short">Μεταφορά</span>
+                            </button>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="acc-group" id="accLibrary" data-sec="library">
+                    <div class="acc-header">
+                        <button type="button" class="acc-nav-btn" data-nav="library" onclick="switchDrawerSectionNav('library')">
+                            <i class="fas fa-list" aria-hidden="true"></i>
+                            <span data-i18n="tab_library">Βιβλιοθήκη</span>
+                        </button>
+                        <button type="button" class="acc-toggle-btn" data-toggle="library" onclick="toggleDrawerAccordion('library')" aria-expanded="false" data-i18n-aria="aria_toggle_library" aria-label="Άνοιγμα ενότητας Βιβλιοθήκη">
+                            <i class="fas fa-chevron-down" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                    <div class="acc-body">
+                        <button id="btnNewSongDrawer" type="button" class="drawer-btn" onclick="closeRightDrawerIfOpen(); createNewSong();">
+                            <i class="fas fa-plus" aria-hidden="true"></i>
+                            <span data-i18n="btn_new_song">Νέο τραγούδι</span>
+                        </button>
+                        <button id="btnImportDrawer" type="button" class="drawer-btn" onclick="closeRightDrawerIfOpen(); document.getElementById('importChoiceModal').style.display='flex';">
+                            <i class="fas fa-file-upload" aria-hidden="true"></i>
+                            <span data-i18n="btn_import">Εισαγωγή</span>
+                        </button>
+                        <button id="btnExportDrawer" type="button" class="drawer-btn" onclick="closeRightDrawerIfOpen(); exportJSON();">
+                            <i class="fas fa-download" aria-hidden="true"></i>
+                            <span data-i18n="btn_export_short">Εξαγωγή</span>
+                        </button>
+                        <button id="btnLangDrawer" type="button" class="drawer-btn" onclick="toggleLanguage();">
+                            <i class="fas fa-globe" aria-hidden="true"></i>
+                            <span data-i18n="lbl_language">Γλώσσα</span>
+                            <span class="drawer-btn-sub" id="btnLangDrawerSub">EL</span>
+                        </button>
+                        <button id="btnEmptyTrashDrawer" type="button" class="drawer-btn danger" style="display:none;" onclick="closeRightDrawerIfOpen(); emptyTrashSetlist();">
+                            <i class="fas fa-trash-alt" aria-hidden="true"></i>
+                            <span data-i18n="btn_empty_trash">Άδειασμα Κάδου</span>
+                        </button>
+                    </div>
+                </section>
+
+                <section class="acc-group" id="accTools" data-sec="tools">
+                    <div class="acc-header">
+                        <button type="button" class="acc-nav-btn" data-nav="tools" onclick="switchDrawerSectionNav('tools')">
+                            <i class="fas fa-toolbox" aria-hidden="true"></i>
+                            <span data-i18n="mob_rhythm">Βοηθήματα</span>
+                        </button>
+                        <button type="button" class="acc-toggle-btn" data-toggle="tools" onclick="toggleDrawerAccordion('tools')" aria-expanded="false" data-i18n-aria="aria_toggle_tools" aria-label="Άνοιγμα ενότητας Βοηθήματα">
+                            <i class="fas fa-chevron-down" aria-hidden="true"></i>
+                        </button>
+                    </div>
+                    <div class="acc-body">
+                        <button id="btnTunerDrawer" type="button" class="drawer-btn" onclick="openTunerBigFromDrawer();">
+                            <i class="fas fa-bullseye" aria-hidden="true"></i>
+                            <span data-i18n="lbl_tuner_menu">Κουρδιστήρι</span>
+                            <i class="fas fa-expand drawer-btn-sub" aria-hidden="true"></i>
+                        </button>
+                        <button id="btnForgetSongTimingDrawer" type="button" class="drawer-btn" onclick="forgetCurrentSongTiming(); closeRightDrawerIfOpen();" data-i18n-title="btn_forget_timing_title" title="Καθαρισμός μαθημένου χρόνου ώστε να επανυπολογιστεί αυτόματα η κύλιση">
+                            <i class="fas fa-eraser" aria-hidden="true"></i>
+                            <span data-i18n="btn_forget_timing_full">Επανυπολογισμός χρόνου κύλισης</span>
+                        </button>
+                        <button id="btnSettingsDrawer" type="button" class="drawer-btn" onclick="closeRightDrawerIfOpen(); openSettings();">
+                            <i class="fas fa-cog" aria-hidden="true"></i>
+                            <span data-i18n="title_settings">Ρυθμίσεις</span>
+                        </button>
+                    </div>
+                </section>
             </div>
 
-            <div class="drawer-section" style="margin-top:auto; border-top:1px solid #333; padding-top:10px;">
-                <button id="btnMStudioDrawer" data-pro-only class="drawer-btn" onclick="openMStudio()" style="border: 1px solid var(--accent); margin-bottom: 6px;">
-                    <i class="fas fa-sliders-h" style="color: var(--accent);"></i>
+            <div class="drawer-footer">
+                <button id="btnMStudioDrawer" type="button" data-pro-only class="drawer-btn drawer-mstudio-btn" onclick="closeRightDrawerIfOpen(); openMStudio();">
+                    <i class="fas fa-sliders-h" style="color: var(--accent);" aria-hidden="true"></i>
                     <span>mStudio</span>
                     <span id="lockStudioIconMobile" style="display: inline-flex; align-items: center; gap: 4px; margin-left: auto;">
-                        <i class="fas fa-lock" style="font-size: 0.72rem; color: var(--text-muted);"></i>
-                        <span style="font-size: 0.62rem; font-weight: 700; padding: 1px 4px; border-radius: 4px; background: var(--accent); color: #000; letter-spacing: 0.4px; line-height: 1.2;">PRO</span>
+                        <i class="fas fa-lock" style="font-size: 0.72rem; color: var(--text-muted);" aria-hidden="true"></i>
+                        <span class="pro-pill">PRO</span>
                     </span>
                 </button>
-                <button id="btnMailbox" data-pro-only class="drawer-btn" onclick="showMailboxModal()" style="display:none; color:var(--accent);">
-                    <i class="fas fa-inbox"></i> <span data-i18n="btn_mailbox"><span data-i18n="idx_auto_60">Προτάσεις</span></span>
-                    <span id="mailboxBadge" style="background:red; color:white; border-radius:50%; padding:2px 6px; font-size:0.7rem; margin-left:auto;">1</span>
+                <button id="btnMailbox" type="button" data-pro-only class="drawer-btn" onclick="closeRightDrawerIfOpen(); showMailboxModal();" style="display:none; color:var(--accent);">
+                    <i class="fas fa-inbox" aria-hidden="true"></i>
+                    <span data-i18n="btn_mailbox"><span data-i18n="idx_auto_60">Προτάσεις</span></span>
+                    <span id="mailboxBadge" class="badge-count">1</span>
                 </button>
-                <button class="drawer-btn" onclick="openSettings()">
-                    <i class="fas fa-cog"></i> <span data-i18n="title_settings">Settings</span>
-                </button>
-                <button id="btnAuthDrawer" data-pro-only class="drawer-btn"
-                    onclick="document.getElementById('authModal').style.display='flex'">
-                    <i class="fas fa-user"></i> <span data-i18n="btn_account">Account</span>
+                <button id="btnAuthDrawer" type="button" data-pro-only class="drawer-btn"
+                    onclick="closeRightDrawerIfOpen(); document.getElementById('authModal').style.display='flex';">
+                    <i class="fas fa-user" aria-hidden="true"></i>
+                    <span data-i18n="btn_account">Λογαριασμός</span>
                 </button>
             </div>
         </aside>
+        <div id="drawerBackdrop" class="drawer-backdrop" onclick="toggleRightDrawer(false)"></div>
 
         <div id="mediaOverlay" class="media-overlay" style="display:none;" onclick="closeMediaOverlay()">
             <button class="close-overlay-btn" onclick="closeMediaOverlay()">&times;</button>
@@ -1822,61 +1894,61 @@
 
 
         <script src="js/sortable.min.js"></script>
-        <script src="js/edition.js?v=2.8.5T.261126"></script>
-        <script src="js/config.js?v=2.8.5T.261126"></script>
+        <script src="js/edition.js?v=2.8.6T.011226"></script>
+        <script src="js/config.js?v=2.8.6T.011226"></script>
         <script src="js/supabase.min.js"></script>
         <script src="libs/jspdf.umd.min.js"></script>
         <script src="libs/pdf.min.js"></script>
         <script src="libs/abcjs-basic-min.js"></script>
         <link rel="stylesheet" href="libs/abcjs-audio.css">
-        <script src="js/data.js?v=2.8.5T.261126"></script>
-        <script src="js/translations.js?v=2.8.5T.261126"></script>
-        <script src="js/storage.js?v=2.8.5T.261126"></script>
+        <script src="js/data.js?v=2.8.6T.011226"></script>
+        <script src="js/translations.js?v=2.8.6T.011226"></script>
+        <script src="js/storage.js?v=2.8.6T.011226"></script>
 
 
-        <script src="js/sample-kit-data.js?v=2.8.5T.261126"></script>
-        <script src="js/universal-percussion-engine.js?v=2.8.5T.261126"></script>
-        <script src="js/custom-kits.js?v=2.8.5T.261126"></script>
-        <script src="js/drum-machine.js?v=2.8.5T.261126"></script>
-        <script src="js/mnotes-rhythm-runtime.js?v=2.8.5T.261126"></script>
+        <script src="js/sample-kit-data.js?v=2.8.6T.011226"></script>
+        <script src="js/universal-percussion-engine.js?v=2.8.6T.011226"></script>
+        <script src="js/custom-kits.js?v=2.8.6T.011226"></script>
+        <script src="js/drum-machine.js?v=2.8.6T.011226"></script>
+        <script src="js/mnotes-rhythm-runtime.js?v=2.8.6T.011226"></script>
 
-        <script src="js/modules/ui-dialogs.js?v=2.8.5T.261126"></script>
-        <script src="js/modules/utils.js?v=2.8.5T.261126"></script>
-        <script src="js/modules/setlist-manager.js?v=2.8.5T.261126"></script>
-        <script src="js/modules/assets.js?v=2.8.5T.261126"></script>
-        <script src="js/modules/played-set.js?v=2.8.5T.261126"></script>
-        <script src="js/modules/player.js?v=2.8.5T.261126"></script>
-        <script src="js/modules/editor.js?v=2.8.5T.261126"></script>
-        <script src="js/modules/library.js?v=2.8.5T.261126"></script>
-        <script src="js/modules/settings.js?v=2.8.5T.261126"></script>
-        <script src="js/modules/ui-utils.js?v=2.8.5T.261126"></script>
-        <script src="js/modules/rhythm.js?v=2.8.5T.261126"></script>
-        <script src="js/modules/theory.js?v=2.8.5T.261126"></script>
-        <script src="js/modules/visuals.js?v=2.8.5T.261126"></script>
-        <script src="js/modules/band.js?v=2.8.5T.261126"></script>
-        <script src="js/modules/export.js?v=2.8.5T.261126"></script>
+        <script src="js/modules/ui-dialogs.js?v=2.8.6T.011226"></script>
+        <script src="js/modules/utils.js?v=2.8.6T.011226"></script>
+        <script src="js/modules/setlist-manager.js?v=2.8.6T.011226"></script>
+        <script src="js/modules/assets.js?v=2.8.6T.011226"></script>
+        <script src="js/modules/played-set.js?v=2.8.6T.011226"></script>
+        <script src="js/modules/player.js?v=2.8.6T.011226"></script>
+        <script src="js/modules/editor.js?v=2.8.6T.011226"></script>
+        <script src="js/modules/library.js?v=2.8.6T.011226"></script>
+        <script src="js/modules/settings.js?v=2.8.6T.011226"></script>
+        <script src="js/modules/ui-utils.js?v=2.8.6T.011226"></script>
+        <script src="js/modules/rhythm.js?v=2.8.6T.011226"></script>
+        <script src="js/modules/theory.js?v=2.8.6T.011226"></script>
+        <script src="js/modules/visuals.js?v=2.8.6T.011226"></script>
+        <script src="js/modules/band.js?v=2.8.6T.011226"></script>
+        <script src="js/modules/export.js?v=2.8.6T.011226"></script>
 
-        <script src="js/auth.js?v=2.8.5T.261126"></script>
-        <script src="js/basicmetronome.js?v=2.8.5T.261126"></script>
-        <script src="js/permissions.js?v=2.8.5T.261126"></script>
-        <script src="libs/fflate.min.js?v=2.8.5T.261126-f1612d9"></script>
-        <script src="js/modules/package.js?v=2.8.5T.261126-f1612d9"></script>
-        <script src="js/solo/local-storage-policy.js?v=2.8.5T.261126-f1612d9"></script>
-        <script src="js/solo/local-assets.js?v=2.8.5T.261126-f1612d9"></script>
-        <script src="js/solo/backup.js?v=2.8.5T.261126-f1612d9"></script>
-        <script src="js/solo/messages.js?v=2.8.5T.261126-f1612d9"></script>
-        <script src="js/solo/account.js?v=2.8.5T.261126-f1612d9"></script>
-        <script src="js/logic.js?v=2.8.5T.261126"></script>
-        <script src="js/floating-tools.js?v=2.8.5T.261126"></script>
-        <script src="js/tuner.js?v=2.8.5T.261126"></script>
-        <script src="js/ui.js?v=2.8.5T.261126"></script>
-        <script src="js/release-notes.js?v=2.8.5T.261126"></script>
-        <script src="js/chord-player.js?v=2.8.5T.261126"></script>
-        <script src="js/chords.js?v=2.8.5T.261126"></script>
+        <script src="js/auth.js?v=2.8.6T.011226"></script>
+        <script src="js/basicmetronome.js?v=2.8.6T.011226"></script>
+        <script src="js/permissions.js?v=2.8.6T.011226"></script>
+        <script src="libs/fflate.min.js?v=2.8.6T.011226-fb66f38"></script>
+        <script src="js/modules/package.js?v=2.8.6T.011226-fb66f38"></script>
+        <script src="js/solo/local-storage-policy.js?v=2.8.6T.011226-fb66f38"></script>
+        <script src="js/solo/local-assets.js?v=2.8.6T.011226-fb66f38"></script>
+        <script src="js/solo/backup.js?v=2.8.6T.011226-fb66f38"></script>
+        <script src="js/solo/messages.js?v=2.8.6T.011226-fb66f38"></script>
+        <script src="js/solo/account.js?v=2.8.6T.011226-fb66f38"></script>
+        <script src="js/logic.js?v=2.8.6T.011226"></script>
+        <script src="js/floating-tools.js?v=2.8.6T.011226"></script>
+        <script src="js/tuner.js?v=2.8.6T.011226"></script>
+        <script src="js/ui.js?v=2.8.6T.011226"></script>
+        <script src="js/release-notes.js?v=2.8.6T.011226"></script>
+        <script src="js/chord-player.js?v=2.8.6T.011226"></script>
+        <script src="js/chords.js?v=2.8.6T.011226"></script>
 
-        <script src="js/app.js?v=2.8.5T.261126"></script>
+        <script src="js/app.js?v=2.8.6T.011226"></script>
 
-<script type="module" src="js/chord-assistant.js?v=2.8.5T.261126"></script>
+<script type="module" src="js/chord-assistant.js?v=2.8.6T.011226"></script>
 
         <div id="swUpdateBar" style="display:none;">
             <span>Νέα έκδοση διαθέσιμη</span>

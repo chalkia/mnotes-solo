@@ -361,8 +361,11 @@ window.mNotes.ui.settings = window.mNotes.ui.settings || {};
         });
         var btn = document.getElementById('btnLang'); 
         if(btn) btn.innerHTML = (currentLang === 'en') ? '<i class="fas fa-globe"></i> EN' : '<i class="fas fa-globe"></i> EL'; 
+        var btnDrawerSub = document.getElementById('btnLangDrawerSub');
+        if (btnDrawerSub) btnDrawerSub.textContent = (currentLang === 'en') ? 'English' : 'Ελληνικά';
         if (window.mNotes?.ui?.player?.syncSplitButtons) window.mNotes.ui.player.syncSplitButtons();
         if (window.mNotes?.ui?.player?.syncViewModeButtons) window.mNotes.ui.player.syncViewModeButtons();
+        if (typeof window.syncDrawerControlsState === 'function') window.syncDrawerControlsState();
     };
 
     settingsMod.applyMobileForce = function() {
