@@ -6244,7 +6244,14 @@ body.play-mode #compactBarTwinWarn {
     font-weight: 400;
     font-size: 0.85em;
 }
+.line-row.score-row {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    margin: 6px 0 10px 0;
+}
 .stage-inline-abc {
+    display: block;
     width: 100%;
     max-width: 100%;
     margin: 6px 0 10px 0;
@@ -6253,36 +6260,54 @@ body.play-mode #compactBarTwinWarn {
     background: var(--bg-panel);
     border: 1px solid var(--border-strong, var(--border-color));
     box-sizing: border-box;
-    overflow-x: auto;
+    overflow: hidden;
+    cursor: pointer;
+    transition: border-color 0.15s ease;
+}
+.stage-inline-abc:hover {
+    border-color: var(--accent);
 }
 .stage-inline-abc-title {
     font-size: 0.78rem;
     font-weight: 700;
     color: var(--text-muted);
-    margin-bottom: 4px;
+    margin-bottom: 6px;
     display: flex;
     align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.stage-inline-abc-title-main {
+    display: inline-flex;
+    align-items: center;
     gap: 6px;
+    min-width: 0;
+}
+.stage-inline-abc-expand {
+    font-size: 0.75rem;
+    color: var(--accent);
+    opacity: 0.85;
 }
 .stage-inline-abc-paper {
+    display: block;
     width: 100%;
+    max-width: 100%;
+    background: #ffffff;
+    color: #111827;
+    border-radius: 8px;
+    padding: 6px 8px;
+    box-sizing: border-box;
     overflow-x: auto;
 }
 .stage-inline-abc-paper svg {
+    width: 100%;
     max-width: 100%;
     height: auto;
     display: block;
 }
-.stage-inline-abc-paper svg path,
-.stage-inline-abc-paper svg text,
-.stage-inline-abc-paper svg rect {
-    fill: var(--text-main);
-    stroke: var(--text-main);
-}
 .stage-inline-abc-paper svg .abcjs-chord,
 .stage-inline-abc-paper svg .abcjs-annotation {
-    fill: var(--chord-color, var(--accent));
-    stroke: none;
+    fill: #9a3412;
 }
 .stage-inline-abc-missing {
     display: inline-flex;
@@ -6293,6 +6318,7 @@ body.play-mode #compactBarTwinWarn {
     background: rgba(224, 168, 46, 0.10);
     border-color: var(--warning, #e0a82e);
     width: auto;
+    cursor: default;
 }
 .stage-inline-abc-link {
     display: inline-flex;
@@ -6309,7 +6335,7 @@ body.play-mode #compactBarTwinWarn {
     background: var(--surface-ctl-active, var(--bg-elevated));
 }
 
-/* === 2.8 Half-Screen Score & PDF Exit Hint (Commit β4) === */
+/* === 2.8 Half-Screen Score & PDF/ABC Exit Hint (Commit β4 / 2.8.8T) === */
 #stageVisualLayer {
     position: absolute;
     top: 0;
@@ -6317,8 +6343,203 @@ body.play-mode #compactBarTwinWarn {
     right: 0;
     bottom: 0;
 }
+#stage-abc-paper {
+    background: #ffffff;
+    color: #111827;
+    padding: 16px 18px 48px 18px;
+    border-radius: 8px;
+    width: 100%;
+    max-width: 100%;
+    min-height: 100%;
+    box-sizing: border-box;
+    overflow-y: auto;
+}
+#stage-abc-paper svg {
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+    display: block;
+}
+.stage-score-page-info,
+#pdf-page-info {
+    position: fixed;
+    top: 12px;
+    bottom: auto !important;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(15, 23, 42, 0.88);
+    color: #fff;
+    padding: 5px 15px;
+    border-radius: 15px;
+    font-size: 0.85rem;
+    font-weight: bold;
+    z-index: 5520;
+    pointer-events: none;
+    white-space: nowrap;
+}
+.stage-score-page-info.at-exit,
 #pdf-page-info.at-exit {
     border: 1.5px solid var(--ring-armed-outer, #7d96b8);
+}
+
+/* === 2.8.8T Floating Window & Visuals Layer Polish (Themes, ABC/PDF, Z-Index) === */
+.floating-window {
+    background: var(--bg-panel);
+    color: var(--text-main);
+    border: 1.5px solid var(--accent);
+    border-radius: 10px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
+    min-width: 220px;
+    min-height: 160px;
+}
+.fw-header {
+    background: var(--surface-ctl, var(--bg-sidebar));
+    color: var(--text-main);
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--border-strong, var(--border-color));
+    gap: 8px;
+    flex-shrink: 0;
+}
+.fw-title {
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--text-main);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    min-width: 0;
+    flex: 1;
+}
+.fw-controls {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+}
+.fw-controls button {
+    background: transparent;
+    border: none;
+    color: var(--text-muted);
+    cursor: pointer;
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    margin: 0;
+}
+.fw-controls button:hover {
+    color: var(--text-main);
+    background: var(--surface-ctl-hover, rgba(128, 128, 128, 0.16));
+}
+.fw-controls button.fw-btn-expand { color: var(--accent); }
+.fw-controls button.fw-btn-close { color: var(--danger, #e05252); }
+.fw-body {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    background: #ffffff;
+    color: #111827;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+}
+.fw-abc-paper {
+    padding: 10px 12px;
+    background: #ffffff;
+    color: #111827;
+    width: 100%;
+    min-height: 100%;
+    box-sizing: border-box;
+    overflow-y: auto;
+    overflow-x: auto;
+}
+.fw-abc-paper svg {
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    height: auto;
+}
+.fw-abc-paper svg .abcjs-chord,
+.fw-abc-paper svg .abcjs-annotation {
+    fill: #9a3412;
+}
+.fw-pdf-wrap {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    background: #f1f5f9;
+    color: #0f172a;
+}
+.fw-pdf-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 5px 8px;
+    background: var(--bg-panel);
+    color: var(--text-main);
+    border-bottom: 1px solid var(--border-color);
+    font-size: 0.78rem;
+    font-weight: 600;
+    flex-shrink: 0;
+}
+.fw-pdf-toolbar button {
+    background: var(--surface-ctl, var(--input-bg));
+    color: var(--text-main);
+    border: 1px solid var(--border-color);
+    border-radius: 5px;
+    padding: 2px 8px;
+    cursor: pointer;
+    font-size: 0.78rem;
+}
+.fw-pdf-stage {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding: 8px;
+}
+.fw-pdf-stage canvas {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    background: #fff;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+}
+.fw-img-wrap {
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #111827;
+    padding: 6px;
+    box-sizing: border-box;
+}
+.fw-img-wrap img {
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+}
+#stageVisualLayer {
+    z-index: 5500 !important;
+}
+.floating-window {
+    z-index: 500;
+}
+.fw-resizer {
+    z-index: 502;
+}
+.vis-act-float {
+    margin-left: auto;
 }
 #view-player.score-half-open {
     display: flex;

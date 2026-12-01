@@ -61,6 +61,12 @@ window.mNotes.ui.editor = window.mNotes.ui.editor || {};
         
         document.getElementById('view-player').classList.remove('active-view'); 
         document.getElementById('view-editor').classList.add('active-view');
+        if (typeof FloatingTools !== 'undefined' && typeof FloatingTools.closeAll === 'function') {
+            FloatingTools.closeAll();
+        }
+        if (window.isVisualLayerOpen && typeof window.closeVisualLayer === 'function') {
+            window.closeVisualLayer();
+        }
         const rightDrawer = document.getElementById('rightDrawer');
         if (rightDrawer && rightDrawer.classList.contains('open')) {
             if (typeof toggleRightDrawer === 'function') toggleRightDrawer();
@@ -249,6 +255,12 @@ window.mNotes.ui.editor = window.mNotes.ui.editor || {};
         
         document.getElementById('view-player').classList.remove('active-view'); 
         document.getElementById('view-editor').classList.add('active-view');
+        if (typeof FloatingTools !== 'undefined' && typeof FloatingTools.closeAll === 'function') {
+            FloatingTools.closeAll();
+        }
+        if (window.isVisualLayerOpen && typeof window.closeVisualLayer === 'function') {
+            window.closeVisualLayer();
+        }
         const rightDrawer = document.getElementById('rightDrawer');
         if (rightDrawer && rightDrawer.classList.contains('open')) {
             if (typeof toggleRightDrawer === 'function') toggleRightDrawer();

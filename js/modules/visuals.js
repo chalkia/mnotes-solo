@@ -13,6 +13,9 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
     let lastTouchTs = 0;
 
     visualsMod._savedScrollTop = 0;
+    visualsMod.currentAbcPage = 1;
+    visualsMod.abcTotalPages = 0;
+    visualsMod._abcSource = null;
 
     visualsMod.openLayer = function(contentHtml) {
         if (typeof isMobileView === 'function' && isMobileView() && typeof window.switchMobileTab === 'function') {
@@ -44,6 +47,13 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
         } else {
             layer.style.display = 'flex';
         }
+        // Κρύψε προσωρινά τυχόν ανοιχτά .floating-window (ανήκουν στο body και θα κάλυπταν τη μεγιστοποιημένη παρτιτούρα)
+        document.querySelectorAll('.floating-window').forEach(fw => {
+            if (fw.style.display !== 'none') {
+                fw.dataset.hiddenByVisualLayer = '1';
+                fw.style.display = 'none';
+            }
+        });
         window.isVisualLayerOpen = true;
     };
 
@@ -62,18 +72,41 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
     visualsMod.closeLayer = function() {
         zoomStep = 0;   // επόμενη εικόνα ξεκάζει πάντα στο 100%
         visualsMod.setActiveDocUrl(null);
+        visualsMod.currentAbcPage = 1;
+        visualsMod.abcTotalPages = 0;
+        visualsMod._abcSource = null;
+        visualsMod.currentPdfObj = null;
+        if (visualsMod._pdfRenderTask && typeof visualsMod._pdfRenderTask.cancel === 'function') {
+            try { visualsMod._pdfRenderTask.cancel(); } catch (_) {}
+            visualsMod._pdfRenderTask = null;
+        }
+        visualsMod._pdfRenderGen = (visualsMod._pdfRenderGen || 0) + 1;
         const layer = document.getElementById('stageVisualLayer');
+        const content = document.getElementById('visualLayerContent');
         const viewPlayer = document.getElementById('view-player');
         if (layer) {
             layer.style.display = 'none';
             layer.classList.remove('half-screen');
         }
+        if (content) content.innerHTML = '';
         if (viewPlayer) viewPlayer.classList.remove('score-half-open');
         window.isVisualLayerOpen = false;
         const sc = document.getElementById('scroll-container');
         if (sc && typeof visualsMod._savedScrollTop === 'number') {
             sc.scrollTop = visualsMod._savedScrollTop;
         }
+        // Επανέφερε όσα .floating-window είχαν κρυφτεί προσωρινά κατά τη μεγιστοποίηση (αν είμαστε ακόμα στη Σκηνή)
+        const ed = document.getElementById('view-editor');
+        const isEd = !!(ed && ed.classList.contains('active-view'));
+        document.querySelectorAll('.floating-window[data-hidden-by-visual-layer="1"]').forEach(fw => {
+            delete fw.dataset.hiddenByVisualLayer;
+            if (!isEd) {
+                fw.style.display = 'flex';
+                if (typeof FloatingTools !== 'undefined' && typeof FloatingTools.refreshContent === 'function') {
+                    FloatingTools.refreshContent(fw.id);
+                }
+            }
+        });
     };
 
     /* Ανάγνωση παρτιτούρας στη σκηνή.
@@ -195,6 +228,131 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
         });
     };
 
+    visualsMod._layoutAndRenderAbc = function(abcText, attempt = 0) {
+        const paper = document.getElementById('stage-abc-paper');
+        const pagesEl = document.getElementById('stage-abc-pages');
+        const vc = document.getElementById('visualLayerContent');
+        if (!paper || !pagesEl || !vc || !window.isVisualLayerOpen) return;
+
+        const paperW = Math.floor(paper.clientWidth || vc.clientWidth || 0);
+        if (paperW < 80 && attempt < 8) {
+            requestAnimationFrame(() => visualsMod._layoutAndRenderAbc(abcText, attempt + 1));
+            return;
+        }
+
+        if (typeof ABCJS === 'undefined') {
+            pagesEl.innerHTML = `<div class="stage-abc-page" data-page="1"><pre style="white-space:pre-wrap; font-family:monospace;">${abcText}</pre></div>`;
+            visualsMod.abcTotalPages = 1;
+            visualsMod.renderAbcPage(1);
+            return;
+        }
+
+        const vt = (typeof state !== 'undefined' && state) ? ((state.t || 0) - (state.c || 0)) : 0;
+        const staffW = Math.max(220, paperW - 40);
+        const renderOptions = {
+            responsive: 'resize',
+            paddingleft: 0,
+            paddingright: 0,
+            add_classes: true,
+            oneSvgPerLine: true,
+            staffwidth: staffW,
+            visualTranspose: vt
+        };
+        const tabInfo = (typeof window.parseMnotesTab === 'function')
+            ? window.parseMnotesTab(abcText)
+            : { enabled: false };
+        if (tabInfo.enabled && tabInfo.tuning) {
+            renderOptions.tablature = [{
+                instrument: (tabInfo.instrument === 'bass' ? 'bass' : 'guitar'),
+                tuning: tabInfo.tuning
+            }];
+        }
+
+        // Προσωρινό render με oneSvgPerLine για ακριβή μέτρηση κάθε συστήματος & χωρισμό σε σελίδες ύψους οθόνης
+        const staging = document.createElement('div');
+        staging.id = 'stage-abc-staging';
+        staging.style.cssText = 'width:100%; visibility:hidden; position:relative;';
+        pagesEl.innerHTML = '';
+        pagesEl.appendChild(staging);
+
+        ABCJS.renderAbc(staging.id, abcText, renderOptions);
+        staging.querySelectorAll('.abcjs-tab-staff .abcjs-clef').forEach(clef => {
+            clef.style.display = 'none';
+        });
+
+        const children = Array.from(staging.children);
+        const viewH = vc.clientHeight || window.innerHeight || 680;
+        const pageMaxH = Math.max(240, viewH - 96);
+
+        const buckets = [];
+        let currentBucket = [];
+        let accH = 0;
+
+        children.forEach(node => {
+            const rectH = Math.ceil(node.getBoundingClientRect().height || 0);
+            const itemH = rectH > 0 ? rectH : 90;
+            if (currentBucket.length > 0 && (accH + itemH) > pageMaxH) {
+                buckets.push(currentBucket);
+                currentBucket = [node];
+                accH = itemH;
+            } else {
+                currentBucket.push(node);
+                accH += itemH;
+            }
+        });
+        if (currentBucket.length > 0) buckets.push(currentBucket);
+        if (buckets.length === 0) buckets.push([]);
+
+        pagesEl.innerHTML = '';
+        buckets.forEach((items, i) => {
+            const pageDiv = document.createElement('div');
+            pageDiv.className = 'stage-abc-page';
+            pageDiv.dataset.page = String(i + 1);
+            items.forEach(node => pageDiv.appendChild(node));
+            pagesEl.appendChild(pageDiv);
+        });
+
+        visualsMod.abcTotalPages = buckets.length;
+        visualsMod.renderAbcPage(1);
+    };
+
+    visualsMod.renderAbcPage = function(pageNum) {
+        const total = visualsMod.abcTotalPages || 1;
+        const cur = Math.max(1, Math.min(total, pageNum || 1));
+        visualsMod.currentAbcPage = cur;
+        document.querySelectorAll('#stage-abc-pages .stage-abc-page').forEach(pg => {
+            pg.style.display = (Number(pg.dataset.page) === cur) ? 'block' : 'none';
+        });
+        const vc = document.getElementById('visualLayerContent');
+        const paper = document.getElementById('stage-abc-paper');
+        if (vc) vc.scrollTop = 0;
+        if (paper) paper.scrollTop = 0;
+        const info = document.getElementById('abc-page-info');
+        if (info) {
+            const isLast = cur >= total;
+            info.classList.toggle('at-exit', isLast);
+            info.innerText = isLast
+                ? `${cur} / ${total} · ${typeof t === 'function' ? t('lbl_pdf_exit_hint', 'Επόμενο ↵ Στίχοι') : 'Επόμενο ↵ Στίχοι'}`
+                : `${cur} / ${total}`;
+        }
+    };
+
+    visualsMod.nextScorePage = function() {
+        if (!visualsMod.abcTotalPages || visualsMod.currentAbcPage >= visualsMod.abcTotalPages) {
+            visualsMod.closeLayer();
+            return;
+        }
+        visualsMod.renderAbcPage(visualsMod.currentAbcPage + 1);
+    };
+
+    visualsMod.prevScorePage = function() {
+        if (!visualsMod.abcTotalPages || visualsMod.currentAbcPage <= 1) {
+            visualsMod.closeLayer();
+            return;
+        }
+        visualsMod.renderAbcPage(visualsMod.currentAbcPage - 1);
+    };
+
     visualsMod.showScore = function(url, name, attObj) {
         if (typeof window.beforeOpenAttachmentUrl === 'function' && !window.beforeOpenAttachmentUrl(url, name)) {
             return;
@@ -203,29 +361,29 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
         const isABC = (typeof isAbcAttachment === 'function')
             ? isAbcAttachment(probe)
             : (String(url || '').toLowerCase().includes('.abc?') || String(url || '').toLowerCase().endsWith('.abc'));
-        
+
         if (isABC) {
-            visualsMod.openLayer(`<div id="stage-abc-paper" style="background:#fff; color:#000; padding:20px; border-radius:8px; width:95%; max-height:90%; overflow-y:auto;"></div>`);
+            visualsMod.openLayer(`
+                <div id="stage-abc-paper">
+                    <div id="stage-abc-pages"></div>
+                    <div id="abc-tap-left" style="position:fixed; left:0; top:60px; width:16%; height:calc(100% - 100px); cursor:pointer; z-index:5515;" onclick="window.prevScorePage()"></div>
+                    <div id="abc-tap-right" style="position:fixed; right:0; top:60px; width:16%; height:calc(100% - 100px); cursor:pointer; z-index:5515;" onclick="window.nextScorePage()"></div>
+                    <div id="abc-page-info" class="stage-score-page-info">1 / 1</div>
+                </div>
+            `);
             visualsMod.setActiveDocUrl(url);
-            
-            const loadAbc = (url && String(url).startsWith('local://') && typeof window.soloGetLocalAssetText === 'function')
-                ? window.soloGetLocalAssetText(url)
-                : fetch(url).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); });
+
+            const loadAbc = (probe.content)
+                ? Promise.resolve(probe.content)
+                : (url && String(url).startsWith('local://') && typeof window.soloGetLocalAssetText === 'function')
+                    ? window.soloGetLocalAssetText(url)
+                    : fetch(url).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); });
             loadAbc.then(abcText => {
-                if (typeof ABCJS !== 'undefined') {
-                    const vt = (typeof state !== 'undefined' && state) ? ((state.t || 0) - (state.c || 0)) : 0;
-                    ABCJS.renderAbc("stage-abc-paper", abcText, { 
-                        responsive: "resize",
-                        add_classes: true,
-                        staffwidth: 800,
-                        visualTranspose: vt
-                    });
-                } else {
-                    document.getElementById('stage-abc-paper').innerHTML = `<pre style="white-space:pre-wrap; font-family:monospace;">${abcText}</pre>`;
-                }
+                visualsMod._abcSource = abcText;
+                visualsMod._layoutAndRenderAbc(abcText, 0);
             }).catch(err => {
                 console.error(err);
-                showToast(t('msg_err_generic_retry'), "error");
+                showToast(t('msg_err_generic_retry'), 'error');
             });
         } else {
             visualsMod.showImage(url, name);
@@ -288,8 +446,12 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
             });
         }
 
-        const loadingTask = pdfjsLib.getDocument(url);
-        loadingTask.promise.then(function(pdf) {
+        const pdfPromise = (url && String(url).startsWith('local://') && typeof window.soloGetLocalAssetArrayBuffer === 'function')
+            ? window.soloGetLocalAssetArrayBuffer(url).then(buf => pdfjsLib.getDocument({ data: buf }).promise)
+            : (url && String(url).startsWith('local://') && typeof window.resolveAttachmentUrl === 'function')
+                ? Promise.resolve(window.resolveAttachmentUrl(url, name || 'PDF')).then(r => pdfjsLib.getDocument(r && r.url ? r.url : url).promise)
+                : pdfjsLib.getDocument(url).promise;
+        pdfPromise.then(function(pdf) {
             visualsMod.currentPdfObj = pdf;
             visualsMod.currentPdfPage = 1;
             visualsMod.renderPdfPage();
@@ -316,32 +478,54 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
 
     visualsMod.renderPdfPage = function() {
         if (!visualsMod.currentPdfObj) return;
+        visualsMod._pdfRenderGen = (visualsMod._pdfRenderGen || 0) + 1;
+        const myGen = visualsMod._pdfRenderGen;
 
         visualsMod.currentPdfObj.getPage(visualsMod.currentPdfPage).then(function(page) {
+            if (!visualsMod.currentPdfObj || visualsMod._pdfRenderGen !== myGen) return;
             const dpr = Math.min((typeof window !== 'undefined' && window.devicePixelRatio) || 1, 2);
             const baseScale = (typeof isMobileView === 'function' && isMobileView()) ? 1.5 : 1.8;
             const viewport = page.getViewport({ scale: baseScale * dpr });
             const canvas = document.getElementById('stage-pdf-canvas');
             if (!canvas) return;
             const context = canvas.getContext('2d');
-            canvas.height = viewport.height;
-            canvas.width = viewport.width;
 
-            const renderContext = {
-                canvasContext: context,
-                viewport: viewport
+            const runRender = function() {
+                if (!visualsMod.currentPdfObj || visualsMod._pdfRenderGen !== myGen) return;
+                if (!document.body.contains(canvas)) return;
+                canvas.height = viewport.height;
+                canvas.width = viewport.width;
+
+                const task = page.render({
+                    canvasContext: context,
+                    viewport: viewport
+                });
+                visualsMod._pdfRenderTask = task;
+                task.promise.catch(function(err) {
+                    if (err && err.name === 'RenderingCancelledException') return;
+                    console.warn('[StagePDF] render error:', err);
+                }).finally(function() {
+                    if (visualsMod._pdfRenderTask === task) visualsMod._pdfRenderTask = null;
+                });
+
+                const info = document.getElementById('pdf-page-info');
+                if (info && visualsMod.currentPdfObj) {
+                    const cur = visualsMod.currentPdfPage;
+                    const total = visualsMod.currentPdfObj.numPages;
+                    const isLast = cur >= total;
+                    info.classList.toggle('at-exit', isLast);
+                    info.innerText = isLast
+                        ? `${cur} / ${total} · ${typeof t === 'function' ? t('lbl_pdf_exit_hint', 'Επόμενο ↵ Στίχοι') : 'Επόμενο ↵ Στίχοι'}`
+                        : `${cur} / ${total}`;
+                }
             };
-            page.render(renderContext);
 
-            const info = document.getElementById('pdf-page-info');
-            if (info) {
-                const cur = visualsMod.currentPdfPage;
-                const total = visualsMod.currentPdfObj.numPages;
-                const isLast = cur >= total;
-                info.classList.toggle('at-exit', isLast);
-                info.innerText = isLast
-                    ? `${cur} / ${total} · ${typeof t === 'function' ? t('lbl_pdf_exit_hint', 'Επόμενο ↵ Στίχοι') : 'Επόμενο ↵ Στίχοι'}`
-                    : `${cur} / ${total}`;
+            if (visualsMod._pdfRenderTask) {
+                const prev = visualsMod._pdfRenderTask;
+                try { prev.cancel(); } catch (_) {}
+                Promise.resolve(prev.promise).catch(function() {}).then(runRender);
+            } else {
+                runRender();
             }
         });
     };
@@ -538,6 +722,8 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
     window.closeVisualLayer = visualsMod.closeLayer;
     window.showImageInLayer = visualsMod.showImage;
     window.showScoreInLayer = visualsMod.showScore;
+    window.nextScorePage = visualsMod.nextScorePage;
+    window.prevScorePage = visualsMod.prevScorePage;
     window.showPdfInLayer = visualsMod.showPdf;
     window.nextPdfPage = visualsMod.nextPdfPage;
     window.prevPdfPage = visualsMod.prevPdfPage;

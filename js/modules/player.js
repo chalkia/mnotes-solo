@@ -736,7 +736,7 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
                 const safeUrl = escHtml(matched.url || '');
                 const safeId = escHtml(matched.asset_id || matched.id || scoreId || '');
                 const inlineAttr = matched.content ? ` data-abc-inline="${escHtml(matched.content)}"` : '';
-                finalHtml = `<div class="stage-inline-abc" data-abc-url="${safeUrl}" data-abc-id="${safeId}"${inlineAttr}><div class="stage-inline-abc-title"><i class="fas fa-music"></i> <span>${dispName}</span></div><div class="stage-inline-abc-paper"></div></div>`;
+                finalHtml = `<div class="stage-inline-abc is-clickable" data-abc-url="${safeUrl}" data-abc-id="${safeId}" data-abc-title="${dispName}"${inlineAttr} title="Πάτησε για μεγιστοποίηση"><div class="stage-inline-abc-title"><span class="stage-inline-abc-title-main"><i class="fas fa-music"></i> <span>${dispName}</span></span><span class="stage-inline-abc-expand" aria-hidden="true"><i class="fas fa-expand"></i></span></div><div class="stage-inline-abc-paper"></div></div>`;
             }
 
             const placeholderId = `___SCORE_${markupCounter++}___`;
@@ -778,6 +778,14 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
             // Cue pill placeholder check (render directly without lyric wrapper)
             if (trimmed.startsWith('___CUE_') && trimmed.endsWith('___')) {
                 row.className = 'line-row cue-row';
+                row.innerHTML = trimmed;
+                parent.appendChild(row);
+                return;
+            }
+
+            // Inline ABC score placeholder check (full-width block row, never shrink-wrapped inside span.lyric)
+            if (/^___SCORE_\d+___$/.test(trimmed)) {
+                row.className = 'line-row score-row';
                 row.innerHTML = trimmed;
                 parent.appendChild(row);
                 return;
@@ -964,6 +972,38 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
     };
 
     const _inlineAbcTextCache = {};
+    function paintInlineAbc(paper, el, container, abcText, vt) {
+        if (!paper || !document.body.contains(paper)) return;
+        if (typeof ABCJS === 'undefined') {
+            paper.textContent = abcText;
+            return;
+        }
+        const cw = Math.floor(paper.clientWidth || el.clientWidth || container.clientWidth || 320);
+        const staffW = Math.max(180, cw - 28);
+        const renderOptions = {
+            responsive: 'resize',
+            paddingleft: 2,
+            paddingright: 6,
+            add_classes: true,
+            staffwidth: staffW,
+            visualTranspose: vt
+        };
+        const tabInfo = (typeof window.parseMnotesTab === 'function')
+            ? window.parseMnotesTab(abcText)
+            : { enabled: false };
+        if (tabInfo.enabled && tabInfo.tuning) {
+            renderOptions.tablature = [{
+                instrument: (tabInfo.instrument === 'bass' ? 'bass' : 'guitar'),
+                tuning: tabInfo.tuning
+            }];
+        }
+        ABCJS.renderAbc(paper.id, abcText, renderOptions);
+        paper.dataset.renderedWidth = String(cw);
+        paper.querySelectorAll('.abcjs-tab-staff .abcjs-clef').forEach(clef => {
+            clef.style.display = 'none';
+        });
+    }
+
     player.renderInlineAbcScores = function(container) {
         if (!container || typeof container.querySelectorAll !== 'function') return;
         const nodes = container.querySelectorAll('.stage-inline-abc[data-abc-url], .stage-inline-abc[data-abc-inline]');
@@ -976,28 +1016,60 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
             if (!paper.id) paper.id = `stage-inline-abc-paper-${Date.now()}-${idx}`;
             const inlineText = el.getAttribute('data-abc-inline');
             const url = el.getAttribute('data-abc-url') || '';
+            const title = el.getAttribute('data-abc-title') || 'Score';
+            const abcId = el.getAttribute('data-abc-id') || '';
 
-            const paintAbc = (abcText) => {
-                if (typeof ABCJS !== 'undefined') {
-                    ABCJS.renderAbc(paper.id, abcText, {
-                        responsive: 'resize',
-                        add_classes: true,
-                        staffwidth: 680,
-                        visualTranspose: vt
-                    });
-                } else {
-                    paper.textContent = abcText;
-                }
+            let loadedAbc = '';
+            const renderCurrent = (abcText) => {
+                loadedAbc = abcText;
+                el._loadedAbcText = abcText;
+                requestAnimationFrame(() => paintInlineAbc(paper, el, container, abcText, vt));
             };
 
+            if (!el._clickBound) {
+                el._clickBound = true;
+                el.addEventListener('click', (ev) => {
+                    ev.stopPropagation();
+                    if (typeof window.showScoreInLayer === 'function') {
+                        window.showScoreInLayer(url, title, {
+                            id: abcId,
+                            asset_id: abcId,
+                            name: title,
+                            url,
+                            category: 'score',
+                            content: loadedAbc || inlineText || ''
+                        });
+                    }
+                });
+            }
+
+            if (typeof ResizeObserver !== 'undefined' && !el._resizeObserved) {
+                el._resizeObserved = true;
+                let lastW = Math.floor(paper.clientWidth || 0);
+                let resizeTimer = null;
+                const ro = new ResizeObserver(() => {
+                    if (!el._loadedAbcText) return;
+                    const nw = Math.floor(paper.clientWidth || 0);
+                    if (nw >= 120 && Math.abs(nw - lastW) > 12) {
+                        lastW = nw;
+                        clearTimeout(resizeTimer);
+                        resizeTimer = setTimeout(() => {
+                            const curVt = (typeof state !== 'undefined' && state) ? ((state.t || 0) - (state.c || 0)) : 0;
+                            paintInlineAbc(paper, el, container, el._loadedAbcText, curVt);
+                        }, 60);
+                    }
+                });
+                ro.observe(paper);
+            }
+
             if (inlineText) {
-                paintAbc(inlineText);
+                renderCurrent(inlineText);
             } else if (url) {
                 if (_inlineAbcTextCache[url]) {
-                    paintAbc(_inlineAbcTextCache[url]);
+                    renderCurrent(_inlineAbcTextCache[url]);
                 } else if (url.startsWith('local://') && typeof window.soloGetLocalAssetText === 'function') {
                     window.soloGetLocalAssetText(url).then(txt => {
-                        if (txt) { _inlineAbcTextCache[url] = txt; paintAbc(txt); }
+                        if (txt) { _inlineAbcTextCache[url] = txt; renderCurrent(txt); }
                     }).catch(() => {});
                 } else {
                     fetch(url).then(r => {
@@ -1005,7 +1077,7 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
                         return r.text();
                     }).then(txt => {
                         _inlineAbcTextCache[url] = txt;
-                        paintAbc(txt);
+                        renderCurrent(txt);
                     }).catch(err => {
                         console.warn('[InlineABC] Failed to load score:', url, err);
                     });

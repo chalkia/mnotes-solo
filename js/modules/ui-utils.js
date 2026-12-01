@@ -155,8 +155,14 @@ window.mNotes.ui.utils = window.mNotes.ui.utils || {};
             grp.classList.toggle('is-current-view', grp.dataset.sec === tabName);
         });
 
+        const editorViewEl = document.getElementById('view-editor');
+        const isEditorOpen = !!(editorViewEl && editorViewEl.classList.contains('active-view'));
         document.querySelectorAll('.floating-window').forEach(fw => {
-            fw.style.display = (tabName === 'stage') ? 'flex' : 'none';
+            const shouldShow = (tabName === 'stage') && !isEditorOpen;
+            fw.style.display = shouldShow ? 'flex' : 'none';
+            if (shouldShow && typeof FloatingTools !== 'undefined' && typeof FloatingTools.refreshContent === 'function') {
+                FloatingTools.refreshContent(fw.id);
+            }
         });
 
         const svl = document.getElementById('stageVisualLayer');
@@ -885,6 +891,11 @@ window.mNotes.ui.utils = window.mNotes.ui.utils || {};
                 else if (dir < 0 && typeof window.prevPdfPage === 'function') window.prevPdfPage();
                 return;
             }
+            if (document.getElementById('stage-abc-pages')) {
+                if (dir > 0 && typeof window.nextScorePage === 'function') window.nextScorePage();
+                else if (dir < 0 && typeof window.prevScorePage === 'function') window.prevScorePage();
+                return;
+            }
             const vc = document.getElementById('visualLayerContent');
             if (!vc) {
                 if (typeof window.closeVisualLayer === 'function') window.closeVisualLayer();
@@ -911,11 +922,12 @@ window.mNotes.ui.utils = window.mNotes.ui.utils || {};
                 const atts = (song && Array.isArray(song.attachments)) ? song.attachments : [];
                 const scoreAtt = atts.find(a => a && a.url && (a.category === 'score' || a.file_type === 'score' || a.category === 'visual' || /\.(pdf|png|jpg|jpeg|webp|abc)(\?|$)/i.test(a.url)));
                 if (scoreAtt) {
-                    const isPdf = /\.pdf(\?|$)/i.test(scoreAtt.url) || scoreAtt.file_type === 'application/pdf';
+                    const isAbc = (typeof isAbcAttachment === 'function') ? isAbcAttachment(scoreAtt) : /\.(abc)(\?|$)/i.test(scoreAtt.url || '');
+                    const isPdf = !isAbc && (/\.pdf(\?|$)/i.test(scoreAtt.url || '') || scoreAtt.file_type === 'application/pdf');
                     if (isPdf && typeof window.showPdfInLayer === 'function') {
-                        window.showPdfInLayer(scoreAtt.url);
+                        window.showPdfInLayer(scoreAtt.url, scoreAtt.name || 'PDF');
                     } else if (typeof window.showScoreInLayer === 'function') {
-                        window.showScoreInLayer(scoreAtt.url, scoreAtt.name || 'Score');
+                        window.showScoreInLayer(scoreAtt.url, scoreAtt.name || 'Score', scoreAtt);
                     }
                 }
                 return;
@@ -939,6 +951,12 @@ window.mNotes.ui.utils = window.mNotes.ui.utils || {};
         }
 
         document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape' && window.isVisualLayerOpen && typeof window.closeVisualLayer === 'function') {
+                e.preventDefault();
+                window.closeVisualLayer();
+                return;
+            }
+
             // Settings modal pedal tester
             const settingsModal = document.getElementById('settingsModal');
             if (settingsModal && settingsModal.style.display === 'flex') {

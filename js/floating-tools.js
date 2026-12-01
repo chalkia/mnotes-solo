@@ -1,22 +1,35 @@
 /* ===========================================================
-   FLOATING TOOLS & ATTACHMENTS v2.0 (Multi-Window Support)
+   FLOATING TOOLS & ATTACHMENTS v2.1 (Multi-Window, ABC/PDF/IMG)
    =========================================================== */
 
 const FloatingTools = {
-    instances: {}, // map of id -> { el: DOMElement, isMinimized: boolean }
-    
+    instances: {}, // map of id -> { el, isMinimized, url, title, kind, attObj, abcSource, pdfObj, pdfPage, pdfRendering, resizeObserver }
+    _autoLoadTimers: [],
+
+    _clearAutoLoadTimers: function() {
+        while (this._autoLoadTimers.length) {
+            clearTimeout(this._autoLoadTimers.pop());
+        }
+    },
+
+    _isEditorOpen: function() {
+        const ed = document.getElementById('view-editor');
+        return !!(ed && ed.classList.contains('active-view'));
+    },
+
     // Helper to generate a unique ID based on the URL
     getIdFromUrl: function(url) {
+        const s = String(url || '');
         let hash = 0;
-        for (let i = 0; i < url.length; i++) {
-            const char = url.charCodeAt(i);
+        for (let i = 0; i < s.length; i++) {
+            const char = s.charCodeAt(i);
             hash = ((hash << 5) - hash) + char;
             hash = hash & hash; // Convert to 32bit integer
         }
         return 'fw_' + Math.abs(hash);
     },
 
-    // Φέρνει το παράθυρο μπροστά
+    // Φέρνει το παράθυρο μπροστά (πάνω από Stage controls, αλλά κάτω από modals z-index:3000)
     bringToFront: function(viewerId) {
         const viewers = document.querySelectorAll('.floating-window');
         viewers.forEach(v => {
@@ -27,7 +40,9 @@ const FloatingTools = {
 
     // Κλείνει ΟΛΑ τα παράθυρα
     closeAll: function() {
+        this._clearAutoLoadTimers();
         Object.keys(this.instances).forEach(id => this.close(id));
+        document.querySelectorAll('.floating-window').forEach(el => el.remove());
     },
 
     close: function(viewerId) {
@@ -35,12 +50,15 @@ const FloatingTools = {
             this.closeAll();
             return;
         }
-        
+
         const instance = this.instances[viewerId];
         if (instance && instance.resizeObserver) {
             instance.resizeObserver.disconnect();
         }
-        
+        if (instance && instance._resizeTimer) {
+            clearTimeout(instance._resizeTimer);
+        }
+
         const viewer = document.getElementById(viewerId);
         if (viewer) {
             viewer.remove();
@@ -48,142 +66,366 @@ const FloatingTools = {
         delete this.instances[viewerId];
     },
 
-    loadContent: function(url, type, customTitle = null) {
+    _detectKind: function(url, type, customTitle, attObj) {
+        const probe = (attObj && typeof attObj === 'object')
+            ? attObj
+            : { url, name: customTitle, file_type: type };
+        const cleanUrl = String(url || '').split('?')[0].toLowerCase();
+        const tLow = String(type || probe.file_type || probe.type || '').toLowerCase();
+
+        const isABC = (typeof window.isAbcAttachment === 'function' && window.isAbcAttachment(probe)) ||
+            cleanUrl.endsWith('.abc') || tLow === 'score';
+        if (isABC) return 'abc';
+
+        const isImage = tLow.includes('image') || ['jpg', 'jpeg', 'png', 'webp', 'gif', 'svg'].some(ext => tLow.includes(ext)) ||
+            /\.(jpg|jpeg|png|webp|gif|svg)$/i.test(cleanUrl) ||
+            /^data:image\//i.test(String(url || ''));
+        if (isImage) return 'image';
+
+        const isPdf = tLow.includes('pdf') || cleanUrl.endsWith('.pdf') || /^data:application\/pdf/i.test(String(url || ''));
+        if (isPdf) return 'pdf';
+
+        return tLow === 'text/plain' ? 'abc' : 'pdf';
+    },
+
+    loadContent: function(url, type, customTitle = null, attObj = null, opts = {}) {
         if (typeof window.beforeOpenAttachmentUrl === 'function' && !window.beforeOpenAttachmentUrl(url, customTitle || type)) {
             return;
         }
-        if (typeof window.resolveAttachmentUrl === 'function' && typeof url === 'string' && url.startsWith('local://')) {
+        if (this._isEditorOpen() && !(opts && opts.userInitiated)) {
+            return;
+        }
+
+        const probe = (attObj && typeof attObj === 'object') ? attObj : { url, name: customTitle, file_type: type };
+        const kind = this._detectKind(url, type, customTitle, probe);
+
+        // Solo local:// resolution hook: για ABC προτιμάμε κείμενο (ώστε να κρατάμε isABC & τοπικό render),
+        // για PDF/εικόνες επιλύουμε σε blob: URL αν υπάρχει resolveAttachmentUrl.
+        if (kind !== 'abc' && typeof window.resolveAttachmentUrl === 'function' && typeof url === 'string' && url.startsWith('local://')) {
             Promise.resolve(window.resolveAttachmentUrl(url, customTitle || type)).then(resolved => {
-                if (!resolved) return;
-                this.loadContent(resolved.url, resolved.mime || type, customTitle);
+                if (!resolved || !resolved.url) return;
+                this.loadContent(resolved.url, resolved.mime || type, customTitle, Object.assign({}, probe, { originalUrl: url }), opts);
             });
             return;
         }
 
-        const viewerId = this.getIdFromUrl(url);
-        
-        // Αν υπάρχει ήδη, απλά φέρτο μπροστά
+        const effectiveKey = url || (probe.id || probe.asset_id || customTitle || 'abc');
+        const viewerId = this.getIdFromUrl(effectiveKey);
+
+        // Αν υπάρχει ήδη, απλά εμφάνισέ το και φέρτο μπροστά
         if (this.instances[viewerId] && document.getElementById(viewerId)) {
+            const inst = this.instances[viewerId];
+            if (inst.el.style.display === 'none') {
+                inst.el.style.display = 'flex';
+            }
+            if (inst.isMinimized) {
+                this.toggleMinimize(viewerId);
+            }
             this.bringToFront(viewerId);
+            this.refreshContent(viewerId);
             return;
         }
 
         const viewer = document.createElement('div');
         viewer.id = viewerId;
         viewer.className = 'floating-window';
-        viewer.dataset.url = url;
-        
-        // Initial generic styles
-        const isMob = typeof isMobileView === 'function' && isMobileView();
-        const leftPos = isMob ? '10px' : '10%';
-        viewer.style.cssText = `position:fixed; top:15%; left:${leftPos}; width:450px; height:550px; max-width:calc(100vw - 20px); max-height:calc(100dvh - 40px); background:var(--bg-panel); border:1px solid var(--accent); border-radius:8px; z-index:501; display:flex; flex-direction:column; box-shadow:0 10px 30px rgba(0,0,0,0.5); overflow:hidden; resize:both; min-width:250px; min-height:200px;`;
-        
-        // ✨ ΝΕΟ: Έλεγχος Stage Visibility για κινητά
-        if (isMob) {
+        viewer.dataset.url = String(url || '');
+
+        const isMob = typeof window.isMobileView === 'function' && window.isMobileView();
+        const winW = Math.max(280, window.innerWidth || 1024);
+        const winH = Math.max(360, window.innerHeight || 720);
+        const cascade = Math.max(0, Number(opts && opts.cascadeIndex) || 0);
+        const defW = isMob ? Math.min(340, winW - 20) : Math.min(460, Math.floor(winW * 0.44));
+        const defH = isMob ? Math.min(420, Math.floor(winH * 0.62)) : Math.min(540, Math.floor(winH * 0.68));
+        const baseLeft = isMob ? Math.max(10, Math.floor((winW - defW) / 2)) : Math.min(winW - defW - 20, Math.floor(winW * 0.08) + cascade * 28);
+        const baseTop = Math.min(winH - defH - 20, (isMob ? 56 : Math.floor(winH * 0.10)) + cascade * 28);
+
+        viewer.style.cssText = `position:fixed; top:${Math.max(10, baseTop)}px; left:${Math.max(10, baseLeft)}px; width:${defW}px; height:${defH}px; max-width:calc(100vw - 16px); max-height:calc(100dvh - 24px); z-index:501; display:flex; flex-direction:column; overflow:hidden; resize:both;`;
+
+        // Έλεγχος Stage Visibility για κινητά (όχι αν άνοιξε ρητά ο χρήστης από Tools -> Stage/Tools)
+        if (isMob && !(opts && opts.userInitiated)) {
             const mainZone = document.getElementById('mainZone');
             const isStageActive = mainZone ? mainZone.classList.contains('mobile-view-active') : true;
             if (!isStageActive) viewer.style.display = 'none';
         }
-        
-        const titleText = customTitle || type || "Attachment";
-        const isABC = (url.toLowerCase().includes('.abc?') || url.toLowerCase().endsWith('.abc'));
-        const iconClass = isABC ? 'fas fa-music' : 'fas fa-file';
 
-        const isPdf = (type && type.toLowerCase().includes('pdf')) || url.toLowerCase().endsWith('.pdf');
-        const expandBtnHtml = isPdf ? `<button onclick="FloatingTools.expandToStage('${viewerId}', '${url}', '${titleText.replace(/'/g, "\\'")}')" style="background:none; border:none; color:var(--accent); cursor:pointer; margin-right:15px;" title="Προβολή στο Stage"><i class="fas fa-expand"></i></button>` : '';
+        const esc = (typeof window.escHtml === 'function')
+            ? window.escHtml
+            : (v => String(v || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
+        const titleText = String(customTitle || probe.name || type || 'Attachment');
+        const safeTitleHtml = esc(titleText.replace(/\.abc$/i, ''));
+        const iconClass = kind === 'abc' ? 'fas fa-music' : (kind === 'image' ? 'fas fa-image' : 'fas fa-file-pdf');
+
+        const expandBtnHtml = `<button type="button" class="fw-btn-expand" onclick="FloatingTools.expandToStage('${viewerId}')" title="${esc(typeof t === 'function' ? t('ttl_maximize_score', 'Μεγιστοποίηση στη Σκηνή') : 'Μεγιστοποίηση στη Σκηνή')}" aria-label="${esc(typeof t === 'function' ? t('ttl_maximize_score', 'Μεγιστοποίηση στη Σκηνή') : 'Μεγιστοποίηση στη Σκηνή')}"><i class="fas fa-expand"></i></button>`;
 
         viewer.innerHTML = `
-            <div class="fw-header" id="${viewerId}-header" style="background:#111; padding:10px; cursor:move; display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid var(--accent);">
-                <span class="fw-title" style="color:var(--text-main); font-weight:bold; font-size:0.9rem; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; max-width:70%;"><i class="${iconClass}"></i> ${titleText}</span>
+            <div class="fw-header" id="${viewerId}-header">
+                <span class="fw-title"><i class="${iconClass}"></i> ${safeTitleHtml}</span>
                 <div class="fw-controls">
                     ${expandBtnHtml}
-                    <button onclick="FloatingTools.toggleMinimize('${viewerId}')" style="background:none; border:none; color:#fff; cursor:pointer; margin-right:15px;"><i class="fas fa-minus"></i></button>
-                    <button onclick="FloatingTools.close('${viewerId}')" style="background:none; border:none; color:var(--danger); cursor:pointer;"><i class="fas fa-times"></i></button>
+                    <button type="button" class="fw-btn-min" onclick="FloatingTools.toggleMinimize('${viewerId}')" title="${esc(typeof t === 'function' ? t('ttl_minimize', 'Ελαχιστοποίηση') : 'Ελαχιστοποίηση')}" aria-label="${esc(typeof t === 'function' ? t('ttl_minimize', 'Ελαχιστοποίηση') : 'Ελαχιστοποίηση')}"><i class="fas fa-minus"></i></button>
+                    <button type="button" class="fw-btn-close" onclick="FloatingTools.close('${viewerId}')" title="${esc(typeof t === 'function' ? t('btn_close', 'Κλείσιμο') : 'Κλείσιμο')}" aria-label="${esc(typeof t === 'function' ? t('btn_close', 'Κλείσιμο') : 'Κλείσιμο')}"><i class="fas fa-times"></i></button>
                 </div>
             </div>
-            <div class="fw-body" id="${viewerId}-body" style="flex:1; background:#fff; overflow:hidden;">
-                <div style="padding:20px; text-align:center; color:#666;">
+            <div class="fw-body" id="${viewerId}-body">
+                <div style="padding:20px; text-align:center; color:#64748b;">
                     <i class="fas fa-spinner fa-spin fa-2x"></i>
-                    <p>Loading...</p>
+                    <p style="margin:8px 0 0;">Loading...</p>
                 </div>
             </div>
-            <div class="fw-resizer" id="${viewerId}-resizer" style="position:absolute; bottom:0; right:0; width:15px; height:15px; cursor:se-resize;"></div>
+            <div class="fw-resizer" id="${viewerId}-resizer"></div>
         `;
 
         document.body.appendChild(viewer);
-        this.instances[viewerId] = { el: viewer, isMinimized: false };
+        this.instances[viewerId] = {
+            el: viewer,
+            isMinimized: false,
+            url: String(url || ''),
+            title: titleText,
+            kind,
+            attObj: probe,
+            abcSource: null,
+            pdfObj: null,
+            pdfPage: 1,
+            pdfRendering: false,
+            lastWidth: Math.round(viewer.getBoundingClientRect().width || defW)
+        };
+        this.bringToFront(viewerId);
 
         // Events για z-index
         viewer.addEventListener('mousedown', () => this.bringToFront(viewerId));
-        viewer.addEventListener('touchstart', () => this.bringToFront(viewerId), {passive: true});
+        viewer.addEventListener('touchstart', () => this.bringToFront(viewerId), { passive: true });
 
         this.makeDraggable(viewer, viewerId);
         this.makeResizable(viewer, viewerId);
 
-        // Add ResizeObserver to catch native browser resizes
+        // Εφαρμογή σωσμένου layout ΠΡΙΝ τη φόρτωση περιεχομένου, ώστε να έχουμε τις σωστές διαστάσεις
+        if (url) {
+            this.applySavedLayout(viewerId, url);
+        }
+
+        // ResizeObserver: αποθήκευση layout ΚΑΙ νέο render αν άλλαξε το πλάτος
+        const instance = this.instances[viewerId];
         const resizeObserver = new ResizeObserver(() => {
-            if (!this.instances[viewerId]?.isMinimized) {
-                this.saveLayout(viewerId);
+            const inst = this.instances[viewerId];
+            if (!inst || inst.isMinimized || viewer.style.display === 'none') return;
+            const curW = Math.round(viewer.getBoundingClientRect().width || 0);
+            this.saveLayout(viewerId);
+            if (curW >= 140 && Math.abs(curW - (inst.lastWidth || 0)) > 10) {
+                inst.lastWidth = curW;
+                clearTimeout(inst._resizeTimer);
+                inst._resizeTimer = setTimeout(() => this.refreshContent(viewerId), 80);
             }
         });
         resizeObserver.observe(viewer);
-        this.instances[viewerId].resizeObserver = resizeObserver;
-        
+        instance.resizeObserver = resizeObserver;
+
         // Φόρτωση του περιεχομένου
         const body = document.getElementById(`${viewerId}-body`);
-        const cleanType = type ? type.toLowerCase() : 'pdf';
-        
-        if (isABC || cleanType === 'text/plain') {
-            body.innerHTML = `<div id="${viewerId}-abc-paper" style="padding:15px; background:white; color:black; height:100%; overflow-y:auto; box-sizing:border-box;"></div>`;
-            fetch(url)
-                .then(res => res.text())
-                .then(abcSource => {
-                    if (typeof ABCJS !== 'undefined') {
-                        const vt = (typeof state !== 'undefined' && state) ? ((state.t || 0) - (state.c || 0)) : 0;
-                        const renderOptions = {
-                            responsive: "resize",
-                            paddingleft: 0,
-                            paddingright: 0,
-                            add_classes: true,
-                            staffwidth: 400,
-                            visualTranspose: vt
-                        };
-
-                        // Check for custom mNotes tab directive (Format: %%mnotes-tab: instrument[:tuning])
-                        const tabInfo = (typeof window.parseMnotesTab === 'function')
-                            ? window.parseMnotesTab(abcSource)
-                            : { enabled: false };
-                        if (tabInfo.enabled && tabInfo.tuning) {
-                            renderOptions.tablature = [{
-                                instrument: (tabInfo.instrument === 'bass' ? 'bass' : 'guitar'),
-                                tuning: tabInfo.tuning
-                            }];
-                        }
-
-                        ABCJS.renderAbc(`${viewerId}-abc-paper`, abcSource, renderOptions);
-                        const svgs = document.querySelectorAll(`#${viewerId}-abc-paper svg`);
-                        svgs.forEach(svg => { 
-                            svg.style.fill = "black"; 
-                            svg.style.stroke = "black";
-                            // Hide clef on tab staff
-                            svg.querySelectorAll('.abcjs-tab-staff .abcjs-clef').forEach(clef => clef.style.display = 'none');
-                        });
-                    } else {
-                        document.getElementById(`${viewerId}-abc-paper`).innerHTML = "ABCJS not loaded.";
-                    }
-                }).catch(err => {
-                    document.getElementById(`${viewerId}-abc-paper`).innerHTML = "Error: " + err.message;
-                });
-        } else if (cleanType.includes('pdf')) {
-            body.innerHTML = `<iframe src="${url}#toolbar=0" style="width:100%; height:100%; border:none;"></iframe>`;
-        } else if (cleanType.includes('image') || ['jpg', 'jpeg', 'png', 'webp'].some(t => cleanType.includes(t))) {
-            body.innerHTML = `<div style="width:100%; height:100%; display:flex; align-items:center; justify-content:center; background:#111;"><img src="${url}" style="max-width:100%; max-height:100%; object-fit:contain;"></div>`;
+        if (kind === 'abc') {
+            body.innerHTML = `<div class="fw-abc-paper" id="${viewerId}-abc-paper"></div>`;
+            this._loadAbcIntoInstance(viewerId);
+        } else if (kind === 'pdf') {
+            this._loadPdfIntoInstance(viewerId);
+        } else if (kind === 'image') {
+            const imgSrc = esc(url);
+            body.innerHTML = `<div class="fw-img-wrap"><img src="${imgSrc}" alt="${safeTitleHtml}"></div>`;
         } else {
-            body.innerHTML = `<iframe src="${url}" style="width:100%; height:100%; border:none;"></iframe>`;
+            body.innerHTML = `<iframe src="${esc(url)}" style="width:100%; height:100%; border:none;"></iframe>`;
+        }
+    },
+
+    _loadAbcIntoInstance: function(viewerId) {
+        const inst = this.instances[viewerId];
+        if (!inst) return;
+        const paper = document.getElementById(`${viewerId}-abc-paper`);
+        if (!paper) return;
+
+        const inlineContent = inst.attObj && inst.attObj.content;
+        const loadPromise = inlineContent
+            ? Promise.resolve(inlineContent)
+            : (inst.url && inst.url.startsWith('local://') && typeof window.soloGetLocalAssetText === 'function')
+                ? window.soloGetLocalAssetText(inst.url)
+                : fetch(inst.url).then(res => {
+                    if (!res.ok) throw new Error('HTTP ' + res.status);
+                    return res.text();
+                });
+
+        loadPromise.then(abcSource => {
+            if (!this.instances[viewerId] || !document.getElementById(`${viewerId}-abc-paper`)) return;
+            const cleanSrc = String(abcSource || '').trim();
+            if (!cleanSrc) {
+                paper.innerHTML = '<div style="padding:16px; color:#64748b; text-align:center;">Κενή παρτιτούρα ABC.</div>';
+                return;
+            }
+            inst.abcSource = abcSource;
+            this._renderAbcAfterLayout(viewerId, 0);
+        }).catch(err => {
+            const p = document.getElementById(`${viewerId}-abc-paper`);
+            if (p) p.innerHTML = `<div style="padding:16px; color:#b91c1c;">Σφάλμα φόρτωσης ABC: ${err.message}</div>`;
+        });
+    },
+
+    _renderAbcAfterLayout: function(viewerId, attempt) {
+        const inst = this.instances[viewerId];
+        if (!inst || !inst.abcSource) return;
+        const paper = document.getElementById(`${viewerId}-abc-paper`);
+        if (!paper || !document.body.contains(paper)) return;
+
+        // Αν είναι ελαχιστοποιημένο ή κρυφό, θα γίνει render στο toggleMinimize/εμφάνιση
+        if (inst.isMinimized || inst.el.style.display === 'none') return;
+
+        const bodyEl = document.getElementById(`${viewerId}-body`);
+        const measuredW = Math.floor(paper.clientWidth || (bodyEl ? bodyEl.clientWidth : 0) || inst.el.clientWidth || 0);
+        if (measuredW < 80 && attempt < 8) {
+            requestAnimationFrame(() => this._renderAbcAfterLayout(viewerId, attempt + 1));
+            return;
+        }
+        const cw = Math.max(200, measuredW || 380);
+        if (typeof ABCJS === 'undefined') {
+            paper.textContent = inst.abcSource;
+            return;
+        }
+        const vt = (typeof state !== 'undefined' && state) ? ((state.t || 0) - (state.c || 0)) : 0;
+        const renderOptions = {
+            responsive: 'resize',
+            paddingleft: 0,
+            paddingright: 0,
+            add_classes: true,
+            staffwidth: Math.max(180, cw - 24),
+            visualTranspose: vt
+        };
+
+        const tabInfo = (typeof window.parseMnotesTab === 'function')
+            ? window.parseMnotesTab(inst.abcSource)
+            : { enabled: false };
+        if (tabInfo.enabled && tabInfo.tuning) {
+            renderOptions.tablature = [{
+                instrument: (tabInfo.instrument === 'bass' ? 'bass' : 'guitar'),
+                tuning: tabInfo.tuning
+            }];
         }
 
-        // Επαναφορά της θέσης και μεγέθους που είχε σώσει ο χρήστης για αυτό το URL
-        this.applySavedLayout(viewerId, url);
+        ABCJS.renderAbc(paper.id, inst.abcSource, renderOptions);
+        inst.lastWidth = Math.round(inst.el.getBoundingClientRect().width || cw);
+        paper.querySelectorAll('.abcjs-tab-staff .abcjs-clef').forEach(clef => {
+            clef.style.display = 'none';
+        });
+    },
+
+    _loadPdfIntoInstance: function(viewerId) {
+        const inst = this.instances[viewerId];
+        const body = document.getElementById(`${viewerId}-body`);
+        if (!inst || !body) return;
+
+        if (typeof pdfjsLib === 'undefined') {
+            body.innerHTML = `<iframe src="${inst.url}#toolbar=0" style="width:100%; height:100%; border:none;"></iframe>`;
+            return;
+        }
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'libs/pdf.worker.min.js';
+
+        body.innerHTML = `
+            <div class="fw-pdf-wrap">
+                <div class="fw-pdf-toolbar">
+                    <button type="button" onclick="FloatingTools.prevPdfPage('${viewerId}')" aria-label="Προηγούμενη σελίδα"><i class="fas fa-chevron-left"></i></button>
+                    <span id="${viewerId}-pdf-info">1 / ?</span>
+                    <button type="button" onclick="FloatingTools.nextPdfPage('${viewerId}')" aria-label="Επόμενη σελίδα"><i class="fas fa-chevron-right"></i></button>
+                </div>
+                <div class="fw-pdf-stage" id="${viewerId}-pdf-stage">
+                    <canvas id="${viewerId}-pdf-canvas"></canvas>
+                </div>
+            </div>
+        `;
+
+        const srcPromise = (inst.url && inst.url.startsWith('local://') && typeof window.soloGetLocalAssetArrayBuffer === 'function')
+            ? window.soloGetLocalAssetArrayBuffer(inst.url).then(buf => ({ data: buf }))
+            : Promise.resolve(inst.url);
+
+        srcPromise.then(src => pdfjsLib.getDocument(src).promise).then(pdf => {
+            if (!this.instances[viewerId]) return;
+            inst.pdfObj = pdf;
+            inst.pdfPage = 1;
+            this._renderPdfPageInInstance(viewerId);
+        }).catch(err => {
+            const stg = document.getElementById(`${viewerId}-pdf-stage`);
+            if (stg) stg.innerHTML = `<div style="padding:16px; color:#b91c1c;">Σφάλμα φόρτωσης PDF: ${err.message}</div>`;
+        });
+    },
+
+    _renderPdfPageInInstance: function(viewerId) {
+        const inst = this.instances[viewerId];
+        if (!inst || !inst.pdfObj || inst.isMinimized || inst.el.style.display === 'none') return;
+        const canvas = document.getElementById(`${viewerId}-pdf-canvas`);
+        const stage = document.getElementById(`${viewerId}-pdf-stage`);
+        if (!canvas || !stage) return;
+
+        inst._pdfRenderGen = (inst._pdfRenderGen || 0) + 1;
+        const myGen = inst._pdfRenderGen;
+
+        inst.pdfObj.getPage(inst.pdfPage).then(page => {
+            if (!this.instances[viewerId] || inst._pdfRenderGen !== myGen) return;
+            if (inst.isMinimized || inst.el.style.display === 'none' || !document.body.contains(canvas)) return;
+            const stageW = Math.max(200, Math.floor((stage.clientWidth || inst.el.clientWidth || 380) - 16));
+            const baseVp = page.getViewport({ scale: 1 });
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            const fitScale = Math.max(0.6, stageW / Math.max(1, baseVp.width));
+            const vp = page.getViewport({ scale: fitScale * dpr });
+            const ctx = canvas.getContext('2d');
+
+            const runRender = () => {
+                if (!this.instances[viewerId] || inst._pdfRenderGen !== myGen) return;
+                if (!document.body.contains(canvas)) return;
+                canvas.width = Math.round(vp.width);
+                canvas.height = Math.round(vp.height);
+                canvas.style.width = `${Math.round(stageW)}px`;
+                canvas.style.height = 'auto';
+                const task = page.render({ canvasContext: ctx, viewport: vp });
+                inst._pdfRenderTask = task;
+                task.promise.catch(err => {
+                    if (err && err.name === 'RenderingCancelledException') return;
+                    console.warn('[FloatingPDF] render error:', err);
+                }).finally(() => {
+                    if (inst._pdfRenderTask === task) inst._pdfRenderTask = null;
+                });
+
+                const info = document.getElementById(`${viewerId}-pdf-info`);
+                if (info) {
+                    info.textContent = `${inst.pdfPage} / ${inst.pdfObj.numPages}`;
+                }
+            };
+
+            if (inst._pdfRenderTask) {
+                const prev = inst._pdfRenderTask;
+                try { prev.cancel(); } catch (_) {}
+                Promise.resolve(prev.promise).catch(() => {}).then(runRender);
+            } else {
+                runRender();
+            }
+        });
+    },
+
+    prevPdfPage: function(viewerId) {
+        const inst = this.instances[viewerId];
+        if (!inst || !inst.pdfObj || inst.pdfPage <= 1) return;
+        inst.pdfPage--;
+        this._renderPdfPageInInstance(viewerId);
+    },
+
+    nextPdfPage: function(viewerId) {
+        const inst = this.instances[viewerId];
+        if (!inst || !inst.pdfObj || inst.pdfPage >= inst.pdfObj.numPages) return;
+        inst.pdfPage++;
+        this._renderPdfPageInInstance(viewerId);
+    },
+
+    refreshContent: function(viewerId) {
+        const inst = this.instances[viewerId];
+        if (!inst || inst.isMinimized) return;
+        if (inst.kind === 'abc' && inst.abcSource) {
+            this._renderAbcAfterLayout(viewerId, 0);
+        } else if (inst.kind === 'pdf' && inst.pdfObj) {
+            this._renderPdfPageInInstance(viewerId);
+        }
     },
 
     toggleMinimize: function(viewerId) {
@@ -191,33 +433,55 @@ const FloatingTools = {
         if (!instance) return;
         const viewer = instance.el;
         const body = document.getElementById(`${viewerId}-body`);
-        
+
         instance.isMinimized = !instance.isMinimized;
-        
+
         if (instance.isMinimized) {
             body.style.display = 'none';
             viewer.style.height = 'auto';
             viewer.style.width = '250px';
         } else {
-            body.style.display = 'block';
-            this.applySavedLayout(viewerId, viewer.dataset.url); 
+            body.style.display = 'flex';
+            const saved = localStorage.getItem('mnotes_viewer_layouts');
+            let restored = false;
+            if (saved) {
+                try {
+                    const layout = JSON.parse(saved)[viewer.dataset.url];
+                    if (layout && layout.width) { viewer.style.width = layout.width; restored = true; }
+                    if (layout && layout.height) { viewer.style.height = layout.height; restored = true; }
+                } catch (_) {}
+            }
+            if (!restored) {
+                viewer.style.width = '450px';
+                viewer.style.height = '520px';
+            }
+            requestAnimationFrame(() => this.refreshContent(viewerId));
         }
         this.saveLayout(viewerId);
     },
 
-    expandToStage: function(viewerId, url, title) {
-        if (typeof window.showPdfInLayer === 'function') {
+    expandToStage: function(viewerId, urlArg, titleArg) {
+        const inst = this.instances[viewerId];
+        const url = inst ? inst.url : urlArg;
+        const title = inst ? inst.title : titleArg;
+        const kind = inst ? inst.kind : this._detectKind(url, null, title);
+        const attObj = inst ? inst.attObj : null;
+
+        this.close(viewerId);
+
+        if (kind === 'abc' && typeof window.showScoreInLayer === 'function') {
+            window.showScoreInLayer(url, title, attObj || { url, name: title, category: 'score' });
+        } else if (kind === 'image' && typeof window.showImageInLayer === 'function') {
+            window.showImageInLayer(url, title);
+        } else if (typeof window.showPdfInLayer === 'function') {
             window.showPdfInLayer(url, title);
-            this.close(viewerId); 
-        } else {
-            console.warn("window.showPdfInLayer not found");
         }
     },
 
     makeDraggable: function(el, viewerId) {
         let pos1 = 0, pos2 = 0, pos3 = 0, pos4 = 0;
         const header = document.getElementById(`${viewerId}-header`);
-        
+
         header.onmousedown = dragMouseDown;
         header.ontouchstart = dragMouseDown;
 
@@ -236,14 +500,14 @@ const FloatingTools = {
         function elementDrag(e) {
             e = e || window.event;
             e.preventDefault();
-            let clientX = e.clientX || (e.touches ? e.touches[0].clientX : 0);
-            let clientY = e.clientY || (e.touches ? e.touches[0].clientY : 0);
+            const clientX = e.clientX || (e.touches ? e.touches[0].clientX : 0);
+            const clientY = e.clientY || (e.touches ? e.touches[0].clientY : 0);
             pos1 = pos3 - clientX;
             pos2 = pos4 - clientY;
             pos3 = clientX;
             pos4 = clientY;
-            el.style.top = (el.offsetTop - pos2) + "px";
-            el.style.left = (el.offsetLeft - pos1) + "px";
+            el.style.top = Math.max(0, el.offsetTop - pos2) + 'px';
+            el.style.left = Math.max(0, el.offsetLeft - pos1) + 'px';
         }
 
         function closeDragElement() {
@@ -258,28 +522,29 @@ const FloatingTools = {
     makeResizable: function(el, viewerId) {
         const resizer = document.getElementById(`${viewerId}-resizer`);
         resizer.addEventListener('mousedown', initResize, false);
-        resizer.addEventListener('touchstart', initResize, {passive: false});
+        resizer.addEventListener('touchstart', initResize, { passive: false });
 
         function initResize(e) {
             e.preventDefault();
             window.addEventListener('mousemove', Resize, false);
             window.addEventListener('mouseup', stopResize, false);
-            window.addEventListener('touchmove', Resize, {passive: false});
+            window.addEventListener('touchmove', Resize, { passive: false });
             window.addEventListener('touchend', stopResize, false);
             FloatingTools.bringToFront(viewerId);
         }
         function Resize(e) {
-            let clientX = e.clientX || (e.touches ? e.touches[0].clientX : 0);
-            let clientY = e.clientY || (e.touches ? e.touches[0].clientY : 0);
-            el.style.width = Math.max(250, (clientX - el.offsetLeft)) + 'px';
-            el.style.height = Math.max(200, (clientY - el.offsetTop)) + 'px';
+            const clientX = e.clientX || (e.touches ? e.touches[0].clientX : 0);
+            const clientY = e.clientY || (e.touches ? e.touches[0].clientY : 0);
+            el.style.width = Math.max(240, (clientX - el.offsetLeft)) + 'px';
+            el.style.height = Math.max(180, (clientY - el.offsetTop)) + 'px';
         }
-        function stopResize(e) {
+        function stopResize() {
             window.removeEventListener('mousemove', Resize, false);
             window.removeEventListener('mouseup', stopResize, false);
             window.removeEventListener('touchmove', Resize, false);
             window.removeEventListener('touchend', stopResize, false);
             FloatingTools.saveLayout(viewerId);
+            FloatingTools.refreshContent(viewerId);
         }
     },
 
@@ -292,8 +557,9 @@ const FloatingTools = {
         if (!url) return;
 
         const storageKey = 'mnotes_viewer_layouts';
-        let allLayouts = JSON.parse(localStorage.getItem(storageKey) || "{}");
-        let layoutToSave = allLayouts[url] || {};
+        let allLayouts = {};
+        try { allLayouts = JSON.parse(localStorage.getItem(storageKey) || '{}'); } catch (_) {}
+        const layoutToSave = allLayouts[url] || {};
 
         layoutToSave.top = el.style.top;
         layoutToSave.left = el.style.left;
@@ -301,8 +567,10 @@ const FloatingTools = {
 
         if (!instance.isMinimized) {
             const rect = el.getBoundingClientRect();
-            layoutToSave.width = rect.width + 'px';
-            layoutToSave.height = rect.height + 'px';
+            if (rect.width > 0 && rect.height > 0) {
+                layoutToSave.width = Math.round(rect.width) + 'px';
+                layoutToSave.height = Math.round(rect.height) + 'px';
+            }
         }
 
         allLayouts[url] = layoutToSave;
@@ -312,68 +580,102 @@ const FloatingTools = {
     applySavedLayout: function(viewerId, url) {
         const saved = localStorage.getItem('mnotes_viewer_layouts');
         if (!saved) return;
-        const allLayouts = JSON.parse(saved);
+        let allLayouts = null;
+        try { allLayouts = JSON.parse(saved); } catch (_) { return; }
         const layout = allLayouts[url];
         if (!layout) return;
 
         const instance = this.instances[viewerId];
         if (!instance) return;
         const el = instance.el;
-        
-        if (layout.top) el.style.top = layout.top;
-        if (layout.left) el.style.left = layout.left;
-        
-        if (!instance.isMinimized) {
-            if (layout.width) el.style.width = layout.width;
-            if (layout.height) el.style.height = layout.height;
-        }
-        
+
+        const vw = Math.max(280, window.innerWidth || 1024);
+        const vh = Math.max(360, window.innerHeight || 720);
+
         instance.isMinimized = !!layout.isMinimized;
-        if (instance.isMinimized) {
+        if (!instance.isMinimized) {
+            const parsedW = parseInt(layout.width, 10);
+            const parsedH = parseInt(layout.height, 10);
+            const clampedW = (Number.isFinite(parsedW) && parsedW > 0) ? Math.min(vw - 16, Math.max(220, parsedW)) : Math.min(450, vw - 16);
+            const clampedH = (Number.isFinite(parsedH) && parsedH > 0) ? Math.min(vh - 24, Math.max(180, parsedH)) : Math.min(540, vh - 24);
+            el.style.width = clampedW + 'px';
+            el.style.height = clampedH + 'px';
+            if (layout.left) {
+                const parsedL = parseInt(layout.left, 10);
+                if (Number.isFinite(parsedL)) {
+                    el.style.left = Math.max(8, Math.min(Math.max(8, vw - clampedW - 8), parsedL)) + 'px';
+                }
+            }
+            if (layout.top) {
+                const parsedT = parseInt(layout.top, 10);
+                if (Number.isFinite(parsedT)) {
+                    el.style.top = Math.max(8, Math.min(Math.max(8, vh - clampedH - 8), parsedT)) + 'px';
+                }
+            }
+        } else {
             document.getElementById(`${viewerId}-body`).style.display = 'none';
             el.style.height = 'auto';
-            el.style.width = '250px';
+            el.style.width = Math.min(250, vw - 16) + 'px';
+            if (layout.left) {
+                const parsedL = parseInt(layout.left, 10);
+                if (Number.isFinite(parsedL)) {
+                    el.style.left = Math.max(8, Math.min(Math.max(8, vw - 258), parsedL)) + 'px';
+                }
+            }
+            if (layout.top) el.style.top = layout.top;
         }
     }
 };
 
-// 7. Γέφυρα Αυτόματης Φόρτωσης (Ανοίγει όλα τα attachments ενός τραγουδιού)
+// 7. Γέφυρα Αυτόματης Φόρτωσης (Ανοίγει τα attachments ενός τραγουδιού στη Σκηνή Desktop)
 async function autoLoadAttachmentsForSong(song) {
     if (typeof FloatingTools !== 'undefined') {
-        FloatingTools.closeAll(); // Κλείνει τα προηγούμενα
+        FloatingTools.closeAll(); // Κλείνει τα προηγούμενα & ακυρώνει τυχόν εκκρεμή timers
     }
-    
+
     if (!song) return;
 
     // --- ΑΥΤΟΜΑΤΗ ΕΝΕΡΓΟΠΟΙΗΣΗ ΡΥΘΜΟΥ ---
     if (song.rhythms && song.rhythms.length > 0) {
-        const r = song.rhythms[0]; // Παίρνουμε τον πρώτο συνδεδεμένο ρυθμό
+        const r = song.rhythms[0];
         if (typeof activateSongRhythm === 'function') {
             console.log(`[AutoLoad] Activating rhythm: ${r.name}`);
             activateSongRhythm(r.url, r.name, r.bpm || null);
         }
     } else {
-        // Επαναφορά στον μετρονόμο αν το τραγούδι δεν έχει ρυθμό
         if (typeof resetRhythmToDefault === 'function') {
             resetRhythmToDefault();
         }
     }
-    
+
     if (!song.attachments || !song.attachments.length) return;
     if (typeof isMobileView === 'function' && isMobileView()) return;
-    
-    // Ανοίγει όλα τα attachments του συγκεκριμένου τραγουδιού
+
+    // Μην ανοίγεις ποτέ αιωρούμενα ένθετα αυτόματα μέσα στον Επεξεργαστή
+    const editorView = document.getElementById('view-editor');
+    if (editorView && editorView.classList.contains('active-view')) return;
+
+    // Ανοίγει τα attachments του συγκεκριμένου τραγουδιού (με cascade offset)
     song.attachments.forEach((doc, idx) => {
-        // Καθυστέρηση ελάχιστη για να μπουν με ελαφρώς διαφορετικό offset αν δεν έχουν σωσμένο layout
-        setTimeout(() => {
-            const isImage = (doc.type && doc.type.toLowerCase().includes('image')) || (doc.url && /\.(jpg|jpeg|png|webp|gif)(\?|$)/i.test(doc.url));
-            const isABC = doc.url && (doc.url.toLowerCase().includes('.abc?') || doc.url.toLowerCase().endsWith('.abc'));
-            
+        const timerId = setTimeout(() => {
+            if (typeof FloatingTools === 'undefined' || FloatingTools._isEditorOpen()) return;
+            if (typeof currentSongId !== 'undefined' && currentSongId !== song.id) return;
+
+            const isImage = (doc.type && doc.type.toLowerCase().includes('image')) ||
+                (doc.file_type && doc.file_type.toLowerCase().includes('image')) ||
+                (doc.url && /\.(jpg|jpeg|png|webp|gif)(\?|$)/i.test(doc.url));
+            const isABC = (typeof isAbcAttachment === 'function')
+                ? isAbcAttachment(doc)
+                : Boolean(doc.url && (doc.url.toLowerCase().includes('.abc?') || doc.url.toLowerCase().endsWith('.abc')));
+
             let docFileType = 'pdf';
             if (isImage) docFileType = 'image';
             else if (isABC) docFileType = 'score';
-            
-            FloatingTools.loadContent(doc.url, docFileType, doc.name);
-        }, idx * 100);
+
+            FloatingTools.loadContent(doc.url, docFileType, doc.name, doc, { cascadeIndex: idx });
+        }, idx * 80);
+        if (typeof FloatingTools !== 'undefined') {
+            FloatingTools._autoLoadTimers.push(timerId);
+        }
     });
 }

@@ -1331,6 +1331,26 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
             strip.className = 'vis-action-strip';
             strip.hidden = true;
 
+            const floatLabel = t('btn_open_floating', 'Ένθετο παράθυρο');
+            const floatBtn = document.createElement('button');
+            floatBtn.type = 'button';
+            floatBtn.className = 'vis-act-btn vis-act-float';
+            floatBtn.innerHTML = `<i class="fas fa-window-restore" aria-hidden="true"></i> <span>${escHtml(floatLabel)}</span>`;
+            floatBtn.addEventListener('click', (ev) => {
+                ev.stopPropagation();
+                strip.hidden = true;
+                moreBtn.setAttribute('aria-expanded', 'false');
+                el.classList.remove('is-more-open');
+                if (typeof FloatingTools !== 'undefined' && typeof FloatingTools.loadContent === 'function') {
+                    const docType = isABC ? 'score' : (isImage ? 'image' : 'pdf');
+                    FloatingTools.loadContent(doc.url, docType, doc.name, doc, { userInitiated: true });
+                    if (typeof isMobileView === 'function' && isMobileView() && typeof switchMobileTab === 'function') {
+                        switchMobileTab('stage');
+                    }
+                }
+            });
+            strip.appendChild(floatBtn);
+
             const dlBtn = document.createElement('button');
             dlBtn.type = 'button';
             dlBtn.className = 'vis-act-btn vis-act-download';
