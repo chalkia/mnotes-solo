@@ -23,75 +23,242 @@ if (typeof window.supabase !== 'undefined') {
     console.error("❌ Supabase Library not loaded! Check index.html");
 }
 
-// --- AUTH FUNCTIONS ---
+// --- AUTH FUNCTIONS & MODAL STATE (v2.8.7T) ---
+
+const _authUiState = {
+    mode: 'login',
+    context: 'default',
+    inFlight: false,
+    soloMode: false,
+    lastSubmitLabelKey: 'auth_btn_login'
+};
+
+function _authTr(key, fallback) {
+    if (typeof window.t === 'function') {
+        const res = window.t(key, fallback || '');
+        if (res && res !== key) return res;
+    }
+    return fallback || key;
+}
+
+function setAuthMessage(type, text) {
+    const msg = document.getElementById('authMsg');
+    if (!msg) return;
+    msg.classList.remove('is-error', 'is-info');
+    if (!text) {
+        msg.innerText = '';
+        return;
+    }
+    msg.innerText = text;
+    if (type === 'info') {
+        msg.classList.add('is-info');
+    } else if (type === 'error') {
+        msg.classList.add('is-error');
+    }
+}
+
+function clearAuthFieldErrors() {
+    const emailEl = document.getElementById('authEmail');
+    const passEl = document.getElementById('authPass');
+    if (emailEl) emailEl.classList.remove('has-error');
+    if (passEl) passEl.classList.remove('has-error');
+}
+
+function mapAuthErrorMessage(err) {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        return _authTr('auth_err_offline', 'Δεν υπάρχει σύνδεση στο internet. Έλεγξε το δίκτυό σου και δοκίμασε ξανά.');
+    }
+    const raw = String((err && err.message) || err || '').toLowerCase();
+    if (!raw || raw.includes('failed to fetch') || raw.includes('networkerror') || raw.includes('network request')) {
+        return _authTr('auth_err_offline', 'Δεν υπάρχει σύνδεση στο internet. Έλεγξε το δίκτυό σου και δοκίμασε ξανά.');
+    }
+    if (raw.includes('invalid login credentials') || raw.includes('invalid_credentials')) {
+        return _authTr('auth_err_invalid_creds', 'Λάθος email ή κωδικός. Δοκίμασε ξανά.');
+    }
+    if (raw.includes('email not confirmed')) {
+        return _authTr('auth_err_unconfirmed', 'Το email δεν έχει επιβεβαιωθεί ακόμα. Έλεγξε τα εισερχόμενα (και τα ανεπιθύμητα).');
+    }
+    if (raw.includes('user already registered') || raw.includes('already been registered')) {
+        return _authTr('auth_err_exists', 'Αυτό το email χρησιμοποιείται ήδη. Δοκίμασε σύνδεση ή επαναφορά κωδικού.');
+    }
+    if (raw.includes('user not found')) {
+        return _authTr('auth_err_not_found', 'Δεν βρέθηκε λογαριασμός με αυτό το email.');
+    }
+    if (raw.includes('rate limit') || raw.includes('too many requests')) {
+        return _authTr('auth_err_rate_limit', 'Πολλές προσπάθειες στη σειρά. Περίμενε λίγα δευτερόλεπτα.');
+    }
+    if (raw.includes('unable to validate email') || raw.includes('invalid email')) {
+        return _authTr('auth_err_invalid_email', 'Παρακαλώ γράψε ένα έγκυρο email.');
+    }
+    return err && err.message ? err.message : _authTr('auth_err_generic', 'Κάτι πήγε στραβά. Δοκίμασε ξανά.');
+}
+
+function setAuthSubmitting(isBusy, busyKey, busyFallback) {
+    _authUiState.inFlight = !!isBusy;
+    const submitBtn = document.getElementById('btnAuthSubmit');
+    if (!submitBtn) return;
+    submitBtn.disabled = !!isBusy;
+    if (isBusy) {
+        submitBtn.innerText = _authTr(busyKey || 'auth_btn_waiting', busyFallback || 'Περιμένω...');
+    } else {
+        const modeMap = {
+            login: ['auth_btn_login', 'Σύνδεση'],
+            signup: ['auth_btn_signup', 'Δημιουργία λογαριασμού'],
+            forgot: ['auth_btn_forgot', 'Αποστολή συνδέσμου επαναφοράς']
+        };
+        const pair = modeMap[_authUiState.mode] || modeMap.login;
+        submitBtn.innerText = _authTr(pair[0], pair[1]);
+    }
+}
+
+function toggleAuthPasswordVisibility() {
+    const passEl = document.getElementById('authPass');
+    const btn = document.getElementById('btnTogglePass');
+    if (!passEl || !btn) return;
+    const isCurrentlyPassword = passEl.type === 'password';
+    passEl.type = isCurrentlyPassword ? 'text' : 'password';
+    btn.setAttribute('aria-pressed', isCurrentlyPassword ? 'true' : 'false');
+    const lbl = isCurrentlyPassword
+        ? _authTr('auth_toggle_hide_pass', 'Απόκρυψη κωδικού')
+        : _authTr('auth_toggle_show_pass', 'Εμφάνιση κωδικού');
+    btn.setAttribute('title', lbl);
+    btn.setAttribute('aria-label', lbl);
+    const icon = btn.querySelector('i');
+    if (icon) {
+        icon.classList.toggle('fa-eye', !isCurrentlyPassword);
+        icon.classList.toggle('fa-eye-slash', isCurrentlyPassword);
+    }
+}
+
+function setAuthMode(mode) {
+    const nextMode = (mode === 'signup' || mode === 'forgot') ? mode : 'login';
+    _authUiState.mode = nextMode;
+    setAuthMessage('', '');
+    clearAuthFieldErrors();
+
+    const passGroup = document.getElementById('passGroup');
+    const passHint = document.getElementById('passHint');
+    const passEl = document.getElementById('authPass');
+    const linksRow = document.getElementById('authLinksRow');
+    const backBtn = document.getElementById('btnBackToLogin');
+
+    if (nextMode === 'login') {
+        if (passGroup) passGroup.classList.remove('is-hidden');
+        if (passHint) passHint.classList.add('is-hidden');
+        if (passEl) passEl.setAttribute('autocomplete', 'current-password');
+        if (linksRow) linksRow.classList.remove('is-hidden');
+        if (backBtn) backBtn.classList.add('is-hidden');
+    } else if (nextMode === 'signup') {
+        if (passGroup) passGroup.classList.remove('is-hidden');
+        if (passHint) passHint.classList.remove('is-hidden');
+        if (passEl) passEl.setAttribute('autocomplete', 'new-password');
+        if (linksRow) linksRow.classList.remove('is-hidden');
+        if (backBtn) backBtn.classList.add('is-hidden');
+    } else {
+        if (passGroup) passGroup.classList.add('is-hidden');
+        if (passHint) passHint.classList.add('is-hidden');
+        if (linksRow) linksRow.classList.add('is-hidden');
+        if (backBtn) backBtn.classList.remove('is-hidden');
+    }
+
+    if (!_authUiState.inFlight) {
+        setAuthSubmitting(false);
+    }
+}
+
+function submitAuthForm() {
+    if (_authUiState.inFlight || _authUiState.soloMode) return;
+    if (_authUiState.mode === 'signup') return doSignUp();
+    if (_authUiState.mode === 'forgot') return sendPasswordReset();
+    return doLogin();
+}
+
+function closeAuthModal() {
+    const authModal = document.getElementById('authModal');
+    if (authModal) authModal.style.display = 'none';
+    _authUiState.inFlight = false;
+    setAuthSubmitting(false);
+    setAuthMessage('', '');
+    clearAuthFieldErrors();
+}
 
 async function doLogin() {
-    const email = document.getElementById('authEmail').value.trim();
-    const password = document.getElementById('authPass').value;
-    const msg = document.getElementById('authMsg');
+    if (_authUiState.inFlight) return;
+    clearAuthFieldErrors();
+    const emailEl = document.getElementById('authEmail');
+    const passEl = document.getElementById('authPass');
+    const email = emailEl ? emailEl.value.trim() : '';
+    const password = passEl ? passEl.value : '';
 
-    if (!email || !password) {
-        msg.innerText = (typeof t === 'function') ? t('msg_title_body_req') : "Παρακαλώ συμπληρώστε Email και Κωδικό.";
+    if (!email || !email.includes('@')) {
+        if (emailEl) emailEl.classList.add('has-error');
+        setAuthMessage('error', _authTr(!email ? 'auth_err_email_req' : 'auth_err_invalid_email', !email ? 'Γράψε το email σου στο πεδίο επάνω.' : 'Παρακαλώ γράψε ένα έγκυρο email.'));
+        if (emailEl) emailEl.focus();
+        return;
+    }
+    if (!password) {
+        if (passEl) passEl.classList.add('has-error');
+        setAuthMessage('error', _authTr('auth_err_empty_pass', 'Παρακαλώ συμπλήρωσε τον κωδικό σου.'));
+        if (passEl) passEl.focus();
         return;
     }
 
-    console.log(`[AUTH] Προσπάθεια εισόδου για το email: ${email}`);
-    msg.innerText = (typeof t === 'function' ? t('auto_msg_122', "Connecting... / Φόρτωση...") : "Connecting... / Φόρτωση..."); 
+    setAuthMessage('', '');
+    setAuthSubmitting(true, 'auth_btn_waiting', 'Περιμένω...');
 
     try {
         const { data, error } = await supabaseClient.auth.signInWithPassword({
             email: email,
-            password: password,
+            password: password
         });
 
         if (error) throw error;
 
         currentUser = data.user;
-        console.log(`[AUTH] Επιτυχής είσοδος. User ID: ${currentUser.id}`);
         safeSetLocal('mnotes_last_auth', 'email');
-        
-        document.getElementById('authModal').style.display = 'none';
-        msg.innerText = ""; 
-        showToast((typeof t === 'function' ? t('auto_msg_121', "Επιτυχής σύνδεση! 🎉") : "Επιτυχής σύνδεση! 🎉"));
-        
-        // ✨ ΔΙΕΓΡΑΦΗ: Το UI(true) αφαιρέθηκε για να μην προκαλέσει ReferenceError.
-        
-        if (typeof initUserData === 'function') initUserData(); 
-        
+        closeAuthModal();
+        if (typeof showToast === 'function') {
+            showToast(_authTr('auto_msg_121', 'Επιτυχής σύνδεση! 🎉'));
+        }
+        if (typeof initUserData === 'function') initUserData();
     } catch (err) {
-        console.error("[AUTH ERROR] Σφάλμα Εισόδου:", err.message);
-        msg.innerText = (typeof t === 'function' ? t('auto_msg_120', "Λάθος στοιχεία ή το προφίλ δεν υπάρχει.") : "Λάθος στοιχεία ή το προφίλ δεν υπάρχει.");
-        showToast((typeof t === 'function' ? t('auto_msg_119', "Αποτυχία σύνδεσης") : "Αποτυχία σύνδεσης"), "error");
+        console.error('[AUTH ERROR] Σφάλμα Εισόδου:', err && err.message);
+        if (passEl) passEl.classList.add('has-error');
+        setAuthMessage('error', mapAuthErrorMessage(err));
+    } finally {
+        setAuthSubmitting(false);
     }
 }
 
 async function doSignUp() {
-    const email = document.getElementById('authEmail').value.trim();
-    const password = document.getElementById('authPass').value;
-    const msg = document.getElementById('authMsg');
+    if (_authUiState.inFlight) return;
+    clearAuthFieldErrors();
+    const emailEl = document.getElementById('authEmail');
+    const passEl = document.getElementById('authPass');
+    const email = emailEl ? emailEl.value.trim() : '';
+    const password = passEl ? passEl.value : '';
 
-    if (!email || !password) {
-        msg.innerText = (typeof t === 'function' ? t('auto_msg_118', "Παρακαλώ συμπληρώστε Email και Κωδικό.") : "Παρακαλώ συμπληρώστε Email και Κωδικό.");
+    if (!email || !email.includes('@')) {
+        if (emailEl) emailEl.classList.add('has-error');
+        setAuthMessage('error', _authTr(!email ? 'auth_err_email_req' : 'auth_err_invalid_email', !email ? 'Γράψε το email σου στο πεδίο επάνω.' : 'Παρακαλώ γράψε ένα έγκυρο email.'));
+        if (emailEl) emailEl.focus();
+        return;
+    }
+    if (!password || password.length < 6) {
+        if (passEl) passEl.classList.add('has-error');
+        setAuthMessage('error', _authTr('auth_err_short_pass', 'Ο κωδικός πρέπει να έχει τουλάχιστον 6 χαρακτήρες.'));
+        if (passEl) passEl.focus();
         return;
     }
 
-    if (password.length < 6) {
-        msg.innerText = (typeof t === 'function' ? t('auto_msg_117', "Ο κωδικός πρέπει να έχει τουλάχιστον 6 χαρακτήρες.") : "Ο κωδικός πρέπει να έχει τουλάχιστον 6 χαρακτήρες.");
-        return;
-    }
-
-    console.log(`[AUTH] Προσπάθεια εγγραφής νέου χρήστη: ${email}`);
-    msg.innerText = (typeof t === 'function' ? t('auto_msg_116', "Creating account... / Δημιουργία λογαριασμού...") : "Creating account... / Δημιουργία λογαριασμού...");
+    setAuthMessage('', '');
+    setAuthSubmitting(true, 'auth_btn_waiting', 'Περιμένω...');
 
     try {
-        // ✨ Η ΔΙΟΡΘΩΣΗ ΓΙΑ ΤΟ EMAIL: Παίρνουμε το καθαρό URL
         const cleanUrl = window.location.origin + window.location.pathname;
-        console.log(`[AUTH] Το email redirect ορίστηκε στο: ${cleanUrl}`);
-
         const { data, error } = await supabaseClient.auth.signUp({
             email: email,
             password: password,
-            // ✨ Ενημερώνουμε τη Supabase πού να επιστρέψει τον χρήστη
             options: {
                 emailRedirectTo: cleanUrl
             }
@@ -99,53 +266,47 @@ async function doSignUp() {
 
         if (error) throw error;
 
-        console.log("[AUTH] Επιτυχής Εγγραφή. Δεδομένα Supabase:", data);
         safeSetLocal('mnotes_last_auth', 'email');
-        document.getElementById('authModal').style.display = 'none';
-        msg.innerText = ""; 
-        
-        // Έλεγχος αν απαιτείται επιβεβαίωση email
+
         if (data.user && data.user.identities && data.user.identities.length === 0) {
-            console.warn(`[AUTH] Το email ${email} χρησιμοποιείται ήδη.`);
-            showToast((typeof t === 'function' ? t('auto_msg_115', "Αυτό το email χρησιμοποιείται ήδη.") : "Αυτό το email χρησιμοποιείται ήδη."), "error");
-            msg.innerText = (typeof t === 'function' ? t('auto_msg_114', "Το email χρησιμοποιείται ήδη.") : "Το email χρησιμοποιείται ήδη.");
+            if (emailEl) emailEl.classList.add('has-error');
+            setAuthMessage('error', _authTr('auth_err_exists', 'Αυτό το email χρησιμοποιείται ήδη. Δοκίμασε σύνδεση ή επαναφορά κωδικού.'));
         } else if (data.session) {
-            showToast((typeof t === 'function' ? t('auto_msg_113', "Η εγγραφή ολοκληρώθηκε! Καλώς ήρθατε! 🎉") : "Η εγγραφή ολοκληρώθηκε! Καλώς ήρθατε! 🎉"));
-            setTimeout(() => {
-                alert((typeof t === 'function' ? t('auto_msg_112', "Συγχαρητήρια για την εγγραφή σας!\n\nΠΡΟΣΟΧΗ (Free Tier):\nΤα δεδομένα σας (τραγούδια, εγγραφές) αποθηκεύονται ΜΟΝΟ ΤΟΠΙΚΑ σε αυτόν τον browser. Αν καθαρίσετε την cache του browser ή αν αποσυνδεθείτε, θα τα χάσετε οριστικά!\n\n💡 Συμβουλή: Θυμηθείτε να κάνετε τακτικά Εξαγωγή (Export) σε .mnotes αρχείο από τις ρυθμίσεις.") : "Συγχαρητήρια για την εγγραφή σας!\n\nΠΡΟΣΟΧΗ (Free Tier):\nΤα δεδομένα σας (τραγούδια, εγγραφές) αποθηκεύονται ΜΟΝΟ ΤΟΠΙΚΑ σε αυτόν τον browser. Αν καθαρίσετε την cache του browser ή αν αποσυνδεθείτε, θα τα χάσετε οριστικά!\n\n💡 Συμβουλή: Θυμηθείτε να κάνετε τακτικά Εξαγωγή (Export) σε .mnotes αρχείο από τις ρυθμίσεις."));
-            }, 500);
+            closeAuthModal();
+            if (typeof showToast === 'function') {
+                showToast(_authTr('auth_info_signup_ok', 'Η εγγραφή ολοκληρώθηκε! Καλώς ήρθες.'));
+            }
         } else {
-            showToast((typeof t === 'function' ? t('auto_msg_111', "Επιτυχία! Ελέγξτε το email σας για επιβεβαίωση 📩") : "Επιτυχία! Ελέγξτε το email σας για επιβεβαίωση 📩"), "info");
-            setTimeout(() => {
-                alert((typeof t === 'function' ? t('auto_msg_110', "Η εγγραφή προχωράει! Ελέγξτε το email σας.\n\nΠΡΟΣΟΧΗ (Free Tier):\nΤα δεδομένα σας (τραγούδια, εγγραφές) αποθηκεύονται ΜΟΝΟ ΤΟΠΙΚΑ σε αυτόν τον browser. Αν καθαρίσετε την cache του browser ή αν αποσυνδεθείτε, θα τα χάσετε οριστικά!\n\n💡 Συμβουλή: Θυμηθείτε να κάνετε τακτικά Εξαγωγή (Export) σε .mnotes αρχείο από τις ρυθμίσεις.") : "Η εγγραφή προχωράει! Ελέγξτε το email σας.\n\nΠΡΟΣΟΧΗ (Free Tier):\nΤα δεδομένα σας (τραγούδια, εγγραφές) αποθηκεύονται ΜΟΝΟ ΤΟΠΙΚΑ σε αυτόν τον browser. Αν καθαρίσετε την cache του browser ή αν αποσυνδεθείτε, θα τα χάσετε οριστικά!\n\n💡 Συμβουλή: Θυμηθείτε να κάνετε τακτικά Εξαγωγή (Export) σε .mnotes αρχείο από τις ρυθμίσεις."));
-            }, 500);
+            setAuthMessage('info', _authTr('auth_info_signup_confirm', 'Έλεγξε το email σου για επιβεβαίωση λογαριασμού.'));
+            if (typeof showToast === 'function') {
+                showToast(_authTr('auto_msg_111', 'Επιτυχία! Ελέγξτε το email σας για επιβεβαίωση 📩'), 'info');
+            }
         }
     } catch (err) {
-        console.error("[AUTH ERROR] Σφάλμα Εγγραφής:", err.message);
-        msg.innerText = "Σφάλμα: " + err.message;
+        console.error('[AUTH ERROR] Σφάλμα Εγγραφής:', err && err.message);
+        setAuthMessage('error', mapAuthErrorMessage(err));
+    } finally {
+        setAuthSubmitting(false);
     }
 }
 
 async function doLogout() {
     try {
-        console.log("🚪 [AUTH] Εκκίνηση αποσύνδεσης...");
-        
-        // 1. Προστασία: Ειδικό μήνυμα για Free χρήστες (Data Loss Warning)
+        console.log('🚪 [AUTH] Εκκίνηση αποσύνδεσης...');
+
         if (typeof userProfile !== 'undefined' && userProfile && userProfile.subscription_tier === 'solo_free') {
-            const freeWarnMsg = "ΠΡΟΣΟΧΗ: Είστε στο δωρεάν πακέτο (Free) και τα δεδομένα σας αποθηκεύονται ΜΟΝΟ σε αυτόν τον browser.\n\nΑν αποσυνδεθείτε, η βιβλιοθήκη σας θα διαγραφεί οριστικά για λόγους ασφαλείας!\n\n💡 Συμβουλή: Κάντε πρώτα Εξαγωγή (Export) σε .mnotes αρχείο.\n\nΘέλετε σίγουρα να αποσυνδεθείτε και να ΧΑΣΕΤΕ τα τοπικά δεδομένα;";
+            const freeWarnMsg = 'ΠΡΟΣΟΧΗ: Είστε στο δωρεάν πακέτο (Free) και τα δεδομένα σας αποθηκεύονται ΜΟΝΟ σε αυτόν τον browser.\n\nΑν αποσυνδεθείτε, η βιβλιοθήκη σας θα διαγραφεί οριστικά για λόγους ασφαλείας!\n\n💡 Συμβουλή: Κάντε πρώτα Εξαγωγή (Export) σε .mnotes αρχείο.\n\nΘέλετε σίγουρα να αποσυνδεθείτε και να ΧΑΣΕΤΕ τα τοπικά δεδομένα;';
             if (!confirm(freeWarnMsg)) return;
         }
 
-        // 2. Προστασία: Έλεγχος για unsynced δεδομένα (για Plus/Pro)
         let pendingWrites = [];
-        try { pendingWrites = JSON.parse(localStorage.getItem('mnotes_sync_queue') || "[]"); } catch (e) { pendingWrites = []; }
+        try { pendingWrites = JSON.parse(localStorage.getItem('mnotes_sync_queue') || '[]'); } catch (e) { pendingWrites = []; }
         if (pendingWrites.length > 0) {
             if (!confirm(typeof t === 'function' ? t('msg_unsynced_logout_warning', 'Υπάρχουν αλλαγές που δεν έχουν συγχρονιστεί! Αν αποσυνδεθείτε τώρα, θα χαθούν. Είστε σίγουροι;') : 'Υπάρχουν αλλαγές που δεν έχουν συγχρονιστεί! Αν αποσυνδεθείτε τώρα, θα χαθούν. Είστε σίγουροι;')) {
                 return;
             }
         }
-        
-        // 3. Καθαρισμός Local Storage (Αποτροπή Data Leak)
+
         const keysToKeep = ['mnotes_lang', 'mnotes_theme', 'mnotes_settings', 'mnotes_last_auth', 'mnotes_device_lock'];
         const allKeys = Object.keys(localStorage);
         allKeys.forEach(key => {
@@ -153,47 +314,62 @@ async function doLogout() {
                 localStorage.removeItem(key);
             }
         });
-        
-        // 4. Ζητάμε από τη Supabase να κλείσει το session
+
         await supabaseClient.auth.signOut();
-        
-        // 5. Reload
-        window.location.reload(); 
-        
+        window.location.reload();
     } catch (err) {
-        console.error("❌ Logout Error:", err);
+        console.error('❌ Logout Error:', err);
     }
 }
-//   Password Recovery Functions
-// 1. Στέλνει το Email ανάκτησης
+
 async function sendPasswordReset() {
-    const email = document.getElementById('authEmail').value.trim();
-    if (!email) {
-        showToast((typeof t === 'function' ? t('auto_msg_109', "Παρακαλώ γράψτε το email σας στο πεδίο πάνω και ξαναπατήστε το.") : "Παρακαλώ γράψτε το email σας στο πεδίο πάνω και ξαναπατήστε το."), "warning");
+    if (_authUiState.inFlight) return;
+    clearAuthFieldErrors();
+    const emailEl = document.getElementById('authEmail');
+    const email = emailEl ? emailEl.value.trim() : '';
+    if (!email || !email.includes('@')) {
+        if (emailEl) emailEl.classList.add('has-error');
+        setAuthMessage('error', _authTr(!email ? 'auth_err_email_req' : 'auth_err_invalid_email', !email ? 'Γράψε το email σου στο πεδίο επάνω.' : 'Παρακαλώ γράψε ένα έγκυρο email.'));
+        if (emailEl) emailEl.focus();
         return;
     }
 
     const cleanUrl = window.location.origin + window.location.pathname;
-    
+    setAuthMessage('', '');
+    setAuthSubmitting(true, 'auth_btn_waiting', 'Περιμένω...');
+
     try {
         const { error } = await supabaseClient.auth.resetPasswordForEmail(email, {
-            redirectTo: cleanUrl,
+            redirectTo: cleanUrl
         });
         if (error) throw error;
-        
-        showToast((typeof t === 'function' ? t('auto_msg_108', "Σας στείλαμε email με οδηγίες επαναφοράς! 📩") : "Σας στείλαμε email με οδηγίες επαναφοράς! 📩"), "info");
-        document.getElementById('authModal').style.display = 'none';
+
+        setAuthMessage('info', _authTr('auth_info_reset_sent', 'Στείλαμε email με οδηγίες επαναφοράς κωδικού.'));
+        if (typeof showToast === 'function') {
+            showToast(_authTr('auto_msg_108', 'Σας στείλαμε email με οδηγίες επαναφοράς! 📩'), 'info');
+        }
     } catch (err) {
-        console.error("Reset Error:", err);
-        showToast(t('msg_err_prefix', "Σφάλμα: ") + err.message, "error");
+        console.error('Reset Error:', err);
+        setAuthMessage('error', mapAuthErrorMessage(err));
+    } finally {
+        setAuthSubmitting(false);
     }
 }
 
-// 2. Αποθηκεύει τον νέο κωδικό
 async function updateNewPassword() {
-    const newPass = document.getElementById('newAuthPass').value;
+    const passEl = document.getElementById('newAuthPass');
+    const resetMsg = document.getElementById('resetMsg');
+    const newPass = passEl ? passEl.value : '';
+    if (resetMsg) {
+        resetMsg.classList.remove('is-error', 'is-info');
+        resetMsg.innerText = '';
+    }
     if (newPass.length < 6) {
-        document.getElementById('resetMsg').innerText = (typeof t === 'function' ? t('auto_msg_107', "Τουλάχιστον 6 χαρακτήρες.") : "Τουλάχιστον 6 χαρακτήρες.");
+        if (passEl) passEl.classList.add('has-error');
+        if (resetMsg) {
+            resetMsg.innerText = _authTr('auth_err_short_pass', 'Ο κωδικός πρέπει να έχει τουλάχιστον 6 χαρακτήρες.');
+            resetMsg.classList.add('is-error');
+        }
         return;
     }
 
@@ -201,11 +377,17 @@ async function updateNewPassword() {
         const { error } = await supabaseClient.auth.updateUser({ password: newPass });
         if (error) throw error;
 
-        showToast((typeof t === 'function' ? t('auto_msg_106', "Ο κωδικός σας άλλαξε επιτυχώς! ✅") : "Ο κωδικός σας άλλαξε επιτυχώς! ✅"));
-        document.getElementById('resetPasswordModal').style.display = 'none';
+        if (typeof showToast === 'function') {
+            showToast(_authTr('auto_msg_106', 'Ο κωδικός σας άλλαξε επιτυχώς! ✅'));
+        }
+        const resetModal = document.getElementById('resetPasswordModal');
+        if (resetModal) resetModal.style.display = 'none';
     } catch (err) {
-        console.error("Update Pass Error:", err);
-        document.getElementById('resetMsg').innerText = "Σφάλμα: " + err.message;
+        console.error('Update Pass Error:', err);
+        if (resetMsg) {
+            resetMsg.innerText = mapAuthErrorMessage(err);
+            resetMsg.classList.add('is-error');
+        }
     }
 }
 
@@ -253,8 +435,10 @@ function updateAuthUI(isLoggedIn) {
 // --- ΓΕΝΙΚΗ ΣΥΝΑΡΤΗΣΗ UPLOAD (Για Ήχο, PDF, Εικόνες κλπ) ---
 async function uploadFileToCloud(fileBlob, filename, bucketName = 'user_assets') {
     if (!currentUser) {
-        alert((typeof t === 'function' ? t('auto_msg_105', "Παρακαλώ συνδεθείτε για να ανεβάσετε αρχεία!") : "Παρακαλώ συνδεθείτε για να ανεβάσετε αρχεία!"));
-        openAuthModal();
+        if (typeof showToast === 'function') {
+            showToast(_authTr('auto_msg_105', 'Παρακαλώ συνδεθείτε για να ανεβάσετε αρχεία!'), 'info');
+        }
+        openAuthModal('cloud');
         return null;
     }
 
@@ -293,35 +477,37 @@ async function uploadFileToCloud(fileBlob, filename, bucketName = 'user_assets')
 // --- OAUTH LOGINS (Google, Apple, Facebook, Spotify) ---
 // Μία έξυπνη συνάρτηση για όλους τους παρόχους
 async function loginWith(providerName) {
+    if (_authUiState.inFlight) return;
+    _authUiState.inFlight = true;
+    const googleBtn = document.getElementById('btnGoogleAuth');
+    if (providerName === 'google' && googleBtn) googleBtn.disabled = true;
+    setAuthMessage('', '');
     try {
         safeSetLocal('mnotes_last_auth', providerName);
-        // Παίρνουμε το καθαρό URL της εφαρμογής (χωρίς το τεράστιο #hash)
         const cleanUrl = window.location.origin + window.location.pathname;
-        
-        // Χωρίς αυτό, ο πάροχος ξαναμπάζει σιωπηλά τον ίδιο λογαριασμό μετά από
-        // logout — δηλαδή η αποσύνδεση δεν φαίνεται πουθενά και δεν αλλάζεις
-        // ποτέ λογαριασμό. Κάθε πάροχος το λέει με δική του παράμετρο.
+
         const FORCE_ACCOUNT_PICKER = {
-            google:   { prompt: 'select_account' },      // δείχνει τον επιλογέα λογαριασμών
-            facebook: { auth_type: 'reauthenticate' },   // ζητά ξανά διαπιστευτήρια
-            discord:  { prompt: 'consent' },             // ξαναδείχνει την οθόνη έγκρισης
-            apple:    {}                                 // δεν υποστηρίζει επιλογέα — αγνοεί το prompt
+            google:   { prompt: 'select_account' },
+            facebook: { auth_type: 'reauthenticate' },
+            discord:  { prompt: 'consent' },
+            apple:    {}
         };
 
         const { data, error } = await supabaseClient.auth.signInWithOAuth({
             provider: providerName,
             options: {
-                redirectTo: cleanUrl, // Επιβάλλουμε την επιστροφή στο καθαρό URL
+                redirectTo: cleanUrl,
                 queryParams: FORCE_ACCOUNT_PICKER[providerName] || {}
             }
         });
 
         if (error) throw error;
-        
     } catch (err) {
         console.error(`${providerName} Auth Error:`, err);
-        const msgBox = document.getElementById('authMsg');
-        if (msgBox) msgBox.innerText = "Σφάλμα: " + err.message;
+        setAuthMessage('error', mapAuthErrorMessage(err));
+    } finally {
+        _authUiState.inFlight = false;
+        if (googleBtn) googleBtn.disabled = false;
     }
 }
 
@@ -913,63 +1099,212 @@ function startDeviceHeartbeat() {
 }
 
 
+let _authProvidersPromise = null;
+
+async function syncEnabledAuthProviders() {
+    if (window._mnotesAuthProviders && typeof window._mnotesAuthProviders === 'object') {
+        applyEnabledAuthProviders(window._mnotesAuthProviders);
+        return window._mnotesAuthProviders;
+    }
+    if (!_authProvidersPromise) {
+        _authProvidersPromise = (async () => {
+            const fallback = { google: true, email: true, apple: false, facebook: false, discord: false };
+            try {
+                if (typeof SUPABASE_URL !== 'string' || typeof SUPABASE_KEY !== 'string') return fallback;
+                const resp = await fetch(`${SUPABASE_URL}/auth/v1/settings`, {
+                    headers: { apikey: SUPABASE_KEY }
+                });
+                if (!resp || !resp.ok) return fallback;
+                const json = await resp.json();
+                const ext = (json && json.external) || {};
+                return {
+                    google: ext.google !== false,
+                    email: ext.email !== false,
+                    apple: ext.apple === true,
+                    facebook: ext.facebook === true,
+                    discord: ext.discord === true
+                };
+            } catch (e) {
+                return fallback;
+            }
+        })();
+    }
+    const providers = await _authProvidersPromise;
+    window._mnotesAuthProviders = providers;
+    applyEnabledAuthProviders(providers);
+    return providers;
+}
+
+function applyEnabledAuthProviders(providers) {
+    if (_authUiState.soloMode) return;
+    const p = providers || {};
+    const googleBtn = document.getElementById('btnGoogleAuth');
+    if (googleBtn) googleBtn.classList.toggle('is-hidden', p.google === false);
+
+    const appleBtn = document.getElementById('btnAppleAuth');
+    const fbBtn = document.getElementById('btnFacebookAuth');
+    const discordBtn = document.getElementById('btnDiscordAuth');
+    if (appleBtn) appleBtn.classList.toggle('is-hidden', p.apple !== true);
+    if (fbBtn) fbBtn.classList.toggle('is-hidden', p.facebook !== true);
+    if (discordBtn) discordBtn.classList.toggle('is-hidden', p.discord !== true);
+
+    const anyExtra = (p.apple === true) || (p.facebook === true) || (p.discord === true);
+    const toggleBtn = document.getElementById('btnToggleMoreAuth');
+    const moreBox = document.getElementById('moreAuthOptions');
+    if (toggleBtn) toggleBtn.classList.toggle('is-hidden', !anyExtra);
+    if (moreBox && !anyExtra) moreBox.classList.add('is-hidden');
+}
+
 function toggleMoreAuth() {
     const more = document.getElementById('moreAuthOptions');
-    const primary = document.getElementById('authPrimaryOptions');
-    const container = document.getElementById('authLastUsedContainer');
     const btn = document.getElementById('btnToggleMoreAuth');
-    
-    // Αν ήμασταν σε "Προτεινόμενη Μέθοδο" view (primary κρυμμένο)
-    if (primary.style.display === 'none') {
-        // Επαναφέρουμε την αρχική μορφή
-        container.style.display = 'none';
-        primary.style.display = 'block';
-        btn.innerText = (typeof t === 'function' ? t('auto_msg_92', "Περισσότερες επιλογές...") : "Περισσότερες επιλογές...");
-        return;
-    }
-
-    // Αλλιώς (είμαστε στο κανονικό view), κάνουμε toggle τα extra socials
-    if (more.style.display === 'none') {
-        more.style.display = 'flex';
-        btn.innerText = (typeof t === 'function' ? t('auto_msg_91', "Λιγότερες επιλογές...") : "Λιγότερες επιλογές...");
-    } else {
-        more.style.display = 'none';
-        btn.innerText = (typeof t === 'function' ? t('auto_msg_90', "Περισσότερες επιλογές...") : "Περισσότερες επιλογές...");
+    if (!more) return;
+    const isNowOpen = more.classList.toggle('is-hidden') === false;
+    if (btn) {
+        btn.innerText = isNowOpen
+            ? _authTr('auth_fewer_ways', 'Λιγότερες επιλογές...')
+            : _authTr('auth_more_ways', 'Περισσότεροι τρόποι...');
     }
 }
 
-function openAuthModal() {
-    const lastAuth = localStorage.getItem('mnotes_last_auth');
-    const container = document.getElementById('authLastUsedContainer');
-    const btnContainer = document.getElementById('authLastUsedBtnContainer');
-    const primaryOptions = document.getElementById('authPrimaryOptions');
-    const moreOptions = document.getElementById('moreAuthOptions');
-    const toggleBtn = document.getElementById('btnToggleMoreAuth');
+function _bindAuthModalKeyboardScroll() {
+    const authModal = document.getElementById('authModal');
+    if (!authModal || authModal.dataset.kbScrollBound === '1') return;
+    authModal.dataset.kbScrollBound = '1';
 
-    if(moreOptions) moreOptions.style.display = 'none';
-    if(toggleBtn) toggleBtn.innerText = (typeof t === 'function' ? t('auto_msg_89', "Περισσότερες επιλογές...") : "Περισσότερες επιλογές...");
+    const ensureFocusedVisible = (target) => {
+        if (!target || typeof target.scrollIntoView !== 'function') return;
+        setTimeout(() => {
+            try {
+                target.scrollIntoView({ block: 'center', behavior: 'smooth' });
+            } catch (_) {}
+        }, 120);
+    };
 
-    if (lastAuth && lastAuth !== 'email' && container && primaryOptions && btnContainer) {
-        container.style.display = 'block';
-        primaryOptions.style.display = 'none';
-        if(toggleBtn) toggleBtn.innerText = (typeof t === 'function' ? t('auto_msg_88', "Άλλοι τρόποι σύνδεσης") : "Άλλοι τρόποι σύνδεσης");
-
-        let btnHtml = '';
-        if (lastAuth === 'google') {
-            btnHtml = `<button onclick="loginWith('google')" class="social-btn google"><img src="https://www.svgrepo.com/show/475656/google-color.svg" width="22"> Συνέχεια με Google</button>`;
-        } else if (lastAuth === 'apple') {
-            btnHtml = `<button onclick="loginWith('apple')" class="social-btn apple"><i class="fab fa-apple"></i> Συνέχεια με Apple</button>`;
-        } else if (lastAuth === 'facebook') {
-            btnHtml = `<button onclick="loginWith('facebook')" class="social-btn facebook"><i class="fab fa-facebook"></i> Συνέχεια με Facebook</button>`;
-        } else if (lastAuth === 'discord') {
-            btnHtml = `<button onclick="loginWith('discord')" class="social-btn discord"><i class="fab fa-discord"></i> Συνέχεια με Discord</button>`;
+    authModal.addEventListener('focusin', (e) => {
+        if (e.target && (e.target.id === 'authEmail' || e.target.id === 'authPass')) {
+            ensureFocusedVisible(e.target);
         }
-        btnContainer.innerHTML = btnHtml;
-    } else {
-        if(container) container.style.display = 'none';
-        if(primaryOptions) primaryOptions.style.display = 'block';
-        if(btnContainer) btnContainer.innerHTML = '';
+    });
+
+    authModal.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && e.target && (e.target.id === 'authEmail' || e.target.id === 'authPass')) {
+            e.preventDefault();
+            submitAuthForm();
+        } else if (e.key === 'Escape') {
+            closeAuthModal();
+        }
+    });
+
+    if (typeof window !== 'undefined' && window.visualViewport && !window._authVvBound) {
+        window._authVvBound = true;
+        window.visualViewport.addEventListener('resize', () => {
+            const modal = document.getElementById('authModal');
+            if (!modal || modal.style.display === 'none') return;
+            const active = document.activeElement;
+            if (active && modal.contains(active) && (active.id === 'authEmail' || active.id === 'authPass')) {
+                ensureFocusedVisible(active);
+            }
+        });
+    }
+}
+
+function openAuthModal(contextOrOptions) {
+    let ctx = typeof contextOrOptions === 'string'
+        ? contextOrOptions
+        : (contextOrOptions && contextOrOptions.context) || '';
+    if (!ctx) {
+        if (localStorage.getItem('mnotes_pending_join') || localStorage.getItem('mnotes_pending_invite')) {
+            ctx = 'band';
+        } else {
+            ctx = 'default';
+        }
     }
 
-    const authMod = document.getElementById('authModal'); if (authMod && authMod.parentElement !== document.body) { document.body.appendChild(authMod); } authMod.style.display = 'flex';
+    const isSoloEdition = (typeof window.currentEdition === 'function' && window.currentEdition() === 'solo');
+    const isSolo = (ctx === 'solo') || isSoloEdition;
+    _authUiState.context = ctx;
+    _authUiState.soloMode = isSolo;
+    _authUiState.inFlight = false;
+
+    const authMod = document.getElementById('authModal');
+    if (authMod && authMod.parentElement !== document.body) {
+        document.body.appendChild(authMod);
+    }
+    _bindAuthModalKeyboardScroll();
+
+    const soloBadge = document.getElementById('authSoloBadge');
+    const ctxLine = document.getElementById('authContextLine');
+    const benefitLine = document.getElementById('authBenefitLine');
+    const lastUsed = document.getElementById('authLastUsedContainer');
+    const lastUsedBtns = document.getElementById('authLastUsedBtnContainer');
+    const divider = document.getElementById('authDivider');
+    const primaryOptions = document.getElementById('authPrimaryOptions');
+    const submitBtn = document.getElementById('btnAuthSubmit');
+    const linksRow = document.getElementById('authLinksRow');
+    const backBtn = document.getElementById('btnBackToLogin');
+    const toggleBtn = document.getElementById('btnToggleMoreAuth');
+    const moreBox = document.getElementById('moreAuthOptions');
+    const guestBtn = document.getElementById('btnGuestContinue');
+    const googleBtn = document.getElementById('btnGoogleAuth');
+
+    if (lastUsed) lastUsed.style.display = 'none';
+    if (lastUsedBtns) lastUsedBtns.innerHTML = '';
+
+    setAuthMessage('', '');
+    clearAuthFieldErrors();
+
+    const passEl = document.getElementById('authPass');
+    const passToggle = document.getElementById('btnTogglePass');
+    if (passEl && passEl.type !== 'password') {
+        passEl.type = 'password';
+        if (passToggle) {
+            passToggle.setAttribute('aria-pressed', 'false');
+            const ic = passToggle.querySelector('i');
+            if (ic) { ic.classList.add('fa-eye'); ic.classList.remove('fa-eye-slash'); }
+        }
+    }
+
+    if (isSolo) {
+        if (soloBadge) soloBadge.classList.remove('is-hidden');
+        if (ctxLine) ctxLine.innerText = _authTr('auth_ctx_solo', 'Εξαργύρωση κωδικού δώρου (Solo)');
+        if (benefitLine) benefitLine.innerText = _authTr('auth_solo_desc', 'Η έκδοση Solo λειτουργεί τοπικά χωρίς λογαριασμό. Συνδέσου με Google μόνο για εξαργύρωση δώρου.');
+        if (divider) divider.classList.add('is-hidden');
+        if (primaryOptions) primaryOptions.classList.add('is-hidden');
+        if (submitBtn) submitBtn.classList.add('is-hidden');
+        if (linksRow) linksRow.classList.add('is-hidden');
+        if (backBtn) backBtn.classList.add('is-hidden');
+        if (toggleBtn) toggleBtn.classList.add('is-hidden');
+        if (moreBox) moreBox.classList.add('is-hidden');
+        if (googleBtn) googleBtn.classList.remove('is-hidden');
+        if (guestBtn) guestBtn.innerText = _authTr('auth_btn_cancel', 'Ακύρωση');
+    } else {
+        if (soloBadge) soloBadge.classList.add('is-hidden');
+        const ctxKeyMap = {
+            band: ['auth_ctx_band', 'Μπαίνεις σε μπάντα — συνδέσου για να λάβεις τα τραγούδια'],
+            cloud: ['auth_ctx_cloud', 'Συνδέσου για να αποθηκεύεις αρχεία & ηχογραφήσεις'],
+            gift: ['auth_ctx_gift', 'Συνδέσου για να εξαργυρώσεις τον κωδικό δώρου σου'],
+            sync: ['auth_ctx_sync', 'Συνδέσου για συγχρονισμό & backup'],
+            mstudio: ['auth_ctx_mstudio', 'Συνδέσου για να ανοίξεις το mStudio'],
+            default: ['auth_ctx_default', 'Σύνδεση στον λογαριασμό σου']
+        };
+        const pair = ctxKeyMap[ctx] || ctxKeyMap.default;
+        if (ctxLine) ctxLine.innerText = _authTr(pair[0], pair[1]);
+        if (benefitLine) benefitLine.innerText = _authTr('auth_benefit_line', 'Συγχρονισμός σε όλες τις συσκευές σου και κοινές βιβλιοθήκες μπάντας.');
+        if (divider) divider.classList.remove('is-hidden');
+        if (primaryOptions) primaryOptions.classList.remove('is-hidden');
+        if (submitBtn) submitBtn.classList.remove('is-hidden');
+        if (moreBox) moreBox.classList.add('is-hidden');
+        if (guestBtn) guestBtn.innerText = _authTr('auth_btn_guest', 'Συνέχεια χωρίς λογαριασμό');
+        setAuthMode('login');
+        syncEnabledAuthProviders();
+    }
+
+    if (authMod) authMod.style.display = 'flex';
 }
+
+window.openAuthModal = openAuthModal;
+window.closeAuthModal = closeAuthModal;
+window.setAuthMode = setAuthMode;
+window.submitAuthForm = submitAuthForm;
+window.toggleAuthPasswordVisibility = toggleAuthPasswordVisibility;

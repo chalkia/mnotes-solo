@@ -2,6 +2,38 @@
   "_comment": "Σημειώσεις έκδοσης, ΟΡΑΤΕΣ ΣΤΟΝ ΧΡΗΣΤΗ / User-facing Release Notes. Νεότερη έκδοση πρώτη / Newest first. type: new | fix | improved",
   "releases": [
     {
+      "version": "2.8.7",
+      "date": "2026-12-01",
+      "title": {
+        "el": "Ενιαία ένδειξη μπάντας, νέο παράθυρο εισόδου & καθαρό μενού κινητού",
+        "en": "Unified band indicator, redesigned sign-in modal & clean mobile menu"
+      },
+      "items": [
+        {
+          "type": "improved",
+          "editions": ["pro"],
+          "text": {
+            "el": "Όταν είστε σε βιβλιοθήκη μπάντας, η κεφαλίδα της Σκηνής ξεχωρίζει καθαρά με μωβ γραμμή στην κορυφή και διακριτικό μωβ χρωματισμό, συντονισμένη με τη Βιβλιοθήκη σε όλα τα θέματα.",
+            "en": "In a band library, the Stage header now clearly stands out with a purple top bar and subtle purple header tint matching the Library across all themes."
+          }
+        },
+        {
+          "type": "improved",
+          "text": {
+            "el": "Νέο παράθυρο σύνδεσης που ακολουθεί το θέμα σας, εξηγεί γιατί ανοίγει, βάζει τη Google πρώτη και περιλαμβάνει εμφάνιση κωδικού (👁) και «Ξέχασα τον κωδικό» με μηνύματα επιτόπου.",
+            "en": "Redesigned sign-in dialog matching your active theme, showing clear context, prioritizing Google sign-in, and adding password visibility toggle and Forgot Password with inline feedback."
+          }
+        },
+        {
+          "type": "improved",
+          "text": {
+            "el": "Το πλαϊνό μενού κινητού πήρε την καθαρή μορφή απλής λίστας (Βιβλιοθήκη ▾ → Σκηνή ▾ → Βοηθήματα ▾) με κυκλικά κουμπιά −/+, ενσωματωμένη αλλαγή τόνου, διακόπτη Διαχωρισμού και πιο φωτεινό φόντο ώστε να διαβάζετε τις συγχορδίες αριστερά.",
+            "en": "Cleaner flat-list mobile side menu (Library ▾ → Stage ▾ → Tools ▾) with circular −/+ steppers, inline key shift readout, Split toggle switch, and lighter backdrop keeping Stage chords legible."
+          }
+        }
+      ]
+    },
+    {
       "version": "2.8.0",
       "date": "2026-11-24",
       "title": {

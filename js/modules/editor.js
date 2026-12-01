@@ -211,10 +211,12 @@ window.mNotes.ui.editor = window.mNotes.ui.editor || {};
                     return;
                 }
                 showToast(t('msg_guest_limit_reached').replace('{count}', limits.maxGuestSongs), "warning");
-                const authMsg = document.getElementById('authMsg');
-                if (authMsg) authMsg.innerText = t('msg_create_free_acc_songs');
-                const authModal = document.getElementById('authModal');
-                if (authModal) authModal.style.display = 'flex';
+                if (typeof openAuthModal === 'function') {
+                    openAuthModal('sync');
+                } else {
+                    const authModal = document.getElementById('authModal');
+                    if (authModal) authModal.style.display = 'flex';
+                }
                 return; 
             }
         } else {

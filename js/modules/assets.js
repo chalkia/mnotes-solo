@@ -356,8 +356,12 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
             return window.soloOpenAssetManager(type);
         }
         if (!currentUser) {
-            const authModal = document.getElementById('authModal');
-            if (authModal) authModal.style.display = 'flex';
+            if (typeof openAuthModal === 'function') {
+                openAuthModal('cloud');
+            } else {
+                const authModal = document.getElementById('authModal');
+                if (authModal) authModal.style.display = 'flex';
+            }
             return;
         }
         assets.currentType = type;
@@ -1717,8 +1721,12 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
         if (!currentSongId) { showToast(t('msg_select_song_first', "Select song first!")); return; }
         const isSolo = (typeof window.currentEdition === 'function' && window.currentEdition() === 'solo');
         if (!isSolo && (typeof currentUser === 'undefined' || !currentUser)) {
-            const authModal = document.getElementById('authModal');
-            if (authModal) authModal.style.display = 'flex';
+            if (typeof openAuthModal === 'function') {
+                openAuthModal('cloud');
+            } else {
+                const authModal = document.getElementById('authModal');
+                if (authModal) authModal.style.display = 'flex';
+            }
             return;
         }
 

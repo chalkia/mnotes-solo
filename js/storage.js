@@ -911,13 +911,12 @@ function exportJSON() {
     if (typeof currentUser === 'undefined' || !currentUser) {
         if (typeof canUserPerform === 'function' && !canUserPerform('GUEST_EXPORT')) {
             if (typeof showToast === 'function') showToast(t('msg_export_needs_signup', "Η Εξαγωγή απαιτεί εγγραφή."), "warning");
-            
-            const authMsg = document.getElementById('authMsg');
-            if (authMsg) authMsg.innerText = "Δημιουργήστε έναν ΔΩΡΕΑΝ λογαριασμό για να ξεκλειδώσετε την Εξαγωγή (Backup) των τραγουδιών σας!";
-            
-            const authModal = document.getElementById('authModal');
-            if (authModal) authModal.style.display = 'flex';
-            
+            if (typeof openAuthModal === 'function') {
+                openAuthModal('sync');
+            } else {
+                const authModal = document.getElementById('authModal');
+                if (authModal) authModal.style.display = 'flex';
+            }
             return; // ⛔ Σταματάει η εξαγωγή αμέσως!
         }
     }

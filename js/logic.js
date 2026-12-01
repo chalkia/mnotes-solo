@@ -1165,10 +1165,12 @@ window.processImportedData = async function (data) {
     if (typeof currentUser === 'undefined' || !currentUser) {
         if (projectedCount > limits.maxGuestSongs) {
             if (typeof showToast === 'function') showToast(t('msg_import_guest_limit', `Η εισαγωγή ξεπερνάει το όριο επισκεπτών! (Max: ${limits.maxGuestSongs})`), "warning");
-            const authMsg = document.getElementById('authMsg');
-            if (authMsg) authMsg.innerText = t('msg_create_free_acc', "Δημιουργήστε έναν ΔΩΡΕΑΝ λογαριασμό για να εισάγετε απεριόριστα τραγούδια!");
-            const authModal = document.getElementById('authModal');
-            if (authModal) authModal.style.display = 'flex';
+            if (typeof openAuthModal === 'function') {
+                openAuthModal('sync');
+            } else {
+                const authModal = document.getElementById('authModal');
+                if (authModal) authModal.style.display = 'flex';
+            }
             return;
         }
     } else {
@@ -2885,10 +2887,20 @@ async function promoteItem(songId, itemType, itemObjStr) {
  */
 async function tryJoinBandWithCode(cleanCode) {
     try {
-        const { error } = await supabaseClient.rpc('join_band_by_code', { p_code: cleanCode });
+        const { data, error } = await supabaseClient.rpc('join_band_by_code', { p_code: cleanCode });
 
         if (!error) {
-            alert(t('band_join_ok', "Μπήκες στη μπάντα! Η εφαρμογή θα ανανεωθεί."));
+            let bandName = (data && (data.group_name || data.name)) || '';
+            if (!bandName && data && data.group_id) {
+                try {
+                    const grpRes = await supabaseClient.from('groups').select('name').eq('id', data.group_id).maybeSingle();
+                    if (grpRes && grpRes.data && grpRes.data.name) bandName = grpRes.data.name;
+                } catch (_) {}
+            }
+            const joinedMsg = bandName
+                ? t('band_join_named_ok', 'Μπήκες στη μπάντα "{name}"!').replace('{name}', bandName)
+                : t('band_join_ok', 'Μπήκες στη μπάντα! Η εφαρμογή θα ανανεωθεί.');
+            if (typeof safeSetLocal === 'function') safeSetLocal('mnotes_post_join_toast', joinedMsg);
             window.location.reload();
             return true;
         }
@@ -2923,18 +2935,20 @@ async function tryJoinBandWithCode(cleanCode) {
 window.tryJoinBandWithCode = tryJoinBandWithCode;
 
 async function redeemGiftCode() {
+    if (!currentUser) {
+        if (typeof openAuthModal === 'function') {
+            openAuthModal('gift');
+        } else if (typeof showToast === 'function') {
+            showToast(t('msg_gift_unauthenticated', "Παρακαλώ συνδεθείτε πρώτα."), 'warning');
+        }
+        return;
+    }
+
     const promptMsg = t('msg_enter_gift_code', "Εισάγετε τον κωδικό δώρου σας:");
     const codeInput = (typeof window.mDialog === 'function')
         ? await window.mDialog({ type: 'prompt', message: promptMsg })
         : (typeof window.mPrompt === 'function' ? await window.mPrompt(promptMsg, '') : null);
     if (!codeInput) return;
-
-    if (!currentUser) {
-        if (typeof showToast === 'function') {
-            showToast(t('msg_gift_unauthenticated', "Παρακαλώ συνδεθείτε πρώτα."), 'warning');
-        }
-        return;
-    }
 
     let raw = String(codeInput).trim();
     if (raw.includes('join=')) {

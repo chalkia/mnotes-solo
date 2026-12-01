@@ -13,8 +13,12 @@ window.openMStudio = function() {
             if (typeof promptUpgrade === 'function') promptUpgrade('mStudio Workspace');
         } else {
             showToast((typeof t === 'function' ? t('msg_studio_login_req', "Απαιτείται σύνδεση για το Studio.") : "Απαιτείται σύνδεση για το Studio."), "info");
-            const authModal = document.getElementById('authModal');
-            if (authModal) authModal.style.display = 'flex';
+            if (typeof openAuthModal === 'function') {
+                openAuthModal('mstudio');
+            } else {
+                const authModal = document.getElementById('authModal');
+                if (authModal) authModal.style.display = 'flex';
+            }
         }
         return;
     }

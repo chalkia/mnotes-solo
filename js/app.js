@@ -41,7 +41,15 @@ window.addEventListener('load', function() {
         window.__mnotesVersionCheckDone = true;
     }, 1500);
 
-    // 0. Handle Setlist Invites (Guest Singers)
+    // 0. Handle Setlist Invites (Guest Singers) & Auth Shield redirect
+    const postJoinMsg = localStorage.getItem('mnotes_post_join_toast');
+    if (postJoinMsg) {
+        localStorage.removeItem('mnotes_post_join_toast');
+        setTimeout(() => {
+            if (typeof showToast === 'function') showToast(postJoinMsg, 'success');
+        }, 350);
+    }
+
     const urlParams = new URLSearchParams(window.location.search);
     const inviteId = urlParams.get('invite');
     if (inviteId) {
@@ -57,7 +65,12 @@ window.addEventListener('load', function() {
         console.log(`[JOIN] Detected band join code ${joinCode.trim().toUpperCase()}, saved to pending.`);
     }
 
-    if (inviteId || joinCode) {
+    const authParam = urlParams.get('auth');
+    if (authParam) {
+        window.history.replaceState({}, document.title, window.location.pathname);
+    }
+
+    if (inviteId || joinCode || authParam === 'true') {
         (async () => {
             try {
                 if (typeof supabaseClient !== 'undefined' && supabaseClient && supabaseClient.auth) {
@@ -75,8 +88,10 @@ window.addEventListener('load', function() {
                                 }
                             }
                             setTimeout(() => {
-                                if (typeof openAuthModal === 'function') openAuthModal();
-                            }, 1000);
+                                if (typeof openAuthModal === 'function') {
+                                    openAuthModal(joinCode || inviteId ? 'band' : 'mstudio');
+                                }
+                            }, authParam === 'true' ? 120 : 1000);
                         }
                     }
                 }

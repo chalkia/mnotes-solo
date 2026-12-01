@@ -129,14 +129,9 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
         if (mobSplit) {
             const iconBox = document.getElementById('drawerSplitIcon');
             if (iconBox) iconBox.innerHTML = info.iconHtml;
-            const sub = document.getElementById('drawerSplitSub');
-            if (sub) {
-                const subKey = info.isSplit ? 'lbl_split_on' : 'lbl_split_off';
-                const subFb = info.isSplit ? 'Ενεργός' : 'Ενιαίο';
-                sub.textContent = (typeof t === 'function') ? t(subKey, subFb) : subFb;
-            }
             mobSplit.setAttribute('title', info.title);
             mobSplit.setAttribute('aria-label', info.title);
+            mobSplit.setAttribute('aria-checked', info.isSplit ? 'true' : 'false');
             mobSplit.setAttribute('aria-pressed', info.isSplit ? 'true' : 'false');
             mobSplit.classList.toggle('is-on', !!info.isSplit);
             mobSplit.classList.toggle('active-btn', !!info.isSplit);
@@ -145,28 +140,33 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
     };
 
     player.syncDrawerControlsState = function() {
-        const pill = document.getElementById('drawerKeyPreviewPill');
         const pillText = document.getElementById('drawerKeyPreviewText');
         const s = (typeof currentSongId !== 'undefined' && currentSongId && typeof library !== 'undefined')
             ? library.find(x => x.id === currentSongId)
             : null;
-        if (pill && pillText) {
-            if (s && s.key && s.key !== '-') {
-                const tSemis = (typeof state !== 'undefined' && typeof state.t === 'number') ? state.t : 0;
+        if (pillText) {
+            const tSemis = (typeof state !== 'undefined' && typeof state.t === 'number') ? state.t : 0;
+            if (s && s.key && s.key !== '-' && tSemis !== 0) {
                 const curKey = (typeof getNote === 'function')
                     ? getNote(s.key, tSemis, { baseKey: s.key, keyTranspose: tSemis })
                     : s.key;
-                pill.style.display = 'flex';
-                pillText.textContent = tSemis ? `${s.key} \u2192 ${curKey}` : s.key;
+                pillText.textContent = `${s.key} \u2192 ${curKey}`;
             } else {
-                pill.style.display = 'none';
-                pillText.textContent = '-';
+                pillText.textContent = '';
             }
         }
-        const rowT = document.getElementById('drawerRowTranspose');
-        if (rowT) rowT.classList.toggle('is-modified', Boolean(typeof state !== 'undefined' && state.t));
-        const rowC = document.getElementById('drawerRowCapo');
-        if (rowC) rowC.classList.toggle('is-modified', Boolean(typeof state !== 'undefined' && state.c));
+        const valT = document.getElementById('drawer-val-t');
+        if (valT) {
+            const tMod = Boolean(typeof state !== 'undefined' && state.t);
+            valT.classList.toggle('is-modified', tMod);
+            valT.classList.toggle('is-accent', tMod);
+        }
+        const valC = document.getElementById('drawer-val-c');
+        if (valC) {
+            const cMod = Boolean(typeof state !== 'undefined' && state.c);
+            valC.classList.toggle('is-modified', cMod);
+            valC.classList.toggle('is-accent', cMod);
+        }
         const langSub = document.getElementById('btnLangDrawerSub');
         if (langSub) {
             const langVal = (typeof currentLang !== 'undefined') ? currentLang : 'el';
@@ -198,10 +198,12 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
             drawerBtn.classList.toggle('active-btn', isActive);
             drawerBtn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
             drawerBtn.dataset.viewMode = mode;
-            const span = drawerBtn.querySelector('span');
-            if (span) {
-                span.setAttribute('data-i18n', labelKey);
-                span.textContent = labelTxt;
+            const valKey = mode === 'lyrics' ? 'mode_lyrics_only' : (mode === 'cues' ? 'mode_cues_only' : 'mode_full_view');
+            const valFb = mode === 'lyrics' ? 'Μόνο στίχοι' : (mode === 'cues' ? 'Λέξεις-οδηγοί' : 'Πλήρες');
+            const valEl = document.getElementById('drawerViewModeVal');
+            if (valEl) {
+                valEl.setAttribute('data-i18n', valKey);
+                valEl.textContent = (typeof t === 'function') ? t(valKey, valFb) : valFb;
             }
         }
     };
