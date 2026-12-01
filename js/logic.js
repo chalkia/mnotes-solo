@@ -706,11 +706,11 @@ async function loadContextData(options = {}) {
                     let countQuery = supabaseClient.from('songs').select('*', { count: 'exact', head: true })
                                                    .or('is_deleted.is.null,is_deleted.eq.false'); // Ασφαλής καταμέτρηση μόνο ενεργών!
                     
-                    if (currentGroupId === 'personal') {
-                        countQuery = countQuery.eq('user_id', currentUser.id);
-                    } else {
-                        countQuery = countQuery.eq('group_id', currentGroupId);
-                    }
+                    countQuery = (typeof window.applyLibraryScope === 'function')
+                        ? window.applyLibraryScope(countQuery, currentGroupId, currentUser.id)
+                        : ((currentGroupId === 'personal')
+                            ? countQuery.is('group_id', null).eq('user_id', currentUser.id)
+                            : countQuery.eq('group_id', currentGroupId));
                     
                     const { count, error: countErr } = await countQuery;
                     if (!countErr && count !== null) {
@@ -1384,18 +1384,30 @@ async function appendJsonbFallback(isGlobal, field, item) {
         const { error } = await supabaseClient.from('songs').update(payload).eq('id', currentSongId);
         if (error) alert(t('msg_err_central_save', "Σφάλμα κεντρικής αποθήκευσης: ") + error.message);
     } else {
-        const { data } = await supabaseClient.from('personal_overrides')
+        const dbGroupId = (typeof window.normalizeDbGroupId === 'function')
+            ? window.normalizeDbGroupId(currentGroupId)
+            : (currentGroupId === 'personal' ? null : currentGroupId);
+        let ovQuery = supabaseClient.from('personal_overrides')
             .select('id, ' + field)
-            .eq('user_id', currentUser.id).eq('song_id', currentSongId)
-            .eq('group_id', currentGroupId).maybeSingle();
+            .eq('user_id', currentUser.id).eq('song_id', currentSongId);
+        ovQuery = (typeof window.applyLibraryScope === 'function')
+            ? window.applyLibraryScope(ovQuery, dbGroupId, currentUser.id)
+            : (dbGroupId === null ? ovQuery.is('group_id', null) : ovQuery.eq('group_id', dbGroupId));
+        const { data, error: selErr } = await ovQuery.maybeSingle();
+        if (selErr) {
+            console.error("[JSONB Fallback] Read error:", selErr);
+            return;
+        }
         const arr = (data && data[field]) ? data[field] : [];
         arr.push(item);
         const payload = {}; payload[field] = arr;
         if (data) {
-            await supabaseClient.from('personal_overrides').update(payload).eq('id', data.id);
+            const { error: updErr } = await supabaseClient.from('personal_overrides').update(payload).eq('id', data.id);
+            if (updErr) console.error("[JSONB Fallback] Update error:", updErr);
         } else {
-            await supabaseClient.from('personal_overrides').insert([Object.assign(
-                { user_id: currentUser.id, song_id: currentSongId, group_id: currentGroupId }, payload)]);
+            const { error: insErr } = await supabaseClient.from('personal_overrides').insert([Object.assign(
+                { user_id: currentUser.id, song_id: currentSongId, group_id: dbGroupId }, payload)]);
+            if (insErr) console.error("[JSONB Fallback] Insert error:", insErr);
         }
     }
 }
@@ -2549,6 +2561,10 @@ async function transferSong(targetContext, action) {
     const masterId = sourceSong.parent_id || sourceSong.id;
     const newId = "s_" + Date.now() + "_" + Math.random().toString(36).substring(2,7);
 
+    const dbTargetContext = (typeof window.normalizeDbGroupId === 'function')
+        ? window.normalizeDbGroupId(targetContext)
+        : (targetContext === 'personal' ? null : targetContext);
+
     const newSongData = {
         id: newId,        // 🔒 ΠΑΝΤΑ νέο μοναδικό ID — το masterId ΠΟΤΕ δεν χρησιμοποιείται ως record ID
         title: sourceSong.title,
@@ -2561,7 +2577,7 @@ async function transferSong(targetContext, action) {
         video: sourceSong.video || "",
         tags: sourceSong.tags || [],
         user_id: currentUser.id,
-        group_id: targetContext,
+        group_id: dbTargetContext,
         recordings: [],
         attachments: [],
         /* ΚΑΤΑΓΩΓΗ, ΟΧΙ ΕΚΔΟΣΗ. Το parent_id σημαίνει «έκδοση μέσα στο ίδιο
@@ -2569,7 +2585,7 @@ async function transferSong(targetContext, action) {
            Η μεταφορά σε μπάντα είναι καταγωγή από άλλο περιβάλλον (migrated_from). (11/09/2026) */
         parent_id: null,
         migrated_from: {
-            source: 'personal',
+            source: (typeof currentGroupId !== 'undefined' && currentGroupId === 'personal') ? 'personal' : (currentGroupId || 'personal'),
             original_song_id: masterId,
             user_id: currentUser.id,
             transferred_at: new Date().toISOString()
@@ -2585,24 +2601,32 @@ async function transferSong(targetContext, action) {
             // ════════════════════════════════════════════════════════
 
             // Επίπεδο 1: DNA chain — ακριβής αντιστοίχιση μέσω parent_id ή id
-            const { data: existingByDNA } = await supabaseClient
+            let dnaQuery = supabaseClient
                 .from('songs')
-                .select('id, parent_id, title, artist')
-                .eq('group_id', targetContext)
+                .select('id, parent_id, title, artist');
+            dnaQuery = (typeof window.applyLibraryScope === 'function')
+                ? window.applyLibraryScope(dnaQuery, dbTargetContext, currentUser.id)
+                : (dbTargetContext === null ? dnaQuery.is('group_id', null).eq('user_id', currentUser.id) : dnaQuery.eq('group_id', dbTargetContext));
+            const { data: existingByDNA, error: dnaErr } = await dnaQuery
                 .or(`id.eq.${masterId},parent_id.eq.${masterId}`)
                 .limit(1);
+            if (dnaErr) throw dnaErr;
 
             let existingInTarget = (existingByDNA && existingByDNA.length > 0) ? existingByDNA[0] : null;
             let matchedByFallback = false;
 
             // Επίπεδο 2: Fallback — ίδιος τίτλος + καλλιτέχνης (για παλιά records χωρίς parent_id)
             if (!existingInTarget && sourceSong.title) {
-                const { data: existingByTitle } = await supabaseClient
+                let titleQuery = supabaseClient
                     .from('songs')
-                    .select('id, parent_id, title, artist')
-                    .eq('group_id', targetContext)
+                    .select('id, parent_id, title, artist');
+                titleQuery = (typeof window.applyLibraryScope === 'function')
+                    ? window.applyLibraryScope(titleQuery, dbTargetContext, currentUser.id)
+                    : (dbTargetContext === null ? titleQuery.is('group_id', null).eq('user_id', currentUser.id) : titleQuery.eq('group_id', dbTargetContext));
+                const { data: existingByTitle, error: titleErr } = await titleQuery
                     .ilike('title', sourceSong.title.trim())
                     .limit(5);
+                if (titleErr) throw titleErr;
 
                 if (existingByTitle && existingByTitle.length > 0) {
                     // Σύγκριση και καλλιτέχνη αν υπάρχει
@@ -2616,8 +2640,8 @@ async function transferSong(targetContext, action) {
                 }
             }
 
-            const targetGroup = (typeof myGroups !== 'undefined' && myGroups) ? myGroups.find(g => g.group_id === targetContext) : null;
-            const targetWorkspaceName = targetGroup?.groups?.name || targetGroup?.name || 'Μπάντα';
+            const targetGroup = (typeof myGroups !== 'undefined' && myGroups && dbTargetContext) ? myGroups.find(g => g.group_id === dbTargetContext) : null;
+            const targetWorkspaceName = (dbTargetContext === null) ? 'Προσωπική Βιβλιοθήκη' : (targetGroup?.groups?.name || targetGroup?.name || 'Μπάντα');
 
             if (existingInTarget) {
                 const choice = await promptTransferConflict(sourceSong.title, targetWorkspaceName, true);
@@ -2625,11 +2649,12 @@ async function transferSong(targetContext, action) {
 
                 if (choice === 'replace') {
                     // ✅ Βρέθηκε — φέρνουμε το πλήρες record από το cloud για σύγκριση/ενημέρωση
-                    const { data: fullExisting } = await supabaseClient
+                    const { data: fullExisting, error: fullErr } = await supabaseClient
                         .from('songs')
                         .select('id, group_id, user_id, title, artist, updated_at, recordings, attachments, body, key, intro, interlude, notes, video, tags, parent_id, is_clone, is_deleted, conductor_notes, rhythms, migrated_from, capo, capo_print')
                         .eq('id', existingInTarget.id)
                         .single();
+                    if (fullErr) throw fullErr;
 
                     const bandVersion = fullExisting || existingInTarget;
 
@@ -2664,20 +2689,25 @@ async function transferSong(targetContext, action) {
 
 
             const payload = typeof window.sanitizeForDatabase === 'function'
-                ? window.sanitizeForDatabase(newSongData, currentUser.id, targetContext)
+                ? window.sanitizeForDatabase(newSongData, currentUser.id, dbTargetContext)
                 : newSongData;
             const { error } = await supabaseClient.from('songs').upsert([payload]);
             if (error) throw error;
 
-            // 🚀 ΑΜΕΣΗ ΕΓΧΥΣΗ ΣΤΟ ΤΟΠΙΚΟ ΚΑΣ ΤΗΣ ΜΠΑΝΤΑΣ για άμεση εμφάνιση
-            const targetBandSongs = JSON.parse(localStorage.getItem(`mnotes_band_${targetContext}`) || "[]");
+            // 🚀 ΑΜΕΣΗ ΕΓΧΥΣΗ ΣΤΟ ΤΟΠΙΚΟ ΚΑΣ ΤΟΥ ΠΡΟΟΡΙΣΜΟΥ για άμεση εμφάνιση (μόνο αφού πετύχει η βάση)
+            const cacheKey = dbTargetContext ? `mnotes_band_${dbTargetContext}` : 'mnotes_data';
+            const targetBandSongs = JSON.parse(localStorage.getItem(cacheKey) || "[]");
             const existingIndex = targetBandSongs.findIndex(s => s.id === newSongData.id);
             if (existingIndex > -1) targetBandSongs[existingIndex] = newSongData;
             else targetBandSongs.push(newSongData);
-            safeSetLocal(`mnotes_band_${targetContext}`, JSON.stringify(targetBandSongs));
+            safeSetLocal(cacheKey, JSON.stringify(targetBandSongs));
 
-            await migrateAttachmentsToOverrides(sourceSong, targetContext);
-            showToast(t('msg_transfer_success', "Το τραγούδι μεταφέρθηκε επιτυχώς! ✅"), "success");
+            const ovResult = await migrateAttachmentsToOverrides(sourceSong, dbTargetContext);
+            if (ovResult && ovResult.error) {
+                showToast(`Το «${sourceSong.title}» μεταφέρθηκε, αλλά απέτυχε η μεταφορά συνημμένων (${ovResult.error.message || 'Cloud'}).`, "warning");
+            } else {
+                showToast(t('msg_transfer_success', "Το τραγούδι μεταφέρθηκε επιτυχώς! ✅"), "success");
+            }
 
 
             
@@ -2685,11 +2715,12 @@ async function transferSong(targetContext, action) {
             newSongData.id = newId;
             newSongData.parent_id = masterId;
             newSongData.is_clone = true;
-            await submitProposal(newSongData, targetContext);
+            await submitProposal(newSongData, dbTargetContext);
         }
     } catch (err) {
         console.error("Transfer Error:", err);
-        showToast(t('msg_err_transfer', "Σφάλμα κατά τη μεταφορά"), "error");
+        const detail = (err && (err.message || err.code)) ? (err.message || err.code) : 'άγνωστο σφάλμα';
+        showToast(`${t('msg_err_transfer', "Αποτυχία μεταφοράς τραγουδιού (καμία αλλαγή δεν αποθηκεύτηκε)")}: ${detail}`, "error");
     }
 }
 
@@ -2697,12 +2728,16 @@ async function migrateAttachmentsToOverrides(sourceSong, newGroupId) {
     let recs = sourceSong.recordings || [];
     let docs = sourceSong.attachments || [];
 
-    if (recs.length === 0 && docs.length === 0 && !sourceSong.personal_notes) return;
+    if (recs.length === 0 && docs.length === 0 && !sourceSong.personal_notes) return { error: null };
+
+    const dbGroupId = (typeof window.normalizeDbGroupId === 'function')
+        ? window.normalizeDbGroupId(newGroupId)
+        : (newGroupId === 'personal' ? null : newGroupId);
 
     const payload = {
         user_id: currentUser.id,
         song_id: sourceSong.id,
-        group_id: newGroupId,
+        group_id: dbGroupId,
         recordings: recs.map(r => ({ ...r, origin: 'private' })),
         attachments: docs.map(d => ({ ...d, origin: 'private' })),
         local_transpose: state.t || 0,
@@ -2710,7 +2745,8 @@ async function migrateAttachmentsToOverrides(sourceSong, newGroupId) {
         personal_notes: document.getElementById('inpPersonalNotes')?.value || ""
     };
 
-    await supabaseClient.from('personal_overrides').upsert(payload, { onConflict: 'user_id, song_id, group_id' });
+    const { error } = await supabaseClient.from('personal_overrides').upsert(payload, { onConflict: 'user_id, song_id, group_id' });
+    return { error: error || null };
 }
 
 async function submitProposal(songData, groupId) {

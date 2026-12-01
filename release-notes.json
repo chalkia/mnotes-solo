@@ -29,6 +29,14 @@
             "el": "Στη Μεγιστοποίηση, τόσο τα PDF όσο και οι μεγάλες παρτιτούρες ABC χωρίζονται σε σελίδες· το πεντάλ αλλάζει σελίδα, στο τέλος επιστρέφει στο ίδιο σημείο στίχων και το κράτημα (>0,6 δευτ.) αλλάζει τραγούδι.",
             "en": "In Fullscreen mode, both PDF and multi-page ABC scores paginate cleanly; pedal taps turn pages, return to your exact lyrics scroll position on the last page, and hold (>0.6s) switches songs."
           }
+        },
+        {
+          "type": "fix",
+          "editions": ["pro"],
+          "text": {
+            "el": "Η «Μεταφορά λίστας στα Προσωπικά» από βιβλιοθήκη μπάντας (και αντίστροφα) ολοκληρώνεται πλέον κανονικά, χωρίς σφάλμα cloud, δείχνοντας αναλυτικά αν λείπει κάποιο τραγούδι.",
+            "en": "Transferring a setlist from a band library to Personal (and vice versa) now completes reliably without cloud errors and clearly reports any missing songs."
+          }
         }
       ]
     },

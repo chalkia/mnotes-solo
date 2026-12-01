@@ -648,6 +648,11 @@ window.mNotes.ui.setlists = window.mNotes.ui.setlists || {};
             return;
         }
 
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+            showToast(t('msg_transfer_offline', "Η μεταφορά λίστας απαιτεί σύνδεση στο διαδίκτυο (καμία αλλαγή δεν έγινε)."), "error");
+            return;
+        }
+
         const currentSetlistName = logic.getActiveName();
         if (!currentSetlistName || currentSetlistName === 'Default' || currentSetlistName === '🗑️ Κάδος' || !allSetlists[currentSetlistName]) {
             showToast(t('msg_no_setlist_selected', "Δεν υπάρχει ενεργό Setlist για μεταφορά."), "error");
@@ -660,37 +665,65 @@ window.mNotes.ui.setlists = window.mNotes.ui.setlists || {};
             return;
         }
 
-        // --- Βήμα 1: Συλλογή πληροφοριών για τα τραγούδια του Setlist ---
+        const dbTargetGroupId = (typeof window.normalizeDbGroupId === 'function')
+            ? window.normalizeDbGroupId(targetGroupId)
+            : (!targetGroupId || targetGroupId === 'personal' ? null : targetGroupId);
+        const isPersonalTarget = (dbTargetGroupId === null);
+        const uid = (typeof currentUser !== 'undefined' && currentUser) ? currentUser.id : null;
+
+        if (isPersonalTarget && !uid) {
+            showToast(t('msg_login_required', "Απαιτείται σύνδεση χρήστη για μεταφορά στα Προσωπικά."), "error");
+            return;
+        }
+
+        const targetLabel = isPersonalTarget
+            ? t('lbl_personal_library', 'Προσωπική Βιβλιοθήκη')
+            : ((typeof myGroups !== 'undefined' && Array.isArray(myGroups) && myGroups.find(g => g.group_id === dbTargetGroupId)?.groups?.name) || t('lbl_band', 'Μπάντα'));
+
+        // --- Βήμα 1: Συλλογή πληροφοριών για τα τραγούδια του Setlist (καμία εγγραφή ακόμα) ---
         const missingSongs = [];
         const outOfSyncSongs = [];
         const targetSongIds = [];
 
-        // Φέρνουμε ΟΛΑ τα τραγούδια του προορισμού μια φορά για να κάνουμε match
-        const { data: targetSongs, error: fetchErr } = await supabaseClient
+        let songsQuery = supabaseClient
             .from('songs')
-            .select('id, parent_id, title, artist, updated_at')
-            .eq('group_id', targetGroupId);
+            .select('id, parent_id, title, artist, updated_at, migrated_from')
+            .or('is_deleted.is.null,is_deleted.eq.false');
 
-        if (fetchErr) {
-            showToast(t('msg_cloud_err', "Σφάλμα σύνδεσης με το Cloud."), "error");
+        songsQuery = (typeof window.applyLibraryScope === 'function')
+            ? window.applyLibraryScope(songsQuery, dbTargetGroupId, uid)
+            : (isPersonalTarget ? songsQuery.is('group_id', null).eq('user_id', uid) : songsQuery.eq('group_id', dbTargetGroupId));
+
+        const { data: targetSongs, error: fetchErr } = await songsQuery;
+
+        if (fetchErr || !Array.isArray(targetSongs)) {
+            const detail = fetchErr ? (fetchErr.message || fetchErr.code || 'Cloud') : 'Κενή απάντηση βάσης';
+            showToast(`${t('msg_transfer_fetch_err', 'Αποτυχία ελέγχου τραγουδιών στον προορισμό')} (${targetLabel}): ${detail}`, "error");
             return;
         }
 
         for (const rawItem of sourceList.songs) {
             const songId = typeof rawItem === 'object' ? rawItem.id : rawItem;
             const sourceSong = library.find(s => s.id === songId);
-            
+
             if (!sourceSong) continue; // Αν λείπει τοπικά, το προσπερνάμε απλά
             const masterId = sourceSong.parent_id || sourceSong.id;
+            const migratedOrigId = sourceSong.migrated_from && sourceSong.migrated_from.original_song_id;
 
-            // --- Βήμα 2: Εύρεση στον προορισμό (DNA / Fallback) ---
-            let match = targetSongs.find(ts => ts.id === masterId || ts.parent_id === masterId);
-            
-            if (!match) {
-                // Fallback by title and artist
-                match = targetSongs.find(ts => 
-                    ts.title.trim().toLowerCase() === sourceSong.title.trim().toLowerCase() && 
-                    ((!ts.artist && !sourceSong.artist) || (ts.artist && sourceSong.artist && ts.artist.trim().toLowerCase() === sourceSong.artist.trim().toLowerCase()))
+            // --- Βήμα 2: Εύρεση στον προορισμό (DNA / migrated_from / Fallback τίτλου+καλλιτέχνη) ---
+            let match = targetSongs.find(ts =>
+                ts.id === masterId ||
+                ts.parent_id === masterId ||
+                (migratedOrigId && (ts.id === migratedOrigId || ts.parent_id === migratedOrigId)) ||
+                (ts.migrated_from && (ts.migrated_from.original_song_id === masterId || ts.migrated_from.original_song_id === sourceSong.id))
+            );
+
+            if (!match && sourceSong.title) {
+                const sTitle = sourceSong.title.trim().toLowerCase();
+                const sArtist = (sourceSong.artist || '').trim().toLowerCase();
+                match = targetSongs.find(ts =>
+                    String(ts.title || '').trim().toLowerCase() === sTitle &&
+                    ((!ts.artist && !sArtist) || (ts.artist && sArtist && String(ts.artist).trim().toLowerCase() === sArtist))
                 );
             }
 
@@ -703,15 +736,14 @@ window.mNotes.ui.setlists = window.mNotes.ui.setlists || {};
             const sourceDate = new Date(sourceSong.updated_at).getTime();
             const targetDate = new Date(match.updated_at).getTime();
 
-            // Αν η διαφορά είναι > 5 δευτερόλεπτα, θεωρούμε ότι είναι διαφορετικές εκδόσεις
-            if (Math.abs(sourceDate - targetDate) > 5000) {
+            if (Number.isFinite(sourceDate) && Number.isFinite(targetDate) && Math.abs(sourceDate - targetDate) > 5000) {
                 outOfSyncSongs.push(sourceSong.title);
             }
 
             targetSongIds.push(match.id);
         }
 
-        // --- Βήμα 4: Αξιολόγηση Αποτελεσμάτων ---
+        // --- Βήμα 4: Αξιολόγηση Αποτελεσμάτων (αποτυχία εδώ αφήνει τη βάση ανέπαφη) ---
         if (missingSongs.length > 0) {
             const errBase = t('msg_transfer_missing', "Λείπουν τραγούδια από τον προορισμό: ");
             const errInst = t('msg_transfer_missing_inst', "Παρακαλώ μεταφέρετε τα τραγούδια πρώτα.");
@@ -726,42 +758,48 @@ window.mNotes.ui.setlists = window.mNotes.ui.setlists || {};
             return;
         }
 
-        // Όλα καλά, αποθήκευση του νέου setlist στον προορισμό
+        // --- Βήμα 5: Ατομική ενημέρωση setlists στον προορισμό (rollback σε μνήμη/cache αν αποτύχει η βάση) ---
+        let stage = 'read';
         try {
             let targetSetlists = {};
-            if (targetGroupId === 'personal') {
-                const { data: pData, error: pErr } = await supabaseClient.from('profiles').select('setlists').eq('id', currentUser.id).single();
+            if (isPersonalTarget) {
+                const { data: pData, error: pErr } = await supabaseClient.from('profiles').select('setlists').eq('id', uid).maybeSingle();
                 if (pErr) throw pErr;
                 if (pData && pData.setlists) targetSetlists = pData.setlists;
             } else {
-                const { data: gData, error: gErr } = await supabaseClient.from('groups').select('setlists').eq('id', targetGroupId).single();
+                const { data: gData, error: gErr } = await supabaseClient.from('groups').select('setlists').eq('id', dbTargetGroupId).maybeSingle();
                 if (gErr) throw gErr;
                 if (gData && gData.setlists) targetSetlists = gData.setlists;
             }
 
-            // Αποθηκεύουμε τα targetSongIds στο setlist (διατηρώντας τη σειρά)
-            targetSetlists[currentSetlistName] = {
-                type: 'local',
-                songs: targetSongIds
-            };
+            const nextTargetSetlists = Object.assign({}, targetSetlists, {
+                [currentSetlistName]: {
+                    type: 'local',
+                    songs: targetSongIds
+                }
+            });
 
-            if (targetGroupId === 'personal') {
-                const { error: updErr } = await supabaseClient.from('profiles').update({ setlists: targetSetlists }).eq('id', currentUser.id);
+            stage = 'write';
+            if (isPersonalTarget) {
+                const { error: updErr } = await supabaseClient.from('profiles').update({ setlists: nextTargetSetlists }).eq('id', uid);
                 if (updErr) throw updErr;
             } else {
-                const { error: updErr } = await supabaseClient.from('groups').update({ setlists: targetSetlists }).eq('id', targetGroupId);
+                const { error: updErr } = await supabaseClient.from('groups').update({ setlists: nextTargetSetlists }).eq('id', dbTargetGroupId);
                 if (updErr) throw updErr;
             }
-            
-            // Notify Main Library to reload
-            if(typeof forceReloadAndMaintainState === 'function') {
-                window.location.reload();
-            }
+
+            // Ενημέρωση τοπικού cache προορισμού ΜΟΝΟ αφού πετύχει η βάση
+            const targetCacheKey = isPersonalTarget ? 'mnotes_personal_setlists' : `mnotes_band_setlists_${dbTargetGroupId}`;
+            safeSetLocal(targetCacheKey, JSON.stringify(nextTargetSetlists));
 
             const succMsg = t('msg_transfer_success', "Η μεταφορά της λίστας ολοκληρώθηκε επιτυχώς!");
-            showToast(`${succMsg} ('${currentSetlistName}')`, "success");
+            showToast(`${succMsg} ('${currentSetlistName}' → ${targetLabel})`, "success");
         } catch (err) {
-            showToast(t('msg_err_save', "Σφάλμα κατά την αποθήκευση: ") + err.message, "error");
+            const reason = (err && (err.message || err.code)) ? (err.message || err.code) : 'άγνωστο σφάλμα';
+            const stepDesc = stage === 'read'
+                ? t('msg_transfer_read_err', "Αποτυχία ανάγνωσης λιστών προορισμού")
+                : t('msg_transfer_write_err', "Αποτυχία αποθήκευσης λίστας στον προορισμό (καμία αλλαγή δεν αποθηκεύτηκε)");
+            showToast(`${stepDesc} (${targetLabel}): ${reason}`, "error");
         }
     };
 

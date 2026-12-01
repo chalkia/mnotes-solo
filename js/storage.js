@@ -1045,6 +1045,30 @@ window.setMnotesTab = function (abcSource, opts) {
     return stripped ? `${directive}\n${stripped}` : directive;
 };
 
+/**
+ * Μετατρέπει το εσωτερικό scope ('personal' / κενό / UUID μπάντας) σε τιμή στήλης DB (null ή UUID).
+ */
+window.normalizeDbGroupId = function (scope) {
+    if (!scope || scope === 'personal') return null;
+    return scope;
+};
+
+/**
+ * Εφαρμόζει ενιαία φίλτρο περιβάλλοντος βιβλιοθήκης σε Supabase/PostgREST query:
+ * - 'personal' (ή null) -> .is('group_id', null).eq('user_id', userId)
+ * - UUID μπάντας        -> .eq('group_id', groupId)
+ */
+window.applyLibraryScope = function (query, scope, userId) {
+    if (!query) return query;
+    const gid = window.normalizeDbGroupId(scope);
+    if (gid === null) {
+        let scoped = query.is('group_id', null);
+        if (userId) scoped = scoped.eq('user_id', userId);
+        return scoped;
+    }
+    return query.eq('group_id', gid);
+};
+
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
         isPersonalOwnedSong: window.isPersonalOwnedSong,
@@ -1053,6 +1077,8 @@ if (typeof module !== 'undefined' && module.exports) {
         MNOTES_TAB_PRESETS: window.MNOTES_TAB_PRESETS,
         resolveTabTuning: window.resolveTabTuning,
         parseMnotesTab: window.parseMnotesTab,
-        setMnotesTab: window.setMnotesTab
+        setMnotesTab: window.setMnotesTab,
+        normalizeDbGroupId: window.normalizeDbGroupId,
+        applyLibraryScope: window.applyLibraryScope
     };
 }
