@@ -212,14 +212,12 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
             }
 
             let itemIcon = 'fas fa-file';
-            const urlLow = cleanAssetUrl(asset.file_url).toLowerCase();
-            const mimeLow = (asset.mime || '').toLowerCase();
-            const extLow = (asset.ext || '').toLowerCase();
+            const k = (typeof getAttachmentKind === 'function') ? getAttachmentKind(asset) : 'unknown';
             if (asset.file_type === 'audio') itemIcon = 'fas fa-music';
-            else if (asset.file_type === 'rhythm' || urlLow.endsWith('.mnr')) itemIcon = 'fas fa-drum';
-            else if (typeof isAbcAttachment === 'function' ? isAbcAttachment(asset) : (asset.file_type === 'score' || urlLow.endsWith('.abc'))) itemIcon = 'fas fa-file-code';
-            else if (urlLow.endsWith('.pdf') || mimeLow === 'application/pdf' || extLow === 'pdf') itemIcon = 'fas fa-file-pdf';
-            else if (asset.file_type === 'document' || asset.file_type === 'image') itemIcon = 'fas fa-image';
+            else if (asset.file_type === 'rhythm' || cleanAssetUrl(asset.file_url).toLowerCase().endsWith('.mnr')) itemIcon = 'fas fa-drum';
+            else if (k === 'abc') itemIcon = 'fas fa-file-code';
+            else if (k === 'pdf') itemIcon = 'fas fa-file-pdf';
+            else if (k === 'image' || asset.file_type === 'image') itemIcon = 'fas fa-image';
 
             const iconSpan = document.createElement('span');
             iconSpan.className = 'am-row-icon';
@@ -1291,12 +1289,16 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
             const isPrivate = (doc.origin === 'private' || !doc.origin);
             const tooltip = isPrivate ? t('ttl_private_file') : t('ttl_public_file');
             
-            const isImage = (doc.type && doc.type.toLowerCase().includes('image')) || (doc.url && /\.(jpg|jpeg|png|webp|gif)(\?|$)/i.test(doc.url));
-            const isABC = (typeof isAbcAttachment === 'function')
-                ? isAbcAttachment(doc)
-                : Boolean(doc.url && (doc.url.toLowerCase().includes('.abc?') || doc.url.toLowerCase().endsWith('.abc')));
-            const kind = isABC ? 'abc' : (isImage ? 'img' : 'pdf');
-            const badgeText = isABC ? 'ABC' : (isImage ? 'IMG' : 'PDF');
+            const initKind = (typeof getAttachmentKind === 'function')
+                ? getAttachmentKind(doc)
+                : ((doc.url && doc.url.toLowerCase().endsWith('.abc')) ? 'abc' : 'unknown');
+            const badgeMeta = {
+                abc: { cls: 'abc', text: 'ABC' },
+                image: { cls: 'img', text: 'IMG' },
+                pdf: { cls: 'pdf', text: 'PDF' },
+                unknown: { cls: 'doc', text: 'DOC' }
+            };
+            const bm = badgeMeta[initKind] || badgeMeta.unknown;
 
             const isOwnerOrAdmin = roleCan('DELETE_BAND_ATTACHMENT');
             const canDelete = isPrivate || currentGroupId === 'personal' || isOwnerOrAdmin;
@@ -1308,15 +1310,31 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
             mainDiv.className = 'track-main vis-main';
             mainDiv.setAttribute('title', tooltip || doc.name || '');
             mainDiv.innerHTML = `
-                <span class="vis-type-badge vis-type-${kind}">${badgeText}</span>
+                <span class="vis-type-badge vis-type-${bm.cls}">${bm.text}</span>
                 <span class="vis-name">${escHtml(doc.name)}</span>
                 ${!isPrivate ? `<span class="vis-band-ico" title="${escHtml(t('ttl_public_file', 'Public (Band common)'))}" aria-label="${escHtml(t('ttl_public_file', 'Public (Band common)'))}">👥</span>` : ''}
                 <span class="vis-active-dot" aria-hidden="true"></span>
             `;
+            if (initKind === 'unknown' && doc.url && typeof detectAttachmentKind === 'function') {
+                detectAttachmentKind(doc).then(resolved => {
+                    if (!document.body.contains(mainDiv) || !resolved || resolved === 'unknown') return;
+                    const rm = badgeMeta[resolved];
+                    const badgeEl = mainDiv.querySelector('.vis-type-badge');
+                    if (rm && badgeEl) {
+                        badgeEl.className = `vis-type-badge vis-type-${rm.cls}`;
+                        badgeEl.textContent = rm.text;
+                    }
+                }).catch(() => {});
+            }
             mainDiv.addEventListener('click', () => {
-                if (isABC && typeof window.showScoreInLayer === 'function') window.showScoreInLayer(doc.url, doc.name, doc);
-                else if (isImage && typeof window.showImageInLayer === 'function') window.showImageInLayer(doc.url, doc.name);
-                else if (typeof window.showPdfInLayer === 'function') window.showPdfInLayer(doc.url, doc.name);
+                if (typeof window.openVisualAttachment === 'function') {
+                    window.openVisualAttachment(doc.url, doc.name, doc);
+                    return;
+                }
+                if (initKind === 'abc' && typeof window.showScoreInLayer === 'function') window.showScoreInLayer(doc.url, doc.name, doc);
+                else if (initKind === 'image' && typeof window.showImageInLayer === 'function') window.showImageInLayer(doc.url, doc.name);
+                else if (initKind === 'pdf' && typeof window.showPdfInLayer === 'function') window.showPdfInLayer(doc.url, doc.name, doc);
+                else if (typeof window.showUnsupportedInLayer === 'function') window.showUnsupportedInLayer(doc.url, doc.name);
             });
 
             const moreBtn = document.createElement('button');
@@ -1336,13 +1354,14 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
             floatBtn.type = 'button';
             floatBtn.className = 'vis-act-btn vis-act-float';
             floatBtn.innerHTML = `<i class="fas fa-window-restore" aria-hidden="true"></i> <span>${escHtml(floatLabel)}</span>`;
-            floatBtn.addEventListener('click', (ev) => {
+            floatBtn.addEventListener('click', async (ev) => {
                 ev.stopPropagation();
                 strip.hidden = true;
                 moreBtn.setAttribute('aria-expanded', 'false');
                 el.classList.remove('is-more-open');
                 if (typeof FloatingTools !== 'undefined' && typeof FloatingTools.loadContent === 'function') {
-                    const docType = isABC ? 'score' : (isImage ? 'image' : 'pdf');
+                    const resolved = (typeof detectAttachmentKind === 'function') ? await detectAttachmentKind(doc) : initKind;
+                    const docType = resolved === 'abc' ? 'score' : resolved;
                     FloatingTools.loadContent(doc.url, docType, doc.name, doc, { userInitiated: true });
                     if (typeof isMobileView === 'function' && isMobileView() && typeof switchMobileTab === 'function') {
                         switchMobileTab('stage');

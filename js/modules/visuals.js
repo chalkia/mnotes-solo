@@ -393,7 +393,90 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
     visualsMod.currentPdfObj = null;
     visualsMod.currentPdfPage = 1;
 
-    function renderPdfInLayer(url, name, activeUrl) {
+    visualsMod.showUnsupported = function(url, name) {
+        const msg = (typeof t === 'function') ? t('msg_file_cannot_display', 'Δεν μπορεί να εμφανιστεί αυτό το αρχείο') : 'Δεν μπορεί να εμφανιστεί αυτό το αρχείο';
+        const dlLabel = (typeof t === 'function') ? t('btn_download_file', 'Λήψη αρχείου') : 'Λήψη αρχείου';
+        const safeName = String(name || 'Αρχείο').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const safeMsg = String(msg).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const safeDl = String(dlLabel).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        visualsMod.openLayer(`
+            <div class="stage-unsupported">
+                <i class="fas fa-file-circle-question fa-3x" aria-hidden="true"></i>
+                <h3>${safeName}</h3>
+                <p>${safeMsg}</p>
+                <button type="button" id="btnStageUnsupportedDl" class="btn-secondary">
+                    <i class="fas fa-download" aria-hidden="true"></i> <span>${safeDl}</span>
+                </button>
+            </div>
+        `);
+        visualsMod.setActiveDocUrl(url);
+        const btn = document.getElementById('btnStageUnsupportedDl');
+        if (btn) {
+            btn.addEventListener('click', () => {
+                if (typeof window.downloadAssetLocal === 'function') {
+                    window.downloadAssetLocal(url, name);
+                } else if (url) {
+                    window.open(url, '_blank', 'noopener');
+                }
+            });
+        }
+    };
+
+    visualsMod._openPdfWithResolve = function(url, name) {
+        if (typeof window.resolveAttachmentUrl === 'function') {
+            Promise.resolve(window.resolveAttachmentUrl(url, name)).then(resolved => {
+                if (!resolved) return;
+                visualsMod._openPdfDocument(resolved.url, name, url);
+            });
+            return;
+        }
+        visualsMod._openPdfDocument(url, name, url);
+    };
+
+    visualsMod.openAttachment = async function(url, name, attObj) {
+        const probe = (attObj && typeof attObj === 'object') ? Object.assign({ url, name }, attObj) : { url, name };
+        const kind = (typeof window.detectAttachmentKind === 'function')
+            ? await window.detectAttachmentKind(probe)
+            : ((typeof window.getAttachmentKind === 'function') ? window.getAttachmentKind(probe) : 'unknown');
+        if (kind === 'abc') {
+            visualsMod.showScore(url, name, probe);
+        } else if (kind === 'image') {
+            visualsMod.showImage(url, name);
+        } else if (kind === 'pdf') {
+            visualsMod._openPdfWithResolve(url, name);
+        } else {
+            visualsMod.showUnsupported(url, name);
+        }
+    };
+
+    visualsMod.showPdf = function(url, name, attObj) {
+        const probe = (attObj && typeof attObj === 'object') ? Object.assign({ url, name }, attObj) : { url, name };
+        const syncKind = (typeof window.getAttachmentKind === 'function') ? window.getAttachmentKind(probe) : 'unknown';
+        if (syncKind === 'image') { visualsMod.showImage(url, name); return; }
+        if (syncKind === 'abc') { visualsMod.showScore(url, name, probe); return; }
+        if (syncKind === 'pdf' || typeof window.detectAttachmentKind !== 'function') {
+            visualsMod._openPdfWithResolve(url, name);
+            return;
+        }
+        visualsMod.openLayer('<div class="stage-unsupported"><i class="fas fa-spinner fa-spin fa-2x"></i></div>');
+        window.detectAttachmentKind(probe).then(resolved => {
+            if (resolved === 'image') visualsMod.showImage(url, name);
+            else if (resolved === 'abc') visualsMod.showScore(url, name, probe);
+            else if (resolved === 'pdf') visualsMod._openPdfWithResolve(url, name);
+            else visualsMod.showUnsupported(url, name);
+        }).catch(() => visualsMod.showUnsupported(url, name));
+    };
+
+    visualsMod._openPdfDocument = function(url, name, activeUrl) {
+        if (typeof pdfjsLib === 'undefined') {
+            if (typeof showToast !== 'undefined') showToast(t('msg_pdfjs_not_loaded', 'Η βιβλιοθήκη PDF.js δεν φορτώθηκε.'), 'error');
+            return;
+        }
+
+        /* Τοπικός worker. Με το CDN, κανένα PDF δεν άνοιγε χωρίς δίκτυο —
+           ούτε όταν το cdnjs ήταν απρόσιτο από το δίκτυο του χώρου.
+           Η έκδοση ΠΡΕΠΕΙ να ταιριάζει με το libs/pdf.min.js (3.11.174):
+           αναντιστοιχία ρίχνει το pdf.js με ασαφές σφάλμα. (07/09/2026) */
         pdfjsLib.GlobalWorkerOptions.workerSrc = 'libs/pdf.worker.min.js';
 
         zoomStep = 0;
@@ -459,21 +542,6 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
             console.error(reason);
             if (typeof showToast !== 'undefined') showToast(t('msg_err_pdf_load', 'Σφάλμα φόρτωσης PDF'), 'error');
         });
-    }
-
-    visualsMod.showPdf = function(url, name) {
-        if (typeof pdfjsLib === 'undefined') {
-            if (typeof showToast !== 'undefined') showToast(t('msg_pdfjs_not_loaded', 'Η βιβλιοθήκη PDF.js δεν φορτώθηκε.'), 'error');
-            return;
-        }
-        if (typeof window.resolveAttachmentUrl === 'function') {
-            Promise.resolve(window.resolveAttachmentUrl(url, name)).then(resolved => {
-                if (!resolved) return;
-                renderPdfInLayer(resolved.url, name, url);
-            });
-            return;
-        }
-        renderPdfInLayer(url, name, url);
     };
 
     visualsMod.renderPdfPage = function() {
@@ -725,6 +793,8 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
     window.nextScorePage = visualsMod.nextScorePage;
     window.prevScorePage = visualsMod.prevScorePage;
     window.showPdfInLayer = visualsMod.showPdf;
+    window.showUnsupportedInLayer = visualsMod.showUnsupported;
+    window.openVisualAttachment = visualsMod.openAttachment;
     window.nextPdfPage = visualsMod.nextPdfPage;
     window.prevPdfPage = visualsMod.prevPdfPage;
     window.toggleViewMode = visualsMod.toggleViewMode;

@@ -922,12 +922,19 @@ window.mNotes.ui.utils = window.mNotes.ui.utils || {};
                 const atts = (song && Array.isArray(song.attachments)) ? song.attachments : [];
                 const scoreAtt = atts.find(a => a && a.url && (a.category === 'score' || a.file_type === 'score' || a.category === 'visual' || /\.(pdf|png|jpg|jpeg|webp|abc)(\?|$)/i.test(a.url)));
                 if (scoreAtt) {
-                    const isAbc = (typeof isAbcAttachment === 'function') ? isAbcAttachment(scoreAtt) : /\.(abc)(\?|$)/i.test(scoreAtt.url || '');
-                    const isPdf = !isAbc && (/\.pdf(\?|$)/i.test(scoreAtt.url || '') || scoreAtt.file_type === 'application/pdf');
-                    if (isPdf && typeof window.showPdfInLayer === 'function') {
-                        window.showPdfInLayer(scoreAtt.url, scoreAtt.name || 'PDF');
-                    } else if (typeof window.showScoreInLayer === 'function') {
-                        window.showScoreInLayer(scoreAtt.url, scoreAtt.name || 'Score', scoreAtt);
+                    if (typeof window.openVisualAttachment === 'function') {
+                        window.openVisualAttachment(scoreAtt.url, scoreAtt.name || 'Score', scoreAtt);
+                    } else {
+                        const k = (typeof getAttachmentKind === 'function') ? getAttachmentKind(scoreAtt) : 'unknown';
+                        if (k === 'pdf' && typeof window.showPdfInLayer === 'function') {
+                            window.showPdfInLayer(scoreAtt.url, scoreAtt.name || 'PDF', scoreAtt);
+                        } else if (k === 'image' && typeof window.showImageInLayer === 'function') {
+                            window.showImageInLayer(scoreAtt.url, scoreAtt.name || 'Image');
+                        } else if (k === 'abc' && typeof window.showScoreInLayer === 'function') {
+                            window.showScoreInLayer(scoreAtt.url, scoreAtt.name || 'Score', scoreAtt);
+                        } else if (typeof window.showUnsupportedInLayer === 'function') {
+                            window.showUnsupportedInLayer(scoreAtt.url, scoreAtt.name || 'File');
+                        }
                     }
                 }
                 return;

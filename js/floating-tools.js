@@ -68,24 +68,77 @@ const FloatingTools = {
 
     _detectKind: function(url, type, customTitle, attObj) {
         const probe = (attObj && typeof attObj === 'object')
-            ? attObj
+            ? Object.assign({ url, name: customTitle, file_type: type }, attObj)
             : { url, name: customTitle, file_type: type };
+        if (typeof window.getAttachmentKind === 'function') {
+            return window.getAttachmentKind(probe);
+        }
         const cleanUrl = String(url || '').split('?')[0].toLowerCase();
         const tLow = String(type || probe.file_type || probe.type || '').toLowerCase();
+        if (cleanUrl.endsWith('.abc') || tLow === 'score') return 'abc';
+        if (tLow.includes('image') || /\.(jpg|jpeg|png|webp|gif|svg|bmp)$/i.test(cleanUrl)) return 'image';
+        if (tLow.includes('pdf') || cleanUrl.endsWith('.pdf')) return 'pdf';
+        return 'unknown';
+    },
 
-        const isABC = (typeof window.isAbcAttachment === 'function' && window.isAbcAttachment(probe)) ||
-            cleanUrl.endsWith('.abc') || tLow === 'score';
-        if (isABC) return 'abc';
+    _renderUnsupportedBody: function(viewerId) {
+        const inst = this.instances[viewerId];
+        const body = document.getElementById(`${viewerId}-body`);
+        if (!inst || !body) return;
+        const msg = (typeof t === 'function') ? t('msg_file_cannot_display', 'Δεν μπορεί να εμφανιστεί αυτό το αρχείο') : 'Δεν μπορεί να εμφανιστεί αυτό το αρχείο';
+        const dlLabel = (typeof t === 'function') ? t('btn_download_file', 'Λήψη αρχείου') : 'Λήψη αρχείου';
+        const esc = (typeof window.escHtml === 'function') ? window.escHtml : (v => String(v || ''));
+        body.innerHTML = `
+            <div class="fw-unsupported">
+                <i class="fas fa-file-circle-question fa-2x" aria-hidden="true"></i>
+                <p>${esc(msg)}</p>
+                <button type="button" class="btn-secondary fw-unsupported-dl">
+                    <i class="fas fa-download" aria-hidden="true"></i> <span>${esc(dlLabel)}</span>
+                </button>
+            </div>
+        `;
+        const dlBtn = body.querySelector('.fw-unsupported-dl');
+        if (dlBtn) {
+            dlBtn.addEventListener('click', () => {
+                if (typeof window.downloadAssetLocal === 'function') {
+                    window.downloadAssetLocal(inst.url, inst.title);
+                } else if (inst.url) {
+                    window.open(inst.url, '_blank', 'noopener');
+                }
+            });
+        }
+    },
 
-        const isImage = tLow.includes('image') || ['jpg', 'jpeg', 'png', 'webp', 'gif', 'svg'].some(ext => tLow.includes(ext)) ||
-            /\.(jpg|jpeg|png|webp|gif|svg)$/i.test(cleanUrl) ||
-            /^data:image\//i.test(String(url || ''));
-        if (isImage) return 'image';
+    _renderByKind: function(viewerId, kind) {
+        const inst = this.instances[viewerId];
+        const body = document.getElementById(`${viewerId}-body`);
+        if (!inst || !body) return;
+        inst.kind = kind;
 
-        const isPdf = tLow.includes('pdf') || cleanUrl.endsWith('.pdf') || /^data:application\/pdf/i.test(String(url || ''));
-        if (isPdf) return 'pdf';
+        const iconEl = inst.el.querySelector('.fw-title i');
+        if (iconEl) {
+            iconEl.className = kind === 'abc' ? 'fas fa-music' : (kind === 'image' ? 'fas fa-image' : (kind === 'pdf' ? 'fas fa-file-pdf' : 'fas fa-file'));
+        }
+        const expandBtn = inst.el.querySelector('.fw-btn-expand');
+        if (expandBtn) {
+            expandBtn.style.display = (kind === 'unknown') ? 'none' : 'inline-flex';
+        }
+        const esc = (typeof window.escHtml === 'function')
+            ? window.escHtml
+            : (v => String(v || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
+        const safeTitleHtml = esc(String(inst.title || '').replace(/\.abc$/i, ''));
 
-        return tLow === 'text/plain' ? 'abc' : 'pdf';
+        if (kind === 'abc') {
+            body.innerHTML = `<div class="fw-abc-paper" id="${viewerId}-abc-paper"></div>`;
+            this._loadAbcIntoInstance(viewerId);
+        } else if (kind === 'pdf') {
+            this._loadPdfIntoInstance(viewerId);
+        } else if (kind === 'image') {
+            const imgSrc = esc(inst.url);
+            body.innerHTML = `<div class="fw-img-wrap"><img src="${imgSrc}" alt="${safeTitleHtml}"></div>`;
+        } else {
+            this._renderUnsupportedBody(viewerId);
+        }
     },
 
     loadContent: function(url, type, customTitle = null, attObj = null, opts = {}) {
@@ -220,18 +273,17 @@ const FloatingTools = {
         resizeObserver.observe(viewer);
         instance.resizeObserver = resizeObserver;
 
-        // Φόρτωση του περιεχομένου
-        const body = document.getElementById(`${viewerId}-body`);
-        if (kind === 'abc') {
-            body.innerHTML = `<div class="fw-abc-paper" id="${viewerId}-abc-paper"></div>`;
-            this._loadAbcIntoInstance(viewerId);
-        } else if (kind === 'pdf') {
-            this._loadPdfIntoInstance(viewerId);
-        } else if (kind === 'image') {
-            const imgSrc = esc(url);
-            body.innerHTML = `<div class="fw-img-wrap"><img src="${imgSrc}" alt="${safeTitleHtml}"></div>`;
+        // Φόρτωση του περιεχομένου (ποτέ pdfjsLib αν kind !== 'pdf'!)
+        if (kind === 'unknown' && typeof window.detectAttachmentKind === 'function') {
+            window.detectAttachmentKind(probe).then(resolvedKind => {
+                if (!this.instances[viewerId]) return;
+                this._renderByKind(viewerId, resolvedKind || 'unknown');
+            }).catch(() => {
+                if (!this.instances[viewerId]) return;
+                this._renderByKind(viewerId, 'unknown');
+            });
         } else {
-            body.innerHTML = `<iframe src="${esc(url)}" style="width:100%; height:100%; border:none;"></iframe>`;
+            this._renderByKind(viewerId, kind);
         }
     },
 
@@ -473,8 +525,12 @@ const FloatingTools = {
             window.showScoreInLayer(url, title, attObj || { url, name: title, category: 'score' });
         } else if (kind === 'image' && typeof window.showImageInLayer === 'function') {
             window.showImageInLayer(url, title);
+        } else if (kind === 'pdf' && typeof window.showPdfInLayer === 'function') {
+            window.showPdfInLayer(url, title, attObj);
+        } else if (typeof window.showUnsupportedInLayer === 'function') {
+            window.showUnsupportedInLayer(url, title);
         } else if (typeof window.showPdfInLayer === 'function') {
-            window.showPdfInLayer(url, title);
+            window.showPdfInLayer(url, title, attObj);
         }
     },
 
@@ -661,16 +717,10 @@ async function autoLoadAttachmentsForSong(song) {
             if (typeof FloatingTools === 'undefined' || FloatingTools._isEditorOpen()) return;
             if (typeof currentSongId !== 'undefined' && currentSongId !== song.id) return;
 
-            const isImage = (doc.type && doc.type.toLowerCase().includes('image')) ||
-                (doc.file_type && doc.file_type.toLowerCase().includes('image')) ||
-                (doc.url && /\.(jpg|jpeg|png|webp|gif)(\?|$)/i.test(doc.url));
-            const isABC = (typeof isAbcAttachment === 'function')
-                ? isAbcAttachment(doc)
-                : Boolean(doc.url && (doc.url.toLowerCase().includes('.abc?') || doc.url.toLowerCase().endsWith('.abc')));
-
-            let docFileType = 'pdf';
-            if (isImage) docFileType = 'image';
-            else if (isABC) docFileType = 'score';
+            const k = (typeof window.getAttachmentKind === 'function')
+                ? window.getAttachmentKind(doc)
+                : ((doc.url && doc.url.toLowerCase().endsWith('.abc')) ? 'abc' : 'unknown');
+            const docFileType = (k === 'abc') ? 'score' : k;
 
             FloatingTools.loadContent(doc.url, docFileType, doc.name, doc, { cascadeIndex: idx });
         }, idx * 80);

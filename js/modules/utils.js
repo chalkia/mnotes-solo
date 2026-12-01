@@ -381,8 +381,177 @@ window.mNotes.ui = window.mNotes.ui || {};
         return false;
     };
 
+    var _detectedKindCache = Object.create(null);
+
+    function _normalizeProbe(att) {
+        if (typeof att === 'string') return { url: att, name: '' };
+        if (!att || typeof att !== 'object') return {};
+        return att;
+    }
+
+    function _extKindFromString(str) {
+        var clean = String(str || '').split('?')[0].split('#')[0].toLowerCase().trim();
+        if (!clean) return 'unknown';
+        if (/\.abc$/i.test(clean)) return 'abc';
+        if (/\.pdf$/i.test(clean)) return 'pdf';
+        if (/\.(jpg|jpeg|png|webp|gif|svg|bmp|avif)$/i.test(clean)) return 'image';
+        return 'unknown';
+    }
+
+    /**
+     * Ανιχνεύει τύπο αρχείου από τα πρώτα bytes (magic numbers):
+     * '%PDF' -> 'pdf', PNG/JPEG/GIF/WebP/BMP/SVG -> 'image', ABC header -> 'abc', αλλιώς 'unknown'.
+     */
+    utils.detectAttachmentKindFromBytes = function(bytesLike) {
+        if (!bytesLike) return 'unknown';
+        var b = bytesLike instanceof Uint8Array
+            ? bytesLike
+            : (bytesLike instanceof ArrayBuffer ? new Uint8Array(bytesLike) : null);
+        if (!b || b.length < 3) return 'unknown';
+
+        // %PDF
+        if (b.length >= 4 && b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46) {
+            return 'pdf';
+        }
+        // PNG: 89 50 4E 47
+        if (b.length >= 4 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4E && b[3] === 0x47) {
+            return 'image';
+        }
+        // JPEG: FF D8 FF
+        if (b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF) {
+            return 'image';
+        }
+        // GIF8
+        if (b.length >= 4 && b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x38) {
+            return 'image';
+        }
+        // BM (BMP)
+        if (b[0] === 0x42 && b[1] === 0x4D) {
+            return 'image';
+        }
+        // WebP: RIFF....WEBP
+        if (b.length >= 12 &&
+            b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 &&
+            b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) {
+            return 'image';
+        }
+        // ASCII inspection for <svg or ABC header
+        var head = '';
+        var limit = Math.min(b.length, 64);
+        for (var i = 0; i < limit; i++) head += String.fromCharCode(b[i]);
+        var trimmed = head.trim();
+        if (/^<svg[\s>]/i.test(trimmed) || /^<\?xml[^>]*>[\s\S]*<svg/i.test(trimmed)) return 'image';
+        if (/^(%%mnotes-tab:|X:\s*\d+)/m.test(trimmed)) return 'abc';
+        return 'unknown';
+    };
+
+    function _kindFromContentType(ct) {
+        var c = String(ct || '').split(';')[0].toLowerCase().trim();
+        if (!c) return 'unknown';
+        if (c === 'application/pdf' || c.endsWith('/pdf')) return 'pdf';
+        if (c.indexOf('image/') === 0) return 'image';
+        if (c.indexOf('abc') !== -1) return 'abc';
+        return 'unknown';
+    }
+
+    /**
+     * Σύγχρονη κατάταξη συνημμένου: 'abc' | 'pdf' | 'image' | 'unknown'.
+     * ΠΟΤΕ δεν υποθέτει 'pdf' όταν δεν είναι σαφές!
+     */
+    utils.getAttachmentKind = function(att) {
+        var probe = _normalizeProbe(att);
+        if (utils.isAbcAttachment(probe)) return 'abc';
+
+        var rawUrl = String(probe.url || probe.file_url || '').trim();
+        if (/^data:image\//i.test(rawUrl)) return 'image';
+        if (/^data:application\/pdf/i.test(rawUrl)) return 'pdf';
+        if (/^data:text\/(vnd\.)?abc/i.test(rawUrl)) return 'abc';
+
+        if (probe.content && typeof probe.content === 'string' && /^(?:%%mnotes-tab:|X:\s*\d+)/m.test(probe.content)) {
+            return 'abc';
+        }
+
+        // Έλεγχος ρητού MIME / file_type (προσοχή: 'document' και 'visual' ΔΕΝ είναι μόνο PDF!)
+        var fType = String(probe.mime || probe.file_type || probe.type || '').toLowerCase().trim();
+        if (fType) {
+            if (fType.indexOf('pdf') !== -1) return 'pdf';
+            if (fType.indexOf('image') !== -1 || fType === 'img' || /^(jpg|jpeg|png|webp|gif|svg|bmp|avif)$/.test(fType)) return 'image';
+        }
+
+        // Έλεγχος κατάληξης από URL και έπειτα από όνομα (με κενά/ελληνικά/κόμματα)
+        var fromUrl = _extKindFromString(rawUrl);
+        if (fromUrl !== 'unknown') return fromUrl;
+
+        var rawName = String(probe.name || probe.custom_name || '').trim();
+        var fromName = _extKindFromString(rawName);
+        if (fromName !== 'unknown') return fromName;
+
+        // Πρώτα bytes / signature αν παρασχέθηκαν συγχρονισμένα
+        if (probe.bytes) {
+            var fromBytes = utils.detectAttachmentKindFromBytes(probe.bytes);
+            if (fromBytes !== 'unknown') return fromBytes;
+        }
+
+        if (rawUrl && _detectedKindCache[rawUrl]) {
+            return _detectedKindCache[rawUrl];
+        }
+        return 'unknown';
+    };
+
+    /**
+     * Ασύγχρονη αναγνώριση όταν getAttachmentKind === 'unknown' (π.χ. παλιά URL χωρίς κατάληξη):
+     * ελέγχει HEAD Content-Type και, αν χρειαστεί, τα πρώτα 16 bytes ('%PDF', PNG, JPEG, WebP, GIF).
+     */
+    utils.detectAttachmentKind = async function(att) {
+        var sync = utils.getAttachmentKind(att);
+        if (sync !== 'unknown') return sync;
+
+        var probe = _normalizeProbe(att);
+        var url = String(probe.url || probe.file_url || '').trim();
+        if (!url) return 'unknown';
+        if (_detectedKindCache[url]) return _detectedKindCache[url];
+
+        var detected = 'unknown';
+        try {
+            if (url.indexOf('local://') === 0 && typeof window.soloGetLocalAssetArrayBuffer === 'function') {
+                var localBuf = await window.soloGetLocalAssetArrayBuffer(url);
+                detected = utils.detectAttachmentKindFromBytes(new Uint8Array(localBuf, 0, Math.min(64, localBuf.byteLength)));
+            } else if (typeof fetch === 'function') {
+                try {
+                    var headRes = await fetch(url, { method: 'HEAD' });
+                    if (headRes && headRes.ok && headRes.headers) {
+                        detected = _kindFromContentType(headRes.headers.get('content-type'));
+                    }
+                } catch (_) {}
+
+                if (detected === 'unknown') {
+                    var res = await fetch(url, { headers: { Range: 'bytes=0-63' } });
+                    if (res && res.ok) {
+                        var ct = res.headers ? _kindFromContentType(res.headers.get('content-type')) : 'unknown';
+                        if (ct !== 'unknown') {
+                            detected = ct;
+                        } else if (typeof res.arrayBuffer === 'function') {
+                            var buf = await res.arrayBuffer();
+                            detected = utils.detectAttachmentKindFromBytes(new Uint8Array(buf, 0, Math.min(64, buf.byteLength)));
+                        }
+                    }
+                }
+            }
+        } catch (_) {
+            detected = 'unknown';
+        }
+
+        if (detected !== 'unknown') {
+            _detectedKindCache[url] = detected;
+        }
+        return detected;
+    };
+
     // --- Create Global Aliases for backward compatibility ---
     window.isAbcAttachment = utils.isAbcAttachment;
+    window.getAttachmentKind = utils.getAttachmentKind;
+    window.detectAttachmentKind = utils.detectAttachmentKind;
+    window.detectAttachmentKindFromBytes = utils.detectAttachmentKindFromBytes;
     window.getEffectiveKey = utils.getEffectiveKey;
     window.showToast = utils.showToast;
     window.mConfirm = utils.mConfirm;
@@ -392,3 +561,7 @@ window.mNotes.ui = window.mNotes.ui || {};
     window.parseMetaLine = utils.parseMetaLine;
 
 })(window.mNotes.core.utils);
+
+if (typeof module !== 'undefined' && module.exports) {
+    module.exports = window.mNotes.core.utils;
+}

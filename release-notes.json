@@ -2,6 +2,30 @@
   "_comment": "Σημειώσεις έκδοσης, ΟΡΑΤΕΣ ΣΤΟΝ ΧΡΗΣΤΗ / User-facing Release Notes. Νεότερη έκδοση πρώτη / Newest first. type: new | fix | improved",
   "releases": [
     {
+      "version": "2.8.9",
+      "date": "2026-12-01",
+      "title": {
+        "el": "Οργανική εμφάνιση παρτιτουρών ABC στη Σκηνή & αξιόπιστο άνοιγμα εικόνων",
+        "en": "Seamless inline ABC scores on Stage & reliable image/PDF detection"
+      },
+      "items": [
+        {
+          "type": "improved",
+          "text": {
+            "el": "Οι παρτιτούρες ABC μέσα στους στίχους (!score) δένουν πλέον φυσικά με το φόντο, τις νότες και τα χρώματα συγχορδιών κάθε θέματος (Light, Dark, Slate), χωρίς λευκό κουτί — ενώ το ένθετο παράθυρο και η Μεγιστοποίηση κρατούν καθαρό λευκό φύλλο.",
+            "en": "Inline ABC scores (!score) now blend naturally onto your Stage background using each theme's lyrics and chord colors across Light, Dark, and Slate — while floating windows and Fullscreen keep crisp white sheet paper."
+          }
+        },
+        {
+          "type": "fix",
+          "text": {
+            "el": "Εικόνες (όπως PNG χωρίς κατάληξη) ανοίγουν πλέον σωστά ως εικόνες στα Βοηθήματα, το Ένθετο παράθυρο και το Πεντάλ αντί να αποτυγχάνουν ως PDF, ενώ για μη υποστηριζόμενα αρχεία προσφέρεται απευθείας κουμπί λήψης.",
+            "en": "Uploaded images without a file extension now open reliably as images across Helpers, Floating Windows, and Pedals instead of failing to load as PDF, and unsupported files offer a clean download button."
+          }
+        }
+      ]
+    },
+    {
       "version": "2.8.8",
       "date": "2026-12-01",
       "title": {
