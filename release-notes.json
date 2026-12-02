@@ -2,6 +2,32 @@
   "_comment": "Σημειώσεις έκδοσης, ΟΡΑΤΕΣ ΣΤΟΝ ΧΡΗΣΤΗ / User-facing Release Notes. Νεότερη έκδοση πρώτη / Newest first. type: new | fix | improved",
   "releases": [
     {
+      "version": "2.8.13",
+      "date": "2026-12-02",
+      "title": {
+        "el": "Ευφυής σύγκριση τονικότητας στη μεταφορά λίστας & αξιόπιστο άνοιγμα mStudio",
+        "en": "Key-aware setlist transfer comparison & reliable mStudio launch"
+      },
+      "items": [
+        {
+          "type": "improved",
+          "editions": ["pro"],
+          "text": {
+            "el": "Κατά τη μεταφορά λίστας (Προσωπικά ↔ Μπάντα), τραγούδια που διαφέρουν μόνο στον τόνο, το καποτάστο, τις προσωπικές σημειώσεις ή τα συνημμένα θεωρούνται πλέον ίδια και μεταφέρονται χωρίς περιττές ειδοποιήσεις σύγκρουσης.",
+            "en": "When transferring a setlist between Personal and Band, songs that differ only in key, capo, notes, or attachments are now treated as matching and transfer smoothly without false conflict alerts."
+          }
+        },
+        {
+          "type": "fix",
+          "editions": ["pro"],
+          "text": {
+            "el": "Το κουμπί «Άνοιγμα στο mStudio» (καθώς και όλα τα κουμπιά ανοίγματος mStudio) ανοίγει απευθείας τη σύγκριση Μπάντας / Προσωπικών και, αν ο browser μπλοκάρει το νέο παράθυρο, σας προτείνει άνοιγμα στο ίδιο παράθυρο.",
+            "en": "The \"Open in mStudio\" button (and all mStudio launch buttons) now opens Band Sync directly and offers to open in the same window if the browser blocks pop-ups."
+          }
+        }
+      ]
+    },
+    {
       "version": "2.8.12",
       "date": "2026-12-02",
       "title": {

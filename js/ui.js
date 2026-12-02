@@ -4,7 +4,7 @@
 
 // --- CUSTOM MODALS UI (Moved to utils.js - See Legacy section at EOF) ---
 
-window.openMStudio = function() {
+window.openMStudioSafe = function(opts) {
     if (typeof canUserPerform === 'function' && !canUserPerform('USE_MSTUDIO')) {
         const limits = typeof getUserLimits === 'function' ? getUserLimits() : { label: 'Guest' };
         const tierLabel = limits.label || 'Free';
@@ -20,10 +20,61 @@ window.openMStudio = function() {
                 if (authModal) authModal.style.display = 'flex';
             }
         }
-        return;
+        return null;
     }
-    console.log("🚀 [mStudio] Launching Workspace...");
-    window.open('mstudio.html', '_blank');
+
+    const o = (opts && typeof opts === 'object') ? opts : {};
+    let url = 'mstudio.html';
+    const ALLOWED_VIEWS = new Set(['dashboard', 'members', 'assets', 'rhythm', 'abc', 'auditor', 'release']);
+    const ALLOWED_AUDITOR_TABS = new Set(['report', 'bandsync', 'duplicates', 'clones', 'health', 'file', 'tags', 'trash']);
+    const view = typeof o.view === 'string' ? o.view.trim().toLowerCase() : '';
+    if (view && ALLOWED_VIEWS.has(view)) {
+        const qp = new URLSearchParams();
+        qp.set('view', view);
+        const tab = typeof o.tab === 'string' ? o.tab.trim().toLowerCase() : '';
+        if (view === 'auditor' && tab && ALLOWED_AUDITOR_TABS.has(tab)) {
+            qp.set('tab', tab);
+        }
+        url = 'mstudio.html?' + qp.toString();
+    }
+
+    console.log("🚀 [mStudio] Launching Workspace:", url);
+    const w = window.open(url, '_blank');
+    if (!w || w.closed) {
+        const titleTxt = typeof t === 'function' ? t('ttl_popup_blocked', 'Αποκλεισμός αναδυόμενου') : 'Αποκλεισμός αναδυόμενου';
+        const msgTxt = typeof t === 'function'
+            ? t('msg_popup_blocked_mstudio', 'Το πρόγραμμα περιήγησης μπλόκαρε το νέο παράθυρο. Άνοιγμα του mStudio σε αυτό το παράθυρο;')
+            : 'Το πρόγραμμα περιήγησης μπλόκαρε το νέο παράθυρο. Άνοιγμα του mStudio σε αυτό το παράθυρο;';
+        const openHereTxt = typeof t === 'function' ? t('btn_open_here', 'Άνοιγμα εδώ') : 'Άνοιγμα εδώ';
+        const cancelTxt = typeof t === 'function' ? t('btn_cancel', 'Ακύρωση') : 'Ακύρωση';
+        const openHere = () => { window.location.assign(url); };
+
+        if (window.mDialog && typeof window.mDialog.confirm === 'function') {
+            window.mDialog.confirm({
+                title: titleTxt,
+                message: msgTxt,
+                okText: openHereTxt,
+                cancelText: cancelTxt,
+                tone: 'warning'
+            }).then((confirmed) => {
+                if (confirmed) openHere();
+            });
+        } else if (typeof window.mConfirm === 'function') {
+            window.mConfirm(msgTxt).then((confirmed) => {
+                if (confirmed) openHere();
+            });
+        } else if (typeof window.confirm === 'function' && window.confirm(msgTxt)) {
+            openHere();
+        }
+        return null;
+    }
+
+    try { if (typeof w.focus === 'function') w.focus(); } catch (_e) {}
+    return w;
+};
+
+window.openMStudio = function(opts) {
+    return window.openMStudioSafe(opts);
 };
 
 window.refreshUIByTier = function() {

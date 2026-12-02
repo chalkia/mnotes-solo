@@ -110,11 +110,14 @@
 
         return new Promise((resolve) => {
             activeResolve = resolve;
+            let myCleanup = null;
 
             const finish = (val) => {
-                if (activeCleanup) activeCleanup();
-                activeResolve = null;
-                resolve(val);
+                if (activeCleanup && activeCleanup === myCleanup) {
+                    activeCleanup();
+                    activeResolve = null;
+                    resolve(val);
+                }
             };
 
             const onKey = (e) => {
@@ -142,15 +145,16 @@
                 overlay.style.paddingBottom = offset > 0 ? offset + 'px' : '';
             };
 
-            activeCleanup = () => {
+            myCleanup = () => {
                 overlay.style.display = 'none';
                 overlay.classList.remove('is-open');
                 overlay.style.paddingBottom = '';
                 document.removeEventListener('keydown', onKey, true);
                 overlay.removeEventListener('click', onBackdrop);
                 if (vv) vv.removeEventListener('resize', onViewportResize);
-                activeCleanup = null;
+                if (activeCleanup === myCleanup) activeCleanup = null;
             };
+            activeCleanup = myCleanup;
 
             if (opts.buildActions) opts.buildActions(actionsEl, finish);
 

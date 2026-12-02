@@ -687,6 +687,7 @@ window.mNotes.ui.setlists = window.mNotes.ui.setlists || {};
         // --- Βήμα 1: Συλλογή πληροφοριών για τα τραγούδια του Setlist (καμία εγγραφή ακόμα) ---
         const missingSongs = [];
         const outOfSyncSongs = [];
+        const pendingContentCheck = [];
         const targetSongIds = [];
 
         let songsQuery = supabaseClient
@@ -741,7 +742,7 @@ window.mNotes.ui.setlists = window.mNotes.ui.setlists || {};
             const targetDate = new Date(match.updated_at).getTime();
 
             if (Number.isFinite(sourceDate) && Number.isFinite(targetDate) && Math.abs(sourceDate - targetDate) > 5000) {
-                outOfSyncSongs.push(sourceSong.title);
+                pendingContentCheck.push({ sourceSong, match });
             }
 
             targetSongIds.push(match.id);
@@ -753,6 +754,33 @@ window.mNotes.ui.setlists = window.mNotes.ui.setlists || {};
             const errInst = t('msg_transfer_missing_inst', "Παρακαλώ μεταφέρετε τα τραγούδια πρώτα.");
             showToast(`${errBase}${missingSongs.slice(0,3).join(', ')}${missingSongs.length>3?'...':''}\n\n${errInst}`, "error");
             return;
+        }
+
+        if (pendingContentCheck.length > 0) {
+            const checkIds = [...new Set(pendingContentCheck.map(p => p.match.id))];
+            let contentQuery = supabaseClient
+                .from('songs')
+                .select('id, title, artist, body, intro, interlude')
+                .in('id', checkIds);
+            contentQuery = (typeof window.applyLibraryScope === 'function')
+                ? window.applyLibraryScope(contentQuery, dbTargetGroupId, uid)
+                : (isPersonalTarget ? contentQuery.is('group_id', null).eq('user_id', uid) : contentQuery.eq('group_id', dbTargetGroupId));
+
+            const { data: contentRows, error: contentErr } = await contentQuery;
+            if (contentErr || !Array.isArray(contentRows)) {
+                const detail = contentErr ? (contentErr.message || contentErr.code || 'Cloud') : 'Κενή απάντηση βάσης';
+                showToast(`${t('msg_transfer_fetch_err', 'Αποτυχία ελέγχου τραγουδιών στον προορισμό')} (${targetLabel}): ${detail}`, "error");
+                return;
+            }
+
+            const byId = new Map(contentRows.map(r => [r.id, r]));
+            const cmpFn = (typeof window.songContentEquivalent === 'function') ? window.songContentEquivalent : null;
+            for (const pair of pendingContentCheck) {
+                const dstFull = byId.get(pair.match.id);
+                if (!dstFull || !cmpFn || !cmpFn(pair.sourceSong, dstFull)) {
+                    outOfSyncSongs.push(pair.sourceSong.title);
+                }
+            }
         }
 
         if (outOfSyncSongs.length > 0) {
@@ -776,8 +804,13 @@ window.mNotes.ui.setlists = window.mNotes.ui.setlists || {};
                     hint: explain,
                     showMStudioBtn: isProMStudio,
                     onOpenMStudio: () => {
-                        if (typeof openMStudio === 'function') openMStudio();
-                        else window.open('mstudio.html', '_blank');
+                        if (typeof window.openMStudioSafe === 'function') {
+                            window.openMStudioSafe({ view: 'auditor', tab: 'bandsync', setlistId: currentSetlistName });
+                        } else if (typeof openMStudio === 'function') {
+                            openMStudio({ view: 'auditor', tab: 'bandsync', setlistId: currentSetlistName });
+                        } else {
+                            window.open('mstudio.html?view=auditor&tab=bandsync', '_blank');
+                        }
                     }
                 });
             } else if (typeof window.mAlert === 'function') {
