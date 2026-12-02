@@ -8,6 +8,23 @@ window.mNotes.ui.export = window.mNotes.ui.export || {};
 
 (function(exportMod) {
 
+    function getChordRxStr(overrideRx) {
+        return overrideRx
+            || (typeof window !== 'undefined' && window.MNOTES_CHORD_RX_STR)
+            || "([A-G][b#]?[a-zA-Z0-9#\\/+-]*|[a-g][b#]?)(?![a-z])";
+    }
+
+    function normalizeMarkupLine(text, chordRxStr) {
+        if (text == null) return "";
+        if (typeof window !== 'undefined' && typeof window.normalizeChordMarkup === 'function') {
+            return window.normalizeChordMarkup(text);
+        }
+        const rx = getChordRxStr(chordRxStr);
+        return String(text)
+            .replace(new RegExp(`\\[${rx}\\][ ]?`, 'g'), "!$1 ")
+            .replace(new RegExp(`!${rx}![ ]?`, 'g'), "!$1 ");
+    }
+
     function splitIntoWords(str) {
         if (!str) return [];
         let matches = str.match(/\S+\s*/g);
@@ -18,6 +35,22 @@ window.mNotes.ui.export = window.mNotes.ui.export || {};
         }
         return matches;
     }
+
+    exportMod.formatIntroText = function(text, song, transposeVal, chordRxStr) {
+        if (!text) return "";
+        const rx = getChordRxStr(chordRxStr);
+        const normalized = normalizeMarkupLine(text, rx);
+        const bangRegex = new RegExp(`!${rx}`, 'g');
+        const baseKey = (song && song.key) ? song.key : "-";
+        const tVal = typeof transposeVal === 'number' ? transposeVal : 0;
+        return normalized.replace(bangRegex, (match, chord) => {
+            let noteDisp = chord;
+            if (typeof getNote === 'function') {
+                try { noteDisp = getNote(chord, tVal, { baseKey: baseKey, keyTranspose: tVal }); } catch(e) {}
+            }
+            return `<span class="chord inline-chord" style="margin-right: 5px;">${noteDisp}</span>`;
+        });
+    };
 
     exportMod.printPDF = function() {
         if (typeof canUserPerform === 'function' && !canUserPerform('PRINT')) {
@@ -37,7 +70,7 @@ window.mNotes.ui.export = window.mNotes.ui.export || {};
         var printLyricsOnly = currentSettings.printLyricsOnly === true;
 
         var fullHtmlBody = "";
-        const chordRx = "([A-G][b#]?[a-zA-Z0-9#\\/+-]*|[a-g][b#]?)(?![a-z])";
+        const chordRx = getChordRxStr();
 
         // Cover Page Generation
         if (showCoverPage) {
@@ -150,17 +183,7 @@ window.mNotes.ui.export = window.mNotes.ui.export || {};
             var introSectionHtml = "";
 
             function formatIntroText(text) {
-                if (!text) return "";
-                const bracketRegex = new RegExp(`\\[${chordRx}\\]`, 'g');
-                text = text.replace(bracketRegex, "!$1 ");
-                const bangRegex = new RegExp(`!${chordRx}`, 'g');
-                return text.replace(bangRegex, (match, chord) => {
-                    let noteDisp = chord;
-                    if (typeof getNote === 'function') {
-                        try { noteDisp = getNote(chord, transposeVal, { baseKey: s.key, keyTranspose: transposeVal }); } catch(e) {}
-                    }
-                    return `<span class="chord inline-chord" style="margin-right: 5px;">${noteDisp}</span>`;
-                });
+                return exportMod.formatIntroText(text, s, transposeVal, chordRx);
             }
 
             if (introRaw.trim() !== "" && !printLyricsOnly) introSectionHtml += `<div class="intro-line"><strong>Intro:</strong> ${formatIntroText(introRaw)}</div>`;
@@ -207,8 +230,7 @@ window.mNotes.ui.export = window.mNotes.ui.export || {};
                     let safeText = pureText.replace(/ /g, '&nbsp;'); 
                     rowHtml += `<div class="token"><div class="lyric-only">${(safeText && safeText.length > 0) ? safeText : "&nbsp;"}</div></div>`; 
                 } else { 
-                    line = line.replace(new RegExp(`\\[${chordRx}\\]`, 'g'), "!$1 ");
-                    line = line.replace(new RegExp(`!${chordRx}!`, 'g'), "!$1 ");
+                    line = normalizeMarkupLine(line, chordRx);
                     var parts = line.split('!'); 
                     let rawTokens = [];
                     if (parts[0]) {

@@ -411,8 +411,34 @@
             const p = params || {};
             const items = Array.isArray(p.items) ? p.items : [];
             const maxVisible = (typeof p.maxVisible === 'number' && p.maxVisible > 0) ? p.maxVisible : 8;
-            const visibleItems = items.slice(0, maxVisible);
-            const extraCount = Math.max(0, items.length - visibleItems.length);
+
+            const buildList = (listItems, emptyText) => {
+                const visible = listItems.slice(0, maxVisible);
+                const extra = Math.max(0, listItems.length - visible.length);
+                if (visible.length === 0 && !emptyText) return null;
+                const ul = document.createElement('ul');
+                ul.className = 'mdialog-conflict-list';
+                if (visible.length === 0) {
+                    const emptyLi = document.createElement('li');
+                    emptyLi.className = 'mdialog-conflict-more';
+                    emptyLi.textContent = emptyText;
+                    ul.appendChild(emptyLi);
+                    return ul;
+                }
+                visible.forEach((songTitle) => {
+                    const li = document.createElement('li');
+                    li.className = 'mdialog-conflict-item';
+                    li.textContent = String(songTitle || '');
+                    ul.appendChild(li);
+                });
+                if (extra > 0) {
+                    const moreLi = document.createElement('li');
+                    moreLi.className = 'mdialog-conflict-more';
+                    moreLi.textContent = tr('msg_transfer_and_more', 'και {n} ακόμη').replace('{n}', String(extra));
+                    ul.appendChild(moreLi);
+                }
+                return ul;
+            };
 
             const promise = openDialog({
                 mode: 'transfer-conflict',
@@ -424,24 +450,8 @@
                 fallbackValue: 'close',
                 cancelOnBackdrop: false,
                 buildBody: (bodyEl) => {
-                    if (visibleItems.length > 0) {
-                        const ul = document.createElement('ul');
-                        ul.className = 'mdialog-conflict-list';
-                        visibleItems.forEach((songTitle) => {
-                            const li = document.createElement('li');
-                            li.className = 'mdialog-conflict-item';
-                            li.textContent = String(songTitle || '');
-                            ul.appendChild(li);
-                        });
-                        if (extraCount > 0) {
-                            const moreLi = document.createElement('li');
-                            moreLi.className = 'mdialog-conflict-more';
-                            const moreTpl = tr('msg_transfer_and_more', 'και {n} ακόμη');
-                            moreLi.textContent = moreTpl.replace('{n}', String(extraCount));
-                            ul.appendChild(moreLi);
-                        }
-                        bodyEl.appendChild(ul);
-                    }
+                    const ul = buildList(items);
+                    if (ul) bodyEl.appendChild(ul);
                     if (p.hint) {
                         const hintEl = document.createElement('p');
                         hintEl.className = 'mdialog-conflict-hint';
@@ -477,10 +487,158 @@
                 }
             });
             if (!promise) {
+                const visibleItems = items.slice(0, maxVisible);
+                const extraCount = Math.max(0, items.length - visibleItems.length);
                 const lines = [p.title || tr('msg_transfer_not_completed_title', 'Η λίστα δεν μεταφέρθηκε'), p.lead || '', ...visibleItems];
                 if (extraCount > 0) lines.push(tr('msg_transfer_and_more', 'και {n} ακόμη').replace('{n}', String(extraCount)));
                 if (p.hint) lines.push(p.hint);
                 if (typeof root.alert === 'function') root.alert(lines.filter(Boolean).join('\n'));
+                return Promise.resolve('close');
+            }
+            return promise;
+        },
+
+        transferMissingConfirm: function (params) {
+            const p = params || {};
+            const items = Array.isArray(p.items) ? p.items : [];
+            const maxVisible = (typeof p.maxVisible === 'number' && p.maxVisible > 0) ? p.maxVisible : 8;
+
+            const promise = openDialog({
+                mode: 'transfer-missing',
+                tone: 'info',
+                iconHtml: '<i class="fas fa-clone" aria-hidden="true"></i>',
+                title: p.title || tr('lbl_transfer_setlist', 'Μεταφορά Setlist'),
+                message: p.lead || '',
+                cancelValue: false,
+                fallbackValue: false,
+                cancelOnBackdrop: false,
+                buildBody: (bodyEl) => {
+                    const visible = items.slice(0, maxVisible);
+                    const extra = Math.max(0, items.length - visible.length);
+                    if (visible.length > 0) {
+                        const ul = document.createElement('ul');
+                        ul.className = 'mdialog-conflict-list';
+                        visible.forEach((songTitle) => {
+                            const li = document.createElement('li');
+                            li.className = 'mdialog-conflict-item';
+                            li.textContent = String(songTitle || '');
+                            ul.appendChild(li);
+                        });
+                        if (extra > 0) {
+                            const moreLi = document.createElement('li');
+                            moreLi.className = 'mdialog-conflict-more';
+                            moreLi.textContent = tr('msg_transfer_and_more', 'και {n} ακόμη').replace('{n}', String(extra));
+                            ul.appendChild(moreLi);
+                        }
+                        bodyEl.appendChild(ul);
+                    }
+                    if (p.hint) {
+                        const hintEl = document.createElement('p');
+                        hintEl.className = 'mdialog-conflict-hint';
+                        hintEl.textContent = p.hint;
+                        bodyEl.appendChild(hintEl);
+                    }
+                },
+                buildActions: (actionsEl, finish) => {
+                    const cancelBtn = document.createElement('button');
+                    cancelBtn.type = 'button';
+                    cancelBtn.className = 'mbtn mbtn-secondary btn-secondary';
+                    cancelBtn.setAttribute('data-mdialog-action', 'cancel');
+                    cancelBtn.textContent = p.cancelText || tr('btn_cancel', 'Ακύρωση');
+                    cancelBtn.onclick = () => finish(false);
+                    actionsEl.appendChild(cancelBtn);
+
+                    const okBtn = document.createElement('button');
+                    okBtn.type = 'button';
+                    okBtn.className = 'mbtn mbtn-primary';
+                    okBtn.setAttribute('data-mdialog-action', 'transfer');
+                    okBtn.textContent = p.okText || tr('btn_transfer_songs_and_list', 'Μεταφορά τραγουδιών και λίστας');
+                    okBtn.onclick = () => finish(true);
+                    actionsEl.appendChild(okBtn);
+                },
+                afterOpen: (_ov, card) => {
+                    const primary = card.querySelector('.mbtn-primary') || card.querySelector('.mbtn-secondary');
+                    if (primary) primary.focus();
+                }
+            });
+            if (!promise) {
+                return Promise.resolve(typeof root.confirm === 'function' ? root.confirm(p.lead || '') : false);
+            }
+            return promise;
+        },
+
+        transferPartialResult: function (params) {
+            const p = params || {};
+            const copied = Array.isArray(p.copied) ? p.copied : [];
+            const notCopied = Array.isArray(p.notCopied) ? p.notCopied : [];
+            const maxVisible = (typeof p.maxVisible === 'number' && p.maxVisible > 0) ? p.maxVisible : 8;
+
+            const appendSection = (bodyEl, label, listItems, emptyText) => {
+                const h = document.createElement('div');
+                h.className = 'mdialog-partial-heading';
+                h.textContent = label;
+                bodyEl.appendChild(h);
+                const ul = document.createElement('ul');
+                ul.className = 'mdialog-conflict-list';
+                if (listItems.length === 0) {
+                    const li = document.createElement('li');
+                    li.className = 'mdialog-conflict-more';
+                    li.textContent = emptyText;
+                    ul.appendChild(li);
+                } else {
+                    const vis = listItems.slice(0, maxVisible);
+                    const ext = Math.max(0, listItems.length - vis.length);
+                    vis.forEach((songTitle) => {
+                        const li = document.createElement('li');
+                        li.className = 'mdialog-conflict-item';
+                        li.textContent = String(songTitle || '');
+                        ul.appendChild(li);
+                    });
+                    if (ext > 0) {
+                        const moreLi = document.createElement('li');
+                        moreLi.className = 'mdialog-conflict-more';
+                        moreLi.textContent = tr('msg_transfer_and_more', 'και {n} ακόμη').replace('{n}', String(ext));
+                        ul.appendChild(moreLi);
+                    }
+                }
+                bodyEl.appendChild(ul);
+            };
+
+            const promise = openDialog({
+                mode: 'transfer-partial',
+                tone: 'danger',
+                iconHtml: '<i class="fas fa-exclamation-triangle" aria-hidden="true"></i>',
+                title: p.title || tr('msg_transfer_not_completed_title', 'Η λίστα δεν μεταφέρθηκε'),
+                message: p.message || '',
+                cancelValue: 'close',
+                fallbackValue: 'close',
+                cancelOnBackdrop: false,
+                buildBody: (bodyEl) => {
+                    appendSection(bodyEl, tr('lbl_copied_songs', 'Αντιγράφηκαν:'), copied, tr('lbl_none_copied', 'Κανένα'));
+                    appendSection(bodyEl, tr('lbl_not_copied_songs', 'Δεν αντιγράφηκαν:'), notCopied, tr('lbl_none_copied', 'Κανένα'));
+                    if (p.hint) {
+                        const hintEl = document.createElement('p');
+                        hintEl.className = 'mdialog-conflict-hint';
+                        hintEl.textContent = p.hint;
+                        bodyEl.appendChild(hintEl);
+                    }
+                },
+                buildActions: (actionsEl, finish) => {
+                    const closeBtn = document.createElement('button');
+                    closeBtn.type = 'button';
+                    closeBtn.className = 'mbtn mbtn-primary';
+                    closeBtn.setAttribute('data-mdialog-action', 'close');
+                    closeBtn.textContent = p.closeText || tr('btn_close', 'Κλείσιμο');
+                    closeBtn.onclick = () => finish('close');
+                    actionsEl.appendChild(closeBtn);
+                },
+                afterOpen: (_ov, card) => {
+                    const closeBtn = card.querySelector('.mbtn-primary');
+                    if (closeBtn) closeBtn.focus();
+                }
+            });
+            if (!promise) {
+                if (typeof root.alert === 'function') root.alert(p.title || tr('msg_transfer_not_completed_title', 'Η λίστα δεν μεταφέρθηκε'));
                 return Promise.resolve('close');
             }
             return promise;

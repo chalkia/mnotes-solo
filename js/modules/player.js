@@ -9,6 +9,12 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
 
 (function(player) {
 
+    function getChordRxStr() {
+        return (typeof window !== 'undefined' && window.MNOTES_CHORD_RX_STR)
+            ? window.MNOTES_CHORD_RX_STR
+            : "([A-G][b#]?[a-zA-Z0-9#\\/+-]*|[a-g][b#]?)(?![a-z])";
+    }
+
     function splitIntoWords(str) {
         if (!str) return [];
         let matches = str.match(/\S+\s*/g);
@@ -634,7 +640,7 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
         strumCounter = 0;
         let transposeVal = (typeof state !== 'undefined' && state.t !== undefined) ? (state.t - state.c) : 0;
         let baseKey = (song && song.key) ? song.key : "-";
-        const cRx = "([A-G][b#]?[a-zA-Z0-9#\\/+-]*|[a-g][b#]?)(?![a-z])";
+        const cRx = getChordRxStr();
 
         // 0. Clean any {define: ...} directives from rendered lyrics (§Σ7.2)
         text = text.replace(/\{define:.*?\}/gi, '');
@@ -758,7 +764,7 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
         container.innerHTML = ""; 
         if (!text) return;
         text = player.formatMarkup(text, song);
-        const chordRx = "([A-G][b#]?[a-zA-Z0-9#\\/+-]*|[a-g][b#]?)(?![a-z])";
+        const chordRx = getChordRxStr();
 
         var lines = text.split('\n'); 
         let currentSection = null;
@@ -809,8 +815,9 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
                 let safeText = pureText;
                 row.innerHTML = `<span class="lyric">${(safeText && safeText.length > 0) ? safeText : " "}</span>`; 
             } else { 
-                line = line.replace(new RegExp(`\\[${chordRx}\\]`, 'g'), "!$1 ");
-                line = line.replace(new RegExp(`!${chordRx}!`, 'g'), "!$1 ");
+                line = (typeof window !== 'undefined' && typeof window.normalizeChordMarkup === 'function')
+                    ? window.normalizeChordMarkup(line)
+                    : line.replace(new RegExp(`\\[${chordRx}\\][ ]?`, 'g'), "!$1 ").replace(new RegExp(`!${chordRx}![ ]?`, 'g'), "!$1 ");
                 var parts = line.split('!'); 
                 let rawTokens = [];
                 if (parts[0]) {

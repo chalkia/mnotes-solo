@@ -642,6 +642,80 @@ window.mNotes.ui.setlists = window.mNotes.ui.setlists || {};
     window.toggleSetlistMenu = ui.toggleMenu;
     window.closeSetlistMenu = ui.closeMenu;
 
+    function showTransferProgress(cur, total) {
+        let pill = document.getElementById('mnotesTransferProgress');
+        if (!pill) {
+            pill = document.createElement('div');
+            pill.id = 'mnotesTransferProgress';
+            pill.className = 'mtransfer-progress-pill';
+            pill.setAttribute('role', 'status');
+            pill.setAttribute('aria-live', 'polite');
+            const label = document.createElement('div');
+            label.className = 'mtransfer-progress-label';
+            const track = document.createElement('div');
+            track.className = 'mtransfer-progress-track';
+            const fill = document.createElement('div');
+            fill.className = 'mtransfer-progress-fill';
+            track.appendChild(fill);
+            pill.appendChild(label);
+            pill.appendChild(track);
+            document.body.appendChild(pill);
+        }
+        const msg = t('msg_transfer_copy_progress', 'Αντιγραφή τραγουδιών: {cur}/{total}…')
+            .replace('{cur}', String(cur))
+            .replace('{total}', String(total));
+        const lbl = pill.querySelector('.mtransfer-progress-label');
+        const fillEl = pill.querySelector('.mtransfer-progress-fill');
+        if (lbl) lbl.textContent = msg;
+        if (fillEl) {
+            const pct = total > 0 ? Math.min(100, Math.round((cur / total) * 100)) : 0;
+            fillEl.style.width = `${pct}%`;
+        }
+    }
+
+    function hideTransferProgress() {
+        const pill = document.getElementById('mnotesTransferProgress');
+        if (pill && pill.parentNode) pill.parentNode.removeChild(pill);
+    }
+
+    function validateBatchTransferQuotaAndPerms(isPersonalTarget, dbTargetGroupId, targetSongs, missingPairs) {
+        if (isPersonalTarget) {
+            if (typeof roleCan === 'function' && !roleCan('CLONE_SONG')) {
+                return { ok: false, msg: t('msg_err_viewer_no_edit', 'Οι επισκέπτες δεν έχουν αυτό το δικαίωμα.'), tone: 'error' };
+            }
+        } else {
+            const bandEntry = (typeof myGroups !== 'undefined' && Array.isArray(myGroups))
+                ? myGroups.find(g => g && g.group_id === dbTargetGroupId)
+                : null;
+            const targetRole = bandEntry ? bandEntry.role : null;
+            if (!targetRole || !['owner', 'admin', 'maestro'].includes(targetRole)) {
+                return { ok: false, msg: t('msg_err_no_band_write_perm', 'Δεν έχετε δικαίωμα εγγραφής στη βιβλιοθήκη αυτής της μπάντας.'), tone: 'error' };
+            }
+        }
+
+        const limits = (typeof getUserLimits === 'function') ? getUserLimits() : { maxSongs: 40, maxGuestSongs: 5 };
+        const hasUser = (typeof currentUser !== 'undefined' && currentUser);
+        const maxAllowed = hasUser ? limits.maxSongs : limits.maxGuestSongs;
+        if (typeof maxAllowed === 'number' && Number.isFinite(maxAllowed)) {
+            const activeDest = (targetSongs || []).filter(s => s && !s.is_deleted && !String(s.id || '').includes('demo'));
+            const missingSources = missingPairs.map(p => p.sourceSong);
+            const curCount = (typeof window.countDistinctSongs === 'function')
+                ? window.countDistinctSongs(activeDest)
+                : activeDest.length;
+            const projectedCount = (typeof window.countDistinctSongs === 'function')
+                ? window.countDistinctSongs(activeDest.concat(missingSources))
+                : (curCount + missingSources.length);
+            if (projectedCount > maxAllowed) {
+                const limitMsg = t('msg_transfer_limit_exceeded', 'Το όριο τραγουδιών ({max}) δεν επαρκεί για μεταφορά {k} επιπλέον τραγουδιών (υπάρχουν ήδη {cur}).')
+                    .replace('{max}', String(maxAllowed))
+                    .replace('{k}', String(missingSources.length))
+                    .replace('{cur}', String(curCount));
+                return { ok: false, msg: limitMsg, tone: 'warning' };
+            }
+        }
+        return { ok: true };
+    }
+
     logic.transferSetlist = async function(targetGroupId, action) {
         if (!canUserPerform('USE_SUPABASE')) {
             if(typeof promptUpgrade === 'function') promptUpgrade(t('msg_share_band', 'Κοινοποίηση σε Μπάντα'));
@@ -685,10 +759,11 @@ window.mNotes.ui.setlists = window.mNotes.ui.setlists || {};
             : ((typeof myGroups !== 'undefined' && Array.isArray(myGroups) && myGroups.find(g => g.group_id === currentGroupId)?.groups?.name) || t('lbl_band', 'Μπάντα'));
 
         // --- Βήμα 1: Συλλογή πληροφοριών για τα τραγούδια του Setlist (καμία εγγραφή ακόμα) ---
-        const missingSongs = [];
+        const missingPairs = [];
+        const missingSeenIds = new Set();
         const outOfSyncSongs = [];
         const pendingContentCheck = [];
-        const targetSongIds = [];
+        const resolvedSlots = [];
 
         let songsQuery = supabaseClient
             .from('songs')
@@ -733,7 +808,11 @@ window.mNotes.ui.setlists = window.mNotes.ui.setlists || {};
             }
 
             if (!match) {
-                missingSongs.push(sourceSong.title);
+                if (!missingSeenIds.has(sourceSong.id)) {
+                    missingSeenIds.add(sourceSong.id);
+                    missingPairs.push({ sourceSong });
+                }
+                resolvedSlots.push({ sourceSong, match: null });
                 continue;
             }
 
@@ -745,17 +824,10 @@ window.mNotes.ui.setlists = window.mNotes.ui.setlists || {};
                 pendingContentCheck.push({ sourceSong, match });
             }
 
-            targetSongIds.push(match.id);
+            resolvedSlots.push({ sourceSong, match });
         }
 
-        // --- Βήμα 4: Αξιολόγηση Αποτελεσμάτων (αποτυχία εδώ αφήνει τη βάση ανέπαφη) ---
-        if (missingSongs.length > 0) {
-            const errBase = t('msg_transfer_missing', "Λείπουν τραγούδια από τον προορισμό: ");
-            const errInst = t('msg_transfer_missing_inst', "Παρακαλώ μεταφέρετε τα τραγούδια πρώτα.");
-            showToast(`${errBase}${missingSongs.slice(0,3).join(', ')}${missingSongs.length>3?'...':''}\n\n${errInst}`, "error");
-            return;
-        }
-
+        // --- Βήμα 4α: Ενιαίος έλεγχος περιεχομένου για ζεύγη με |Δt| > 5 s ---
         if (pendingContentCheck.length > 0) {
             const checkIds = [...new Set(pendingContentCheck.map(p => p.match.id))];
             let contentQuery = supabaseClient
@@ -783,6 +855,7 @@ window.mNotes.ui.setlists = window.mNotes.ui.setlists || {};
             }
         }
 
+        // Προτεραιότητα: συγκρούσεις περιεχομένου ΠΑΝΤΑ πριν από μεταφορά (0 εγγραφές, ακόμα κι αν λείπουν τραγούδια)
         if (outOfSyncSongs.length > 0) {
             const count = outOfSyncSongs.length;
             const leadTpl = count === 1
@@ -792,7 +865,10 @@ window.mNotes.ui.setlists = window.mNotes.ui.setlists || {};
                 .replace('{n}', String(count))
                 .replace('{src}', sourceLabel)
                 .replace('{dst}', targetLabel);
-            const explain = t('msg_transfer_conflict_explain', 'Ελέγξτε ποια έκδοση θέλετε να κρατήσετε πριν τη μεταφορά της λίστας (δεν έγινε καμία αλλαγή).');
+            let explain = t('msg_transfer_conflict_explain', 'Ελέγξτε ποια έκδοση θέλετε να κρατήσετε πριν τη μεταφορά της λίστας (δεν έγινε καμία αλλαγή).');
+            if (missingPairs.length > 0) {
+                explain += ' ' + t('msg_transfer_also_missing', '(Επιπλέον, {k} τραγούδια λείπουν από τον προορισμό.)').replace('{k}', String(missingPairs.length));
+            }
             const isProMStudio = (typeof canUserPerform === 'function') ? !!canUserPerform('USE_MSTUDIO') : false;
 
             if (typeof mDialog !== 'undefined' && mDialog && typeof mDialog.transferConflict === 'function') {
@@ -823,6 +899,99 @@ window.mNotes.ui.setlists = window.mNotes.ui.setlists || {};
             }
             return;
         }
+
+        // --- Βήμα 4β-4γ: Τραγούδια που λείπουν (0 συγκρούσεις): έλεγχος δικαιωμάτων/ορίων + επιβεβαίωση + αντιγραφή ---
+        const newIdBySourceId = new Map();
+        let copiedCount = 0;
+
+        if (missingPairs.length > 0) {
+            const precheck = validateBatchTransferQuotaAndPerms(isPersonalTarget, dbTargetGroupId, targetSongs, missingPairs);
+            if (!precheck.ok) {
+                showToast(precheck.msg, precheck.tone || 'warning');
+                return;
+            }
+
+            const missingTitles = missingPairs.map(p => p.sourceSong.title);
+            const missLeadTpl = missingTitles.length === 1
+                ? t('msg_transfer_missing_confirm_one', '1 τραγούδι δεν υπάρχει στον/στην {dst}:')
+                : t('msg_transfer_missing_confirm_many', '{n} τραγούδια δεν υπάρχουν στον/στην {dst}:');
+            const missLead = missLeadTpl
+                .replace('{n}', String(missingTitles.length))
+                .replace('{dst}', targetLabel);
+            const missHint = t('msg_transfer_missing_confirm_hint', 'Θα αντιγραφούν μαζί με τη λίστα.');
+
+            let confirmedCopy = false;
+            if (typeof mDialog !== 'undefined' && mDialog && typeof mDialog.transferMissingConfirm === 'function') {
+                confirmedCopy = await mDialog.transferMissingConfirm({
+                    title: t('lbl_transfer_setlist', 'Μεταφορά Setlist'),
+                    lead: missLead,
+                    items: missingTitles,
+                    maxVisible: 8,
+                    hint: missHint,
+                    okText: t('btn_transfer_songs_and_list', 'Μεταφορά τραγουδιών και λίστας'),
+                    cancelText: t('btn_cancel', 'Ακύρωση')
+                });
+            } else if (typeof window.mConfirm === 'function') {
+                confirmedCopy = await window.mConfirm(`${missLead}\n• ${missingTitles.slice(0, 8).join('\n• ')}\n\n${missHint}`);
+            }
+            if (!confirmedCopy) return;
+
+            if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+                showToast(t('msg_transfer_offline', "Η μεταφορά λίστας απαιτεί σύνδεση στο διαδίκτυο (καμία αλλαγή δεν έγινε)."), "error");
+                return;
+            }
+
+            const copiedTitles = [];
+            const singleTransferAction = isPersonalTarget ? 'transfer_personal' : 'transfer_band';
+            const copyFn = (typeof window.transferSong === 'function')
+                ? window.transferSong
+                : (typeof transferSong === 'function' ? transferSong : null);
+
+            if (!copyFn) {
+                showToast(t('msg_err_transfer', "Αποτυχία μεταφοράς τραγουδιού (καμία αλλαγή δεν αποθηκεύτηκε)"), "error");
+                return;
+            }
+
+            for (let i = 0; i < missingPairs.length; i++) {
+                const pair = missingPairs[i];
+                showTransferProgress(i + 1, missingPairs.length);
+                let res = null;
+                try {
+                    res = await copyFn(targetGroupId, singleTransferAction, {
+                        sourceSong: pair.sourceSong,
+                        skipConflictPrompt: true,
+                        silent: true
+                    });
+                } catch (copyErr) {
+                    res = { ok: false, error: copyErr };
+                }
+
+                if (!res || !res.ok || !res.id) {
+                    hideTransferProgress();
+                    const notCopied = missingPairs.slice(i).map(p => p.sourceSong.title);
+                    if (typeof mDialog !== 'undefined' && mDialog && typeof mDialog.transferPartialResult === 'function') {
+                        await mDialog.transferPartialResult({
+                            title: t('msg_transfer_not_completed_title', 'Η λίστα δεν μεταφέρθηκε'),
+                            copied: copiedTitles,
+                            notCopied,
+                            hint: t('msg_transfer_partial_hint', 'Όσα τραγούδια αντιγράφηκαν παραμένουν στον προορισμό. Ξαναπατήστε μεταφορά για να συνεχίσετε.')
+                        });
+                    } else {
+                        showToast(`${t('msg_transfer_not_completed_title', 'Η λίστα δεν μεταφέρθηκε')} (${copiedTitles.length}/${missingPairs.length})`, "error");
+                    }
+                    return;
+                }
+
+                copiedTitles.push(pair.sourceSong.title);
+                newIdBySourceId.set(pair.sourceSong.id, res.id);
+            }
+            hideTransferProgress();
+            copiedCount = copiedTitles.length;
+        }
+
+        const targetSongIds = resolvedSlots
+            .map(slot => slot.match ? slot.match.id : newIdBySourceId.get(slot.sourceSong.id))
+            .filter(Boolean);
 
         // --- Βήμα 5: Ατομική ενημέρωση setlists στον προορισμό (rollback σε μνήμη/cache αν αποτύχει η βάση) ---
         let stage = 'read';
@@ -858,14 +1027,31 @@ window.mNotes.ui.setlists = window.mNotes.ui.setlists || {};
             const targetCacheKey = isPersonalTarget ? 'mnotes_personal_setlists' : `mnotes_band_setlists_${dbTargetGroupId}`;
             safeSetLocal(targetCacheKey, JSON.stringify(nextTargetSetlists));
 
+            // Ανανέωση βιβλιοθήκης προορισμού αν ο χρήστης βλέπει ήδη το target context
+            if (copiedCount > 0 && typeof currentGroupId !== 'undefined') {
+                const isViewingDest = isPersonalTarget ? currentGroupId === 'personal' : currentGroupId === dbTargetGroupId;
+                if (isViewingDest && typeof loadContextData === 'function') {
+                    await loadContextData({ showToast: false });
+                }
+            }
+
             const songTotal = targetSongIds.length;
-            const succTpl = songTotal === 1
-                ? t('msg_transfer_success_one', 'Μεταφέρθηκε 1 τραγούδι και η λίστα «{list}» → {target}')
-                : t('msg_transfer_success_many', 'Μεταφέρθηκαν {n} τραγούδια και η λίστα «{list}» → {target}');
-            const succMsg = succTpl
-                .replace('{n}', String(songTotal))
-                .replace('{list}', currentSetlistName)
-                .replace('{target}', targetLabel);
+            let succMsg;
+            if (copiedCount > 0) {
+                succMsg = t('msg_transfer_success_with_new', 'Μεταφέρθηκαν {n} τραγούδια (από τα οποία {k} νέα) και η λίστα «{list}» → {target}')
+                    .replace('{n}', String(songTotal))
+                    .replace('{k}', String(copiedCount))
+                    .replace('{list}', currentSetlistName)
+                    .replace('{target}', targetLabel);
+            } else {
+                const succTpl = songTotal === 1
+                    ? t('msg_transfer_success_one', 'Μεταφέρθηκε 1 τραγούδι και η λίστα «{list}» → {target}')
+                    : t('msg_transfer_success_many', 'Μεταφέρθηκαν {n} τραγούδια και η λίστα «{list}» → {target}');
+                succMsg = succTpl
+                    .replace('{n}', String(songTotal))
+                    .replace('{list}', currentSetlistName)
+                    .replace('{target}', targetLabel);
+            }
             showToast(succMsg, "success");
         } catch (err) {
             const reason = (err && (err.message || err.code)) ? (err.message || err.code) : 'άγνωστο σφάλμα';

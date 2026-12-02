@@ -2,6 +2,31 @@
   "_comment": "Σημειώσεις έκδοσης, ΟΡΑΤΕΣ ΣΤΟΝ ΧΡΗΣΤΗ / User-facing Release Notes. Νεότερη έκδοση πρώτη / Newest first. type: new | fix | improved",
   "releases": [
     {
+      "version": "2.8.14",
+      "date": "2026-12-03",
+      "title": {
+        "el": "Σωστή εμφάνιση συγχορδιών Intro/Inter & αυτόματη μεταφορά τραγουδιών που λείπουν",
+        "en": "Consistent Intro/Inter chords & automatic copy of missing songs during setlist transfer"
+      },
+      "items": [
+        {
+          "type": "fix",
+          "text": {
+            "el": "Οι συγχορδίες σε Intro και Interlude (όπως !Dm! | !Am! ή !Dm!x2) εμφανίζονται πλέον καθαρά στη Σκηνή και στην εκτύπωση PDF χωρίς περισσευούμενα θαυμαστικά.",
+            "en": "Chords in Intro and Interlude (such as !Dm! | !Am! or !Dm!x2) now render cleanly on Stage and in PDF print without stray exclamation marks."
+          }
+        },
+        {
+          "type": "new",
+          "editions": ["pro"],
+          "text": {
+            "el": "Όταν μεταφέρετε μια λίστα και κάποια τραγούδια της δεν υπάρχουν ακόμα στον προορισμό, μπορείτε πλέον να τα αντιγράψετε όλα μαζί με ένα πάτημα (με ένδειξη προόδου, έλεγχο ορίων και ασφαλή διαχείριση αν κάτι αποτύχει).",
+            "en": "When transferring a setlist with songs not yet present at the destination, you can now copy all missing songs together in one confirmation with live progress, quota checks, and clear partial-failure reporting."
+          }
+        }
+      ]
+    },
+    {
       "version": "2.8.13",
       "date": "2026-12-02",
       "title": {

@@ -285,6 +285,7 @@
     root.mNotes = root.mNotes || {};
     root.mNotes.core = root.mNotes.core || {};
     root.mNotes.core.songCompare = api;
+    root.MNOTES_CHORD_RX_STR = CHORD_RX_STR;
     root.normalizeChordMarkup = normalizeChordMarkup;
     root.songContentEquivalent = songContentEquivalent;
 

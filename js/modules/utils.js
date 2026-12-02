@@ -315,19 +315,39 @@ window.mNotes.ui = window.mNotes.ui || {};
         return transposePart(note);
     };
 
+    utils.CHORD_RX_STR = (typeof window !== 'undefined' && window.MNOTES_CHORD_RX_STR)
+        ? window.MNOTES_CHORD_RX_STR
+        : "([A-G][b#]?[a-zA-Z0-9#\\/+-]*|[a-g][b#]?)(?![a-z])";
+
+    utils.normalizeChordMarkup = function(text) {
+        if (typeof window !== 'undefined' && typeof window.normalizeChordMarkup === 'function') {
+            return window.normalizeChordMarkup(text);
+        }
+        if (text == null) return "";
+        const chordRx = utils.CHORD_RX_STR;
+        return String(text)
+            .replace(/\r\n?/g, '\n')
+            .replace(new RegExp(`\\[${chordRx}\\][ ]?`, 'g'), "!$1 ")
+            .replace(new RegExp(`!${chordRx}![ ]?`, 'g'), "!$1 ")
+            .replace(/[ \t]+$/gm, '')
+            .replace(/\n+$/g, '');
+    };
+
     /**
      * Parse Meta Lines for Chords (Intro/Interlude)
      */
     utils.parseMetaLine = function(text, baseKey = "-", keyTranspose = 0) {
         if (!text) return "";
-        text = text.replace(/\[([A-G][b#]?[a-zA-Z0-9#\/+-]*|[a-g][b#]?)(?![a-z])\]/g, "!$1 ");
-       
-        return text.replace(/!([A-G][b#]?[a-zA-Z0-9#\/+-]*|[a-g][b#]?)(?![a-z])/g, (match, chord) => {
+        const normText = utils.normalizeChordMarkup(text);
+        const transposeVal = (typeof state !== 'undefined' && state) ? ((state.t || 0) - (state.c || 0)) : 0;
+        const bangRx = new RegExp(`!${utils.CHORD_RX_STR}`, 'g');
+
+        return normText.replace(bangRx, (match, chord) => {
             let firstChar = chord.charAt(0).toUpperCase();
             let restOfChord = chord.slice(1);
             let calculationChord = firstChar + restOfChord;
 
-            let translated = (typeof utils.getNote === 'function') ? utils.getNote(calculationChord, state.t - state.c, { baseKey: baseKey, keyTranspose: keyTranspose }) : chord;
+            let translated = (typeof utils.getNote === 'function') ? utils.getNote(calculationChord, transposeVal, { baseKey: baseKey, keyTranspose: keyTranspose }) : chord;
             
             if (chord.charAt(0) === chord.charAt(0).toLowerCase()) {
                 translated = translated.charAt(0).toLowerCase() + translated.slice(1);

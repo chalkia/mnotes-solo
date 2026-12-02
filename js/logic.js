@@ -1935,21 +1935,26 @@ function saveToLocalStorage(songData) {
     safeSetLocal(storageKey, JSON.stringify(localData));
 }
 
-async function cloneToPersonal() {
+async function cloneToPersonal(opts = {}) {
+    const silent = !!(opts && opts.silent);
+    const skipConflictPrompt = !!(opts && opts.skipConflictPrompt);
     if (!roleCan('CLONE_SONG')) {
-        if (typeof showToast === 'function') showToast(typeof t === 'function' ? t('msg_err_viewer_no_edit', "Οι επισκέπτες δεν έχουν αυτό το δικαίωμα.") : "Οι επισκέπτες δεν έχουν αυτό το δικαίωμα.", "error");
-        return;
+        const msg = typeof t === 'function' ? t('msg_err_viewer_no_edit', "Οι επισκέπτες δεν έχουν αυτό το δικαίωμα.") : "Οι επισκέπτες δεν έχουν αυτό το δικαίωμα.";
+        if (!silent && typeof showToast === 'function') showToast(msg, "error");
+        return { ok: false, error: msg };
     }
-    let sourceSong = library.find(s => s.id === currentSongId);
+    let sourceSong = (opts && opts.sourceSong) || library.find(s => s.id === currentSongId);
 
     if (!sourceSong) {
-        showToast(typeof t === 'function' ? t('msg_song_not_found', "Δεν βρέθηκε το τραγούδι") : "Δεν βρέθηκε το τραγούδι", "error");
-        return;
+        const msg = typeof t === 'function' ? t('msg_song_not_found', "Δεν βρέθηκε το τραγούδι") : "Δεν βρέθηκε το τραγούδι";
+        if (!silent && typeof showToast === 'function') showToast(msg, "error");
+        return { ok: false, error: msg };
     }
 
     if (!currentUser) {
-        showToast(typeof t === 'function' ? t('msg_login_required', "Πρέπει να είστε συνδεδεμένος") : "Πρέπει να είστε συνδεδεμένος", "error");
-        return;
+        const msg = typeof t === 'function' ? t('msg_login_required', "Πρέπει να είστε συνδεδεμένος") : "Πρέπει να είστε συνδεδεμένος";
+        if (!silent && typeof showToast === 'function') showToast(msg, "error");
+        return { ok: false, error: msg };
     }
 
     console.log("📥 [CLONE] Έναρξη λήψης από μπάντα (Διασφάλιση μοναδικότητας ID)...");
@@ -1957,21 +1962,24 @@ async function cloneToPersonal() {
     const masterId = sourceSong.parent_id || sourceSong.id;
     let myPersonalData = JSON.parse(localStorage.getItem('mnotes_data') || '[]');
 
-    // Ελέγχουμε αν ο χρήστης έχει ήδη κάποια έκδοση αυτού του τραγουδιού στα προσωπικά του
-    const cleanTitle = sourceSong.title.trim().toLowerCase();
-    const cleanArtist = (sourceSong.artist || "").trim().toLowerCase();
-    const existingPersonal = myPersonalData.find(s => 
-        !s.group_id && 
-        s.user_id === currentUser.id &&
-        ((s.id === masterId || s.parent_id === masterId) ||
-         (s.title.trim().toLowerCase() === cleanTitle && (s.artist || "").trim().toLowerCase() === cleanArtist))
-    );
-
+    let existingPersonal = null;
     let choice = 'new';
-    if (existingPersonal) {
-        const personalLabel = typeof t === 'function' ? t('lbl_personal_library', 'Προσωπική Βιβλιοθήκη') : 'Προσωπική Βιβλιοθήκη';
-        choice = await promptTransferConflict(sourceSong.title, personalLabel, false);
-        if (choice === 'cancel') return;
+    if (!skipConflictPrompt) {
+        // Ελέγχουμε αν ο χρήστης έχει ήδη κάποια έκδοση αυτού του τραγουδιού στα προσωπικά του
+        const cleanTitle = (sourceSong.title || "").trim().toLowerCase();
+        const cleanArtist = (sourceSong.artist || "").trim().toLowerCase();
+        existingPersonal = myPersonalData.find(s => 
+            !s.group_id && 
+            s.user_id === currentUser.id &&
+            ((s.id === masterId || s.parent_id === masterId) ||
+             (String(s.title || "").trim().toLowerCase() === cleanTitle && (s.artist || "").trim().toLowerCase() === cleanArtist))
+        );
+
+        if (existingPersonal) {
+            const personalLabel = typeof t === 'function' ? t('lbl_personal_library', 'Προσωπική Βιβλιοθήκη') : 'Προσωπική Βιβλιοθήκη';
+            choice = await promptTransferConflict(sourceSong.title, personalLabel, false);
+            if (choice === 'cancel') return { ok: false, cancelled: true };
+        }
     }
 
     let personalCopy;
@@ -1998,10 +2006,16 @@ async function cloneToPersonal() {
         personalCopy = {
             ...sourceSong,
             id: newId,
-            parent_id: choice === 'clone' ? existingPersonal.id : null,
+            parent_id: (choice === 'clone' && existingPersonal) ? existingPersonal.id : null,
             group_id: null,
             user_id: currentUser.id,
             is_clone: choice === 'clone',
+            migrated_from: sourceSong.migrated_from || {
+                source: (typeof currentGroupId !== 'undefined' && currentGroupId !== 'personal') ? currentGroupId : 'band',
+                original_song_id: masterId,
+                user_id: currentUser.id,
+                transferred_at: new Date().toISOString()
+            },
             updated_at: new Date().toISOString(),
             // Οι σύνδεσμοι αρχείων (recordings/attachments/rhythms) έρχονται από το ...sourceSong.
             // Είναι διευθύνσεις, όχι αντίγραφα — δεν κοστίζουν αποθηκευτικό χώρο.
@@ -2012,15 +2026,6 @@ async function cloneToPersonal() {
     }
 
     try {
-        if (isUpdate) {
-            const idx = myPersonalData.findIndex(s => s.id === personalCopy.id);
-            if (idx > -1) myPersonalData[idx] = personalCopy;
-            else myPersonalData.push(personalCopy);
-        } else {
-            myPersonalData.push(personalCopy);
-        }
-        safeSetLocal('mnotes_data', JSON.stringify(myPersonalData));
-
         if (navigator.onLine && typeof supabaseClient !== 'undefined') {
             const payload = typeof window.sanitizeForDatabase === 'function'
                 ? window.sanitizeForDatabase(personalCopy, currentUser.id, null)
@@ -2034,20 +2039,38 @@ async function cloneToPersonal() {
                 error = err;
             }
             if (error) throw error;
+        } else if (silent) {
+            throw new Error(typeof t === 'function' ? t('msg_transfer_offline', "Η μεταφορά απαιτεί σύνδεση στο διαδίκτυο.") : "Offline");
         } else if (typeof addToSyncQueue === 'function') {
             addToSyncQueue('SAVE_SONG', personalCopy);
         }
 
-        showToast(t('msg_cloned_success', `Το "${sourceSong.title}" προστέθηκε στις προσωπικές σας εκδόσεις! 🏠`), "success");
-
-        if (await mConfirm(t('msg_clone_go_personal', "Θέλετε να μεταβείτε στην Προσωπική σας Βιβλιοθήκη τώρα;"))) {
-            if (typeof switchContext === 'function') await switchContext('personal');
+        if (isUpdate) {
+            const idx = myPersonalData.findIndex(s => s.id === personalCopy.id);
+            if (idx > -1) myPersonalData[idx] = personalCopy;
+            else myPersonalData.push(personalCopy);
+        } else {
+            myPersonalData.push(personalCopy);
         }
+        safeSetLocal('mnotes_data', JSON.stringify(myPersonalData));
+
+        if (!silent) {
+            showToast(t('msg_cloned_success', `Το "${sourceSong.title}" προστέθηκε στις προσωπικές σας εκδόσεις! 🏠`), "success");
+
+            if (await mConfirm(t('msg_clone_go_personal', "Θέλετε να μεταβείτε στην Προσωπική σας Βιβλιοθήκη τώρα;"))) {
+                if (typeof switchContext === 'function') await switchContext('personal');
+            }
+        }
+        return { ok: true, id: personalCopy.id, song: personalCopy };
     } catch (dbErr) {
         console.error("❌ [CLONE DB ERROR]:", dbErr);
-        showToast(t('msg_err_clone_db', "Σφάλμα κατά την αποθήκευση στη βάση."), "error");
+        if (!silent) {
+            showToast(t('msg_err_clone_db', "Σφάλμα κατά την αποθήκευση στη βάση."), "error");
+        }
+        return { ok: false, error: dbErr };
     }
 }
+window.cloneToPersonal = cloneToPersonal;
 
 // ΠΑΛΑΙΟΣ κώδικας cloneToPersonal - αφαιρέθηκε. Νέα λογική παραπάνω.
 async function _legacy_cloneToPersonal_removed(sourceSong) {
@@ -2559,21 +2582,24 @@ async function processSyncQueue() {
 }
 
 // --- SONG TRANSFER & PROPOSALS ---
-async function transferSong(targetContext, action) {
+async function transferSong(targetContext, action, opts = {}) {
+    const silent = !!(opts && opts.silent);
+    const skipConflictPrompt = !!(opts && opts.skipConflictPrompt);
+
     if (!canUserPerform('USE_SUPABASE')) {
-        if(typeof promptUpgrade === 'function') promptUpgrade(t('msg_share_band', 'Κοινοποίηση σε Μπάντα'));
-        return;
+        if (!silent && typeof promptUpgrade === 'function') promptUpgrade(t('msg_share_band', 'Κοινοποίηση σε Μπάντα'));
+        return { ok: false, error: 'upgrade_required' };
     }
 
     if (action === 'transfer_personal') {
         if (typeof cloneToPersonal === 'function') {
-            await cloneToPersonal();
-            return;
+            return await cloneToPersonal(opts);
         }
+        return { ok: false, error: 'cloneToPersonal_unavailable' };
     }
 
-    const sourceSong = library.find(s => s.id === currentSongId);
-    if (!sourceSong) return;
+    const sourceSong = (opts && opts.sourceSong) || library.find(s => s.id === currentSongId);
+    if (!sourceSong) return { ok: false, error: 'song_not_found' };
 
     const masterId = sourceSong.parent_id || sourceSong.id;
     const newId = "s_" + Date.now() + "_" + Math.random().toString(36).substring(2,7);
@@ -2590,6 +2616,8 @@ async function transferSong(targetContext, action) {
         key: sourceSong.key,
         intro: sourceSong.intro,
         interlude: sourceSong.interlude,
+        capo: sourceSong.capo,
+        capo_print: sourceSong.capo_print,
         notes: sourceSong.notes || "",
         video: sourceSong.video || "",
         tags: sourceSong.tags || [],
@@ -2613,104 +2641,103 @@ async function transferSong(targetContext, action) {
 
     try {
         if (action === 'transfer_band') {
-            // ════════════════════════════════════════════════════════
-            // 🧬 ΕΛΕΓΧΟΣ ΤΑΥΤΟΤΗΤΑΣ ΣΕ 2 ΕΠΙΠΕΔΑ (SUPABASE = πηγή αλήθειας)
-            // ════════════════════════════════════════════════════════
+            let isInsertNew = true;
+            if (!skipConflictPrompt) {
+                // ════════════════════════════════════════════════════════
+                // 🧬 ΕΛΕΓΧΟΣ ΤΑΥΤΟΤΗΤΑΣ ΣΕ 2 ΕΠΙΠΕΔΑ (SUPABASE = πηγή αλήθειας)
+                // ════════════════════════════════════════════════════════
 
-            // Επίπεδο 1: DNA chain — ακριβής αντιστοίχιση μέσω parent_id ή id
-            let dnaQuery = supabaseClient
-                .from('songs')
-                .select('id, parent_id, title, artist');
-            dnaQuery = (typeof window.applyLibraryScope === 'function')
-                ? window.applyLibraryScope(dnaQuery, dbTargetContext, currentUser.id)
-                : (dbTargetContext === null ? dnaQuery.is('group_id', null).eq('user_id', currentUser.id) : dnaQuery.eq('group_id', dbTargetContext));
-            const { data: existingByDNA, error: dnaErr } = await dnaQuery
-                .or(`id.eq.${masterId},parent_id.eq.${masterId}`)
-                .limit(1);
-            if (dnaErr) throw dnaErr;
-
-            let existingInTarget = (existingByDNA && existingByDNA.length > 0) ? existingByDNA[0] : null;
-            let matchedByFallback = false;
-
-            // Επίπεδο 2: Fallback — ίδιος τίτλος + καλλιτέχνης (για παλιά records χωρίς parent_id)
-            if (!existingInTarget && sourceSong.title) {
-                let titleQuery = supabaseClient
+                // Επίπεδο 1: DNA chain — ακριβής αντιστοίχιση μέσω parent_id ή id
+                let dnaQuery = supabaseClient
                     .from('songs')
                     .select('id, parent_id, title, artist');
-                titleQuery = (typeof window.applyLibraryScope === 'function')
-                    ? window.applyLibraryScope(titleQuery, dbTargetContext, currentUser.id)
-                    : (dbTargetContext === null ? titleQuery.is('group_id', null).eq('user_id', currentUser.id) : titleQuery.eq('group_id', dbTargetContext));
-                const { data: existingByTitle, error: titleErr } = await titleQuery
-                    .ilike('title', sourceSong.title.trim())
-                    .limit(5);
-                if (titleErr) throw titleErr;
+                dnaQuery = (typeof window.applyLibraryScope === 'function')
+                    ? window.applyLibraryScope(dnaQuery, dbTargetContext, currentUser.id)
+                    : (dbTargetContext === null ? dnaQuery.is('group_id', null).eq('user_id', currentUser.id) : dnaQuery.eq('group_id', dbTargetContext));
+                const { data: existingByDNA, error: dnaErr } = await dnaQuery
+                    .or(`id.eq.${masterId},parent_id.eq.${masterId}`)
+                    .limit(1);
+                if (dnaErr) throw dnaErr;
 
-                if (existingByTitle && existingByTitle.length > 0) {
-                    // Σύγκριση και καλλιτέχνη αν υπάρχει
-                    const titleMatch = existingByTitle.find(s =>
-                        (!sourceSong.artist && !s.artist) ||
-                        (sourceSong.artist && s.artist &&
-                         s.artist.trim().toLowerCase() === sourceSong.artist.trim().toLowerCase())
-                    ) || existingByTitle[0];
-                    existingInTarget = titleMatch;
-                    matchedByFallback = true;
-                }
-            }
+                let existingInTarget = (existingByDNA && existingByDNA.length > 0) ? existingByDNA[0] : null;
 
-            const targetGroup = (typeof myGroups !== 'undefined' && myGroups && dbTargetContext) ? myGroups.find(g => g.group_id === dbTargetContext) : null;
-            const personalLabel = typeof t === 'function' ? t('lbl_personal_library', 'Προσωπική Βιβλιοθήκη') : 'Προσωπική Βιβλιοθήκη';
-            const bandFallback = typeof t === 'function' ? t('lbl_band', 'Μπάντα') : 'Μπάντα';
-            const targetWorkspaceName = (dbTargetContext === null) ? personalLabel : (targetGroup?.groups?.name || targetGroup?.name || bandFallback);
-
-            if (existingInTarget) {
-                const choice = await promptTransferConflict(sourceSong.title, targetWorkspaceName, true);
-                if (choice === 'cancel') return;
-
-                if (choice === 'replace') {
-                    // ✅ Βρέθηκε — φέρνουμε το πλήρες record από το cloud για σύγκριση/ενημέρωση
-                    const { data: fullExisting, error: fullErr } = await supabaseClient
+                // Επίπεδο 2: Fallback — ίδιος τίτλος + καλλιτέχνης (για παλιά records χωρίς parent_id)
+                if (!existingInTarget && sourceSong.title) {
+                    let titleQuery = supabaseClient
                         .from('songs')
-                        .select('id, group_id, user_id, title, artist, updated_at, recordings, attachments, body, key, intro, interlude, notes, video, tags, parent_id, is_clone, is_deleted, conductor_notes, rhythms, migrated_from, capo, capo_print')
-                        .eq('id', existingInTarget.id)
-                        .single();
-                    if (fullErr) throw fullErr;
+                        .select('id, parent_id, title, artist');
+                    titleQuery = (typeof window.applyLibraryScope === 'function')
+                        ? window.applyLibraryScope(titleQuery, dbTargetContext, currentUser.id)
+                        : (dbTargetContext === null ? titleQuery.is('group_id', null).eq('user_id', currentUser.id) : titleQuery.eq('group_id', dbTargetContext));
+                    const { data: existingByTitle, error: titleErr } = await titleQuery
+                        .ilike('title', sourceSong.title.trim())
+                        .limit(5);
+                    if (titleErr) throw titleErr;
 
-                    const bandVersion = fullExisting || existingInTarget;
+                    if (existingByTitle && existingByTitle.length > 0) {
+                        const titleMatch = existingByTitle.find(s =>
+                            (!sourceSong.artist && !s.artist) ||
+                            (sourceSong.artist && s.artist &&
+                             s.artist.trim().toLowerCase() === sourceSong.artist.trim().toLowerCase())
+                        ) || existingByTitle[0];
+                        existingInTarget = titleMatch;
+                    }
+                }
 
-                    newSongData.id = bandVersion.id;
-                    newSongData.parent_id = bandVersion.parent_id || masterId;
-                    newSongData.is_clone = bandVersion.is_clone || false;
-                    newSongData.body = sourceSong.body;
-                    newSongData.key = sourceSong.key;
-                    newSongData.intro = sourceSong.intro || "";
-                    newSongData.interlude = sourceSong.interlude || "";
-                    newSongData.notes = sourceSong.notes || bandVersion.notes || "";
-                    newSongData.video = sourceSong.video || bandVersion.video || "";
-                    newSongData.tags = sourceSong.tags || bandVersion.tags || [];
-                } else if (choice === 'clone') {
-                    newSongData.id = newId;
-                    newSongData.parent_id = existingInTarget.id;
-                    newSongData.is_clone = true;
+                const targetGroup = (typeof myGroups !== 'undefined' && myGroups && dbTargetContext) ? myGroups.find(g => g.group_id === dbTargetContext) : null;
+                const personalLabel = typeof t === 'function' ? t('lbl_personal_library', 'Προσωπική Βιβλιοθήκη') : 'Προσωπική Βιβλιοθήκη';
+                const bandFallback = typeof t === 'function' ? t('lbl_band', 'Μπάντα') : 'Μπάντα';
+                const targetWorkspaceName = (dbTargetContext === null) ? personalLabel : (targetGroup?.groups?.name || targetGroup?.name || bandFallback);
+
+                if (existingInTarget) {
+                    const choice = await promptTransferConflict(sourceSong.title, targetWorkspaceName, true);
+                    if (choice === 'cancel') return { ok: false, cancelled: true };
+
+                    if (choice === 'replace') {
+                        isInsertNew = false;
+                        // ✅ Βρέθηκε — φέρνουμε το πλήρες record από το cloud για σύγκριση/ενημέρωση
+                        const { data: fullExisting, error: fullErr } = await supabaseClient
+                            .from('songs')
+                            .select('id, group_id, user_id, title, artist, updated_at, recordings, attachments, body, key, intro, interlude, notes, video, tags, parent_id, is_clone, is_deleted, conductor_notes, rhythms, migrated_from, capo, capo_print')
+                            .eq('id', existingInTarget.id)
+                            .single();
+                        if (fullErr) throw fullErr;
+
+                        const bandVersion = fullExisting || existingInTarget;
+
+                        newSongData.id = bandVersion.id;
+                        newSongData.parent_id = bandVersion.parent_id || masterId;
+                        newSongData.is_clone = bandVersion.is_clone || false;
+                        newSongData.body = sourceSong.body;
+                        newSongData.key = sourceSong.key;
+                        newSongData.intro = sourceSong.intro || "";
+                        newSongData.interlude = sourceSong.interlude || "";
+                        newSongData.notes = sourceSong.notes || bandVersion.notes || "";
+                        newSongData.video = sourceSong.video || bandVersion.video || "";
+                        newSongData.tags = sourceSong.tags || bandVersion.tags || [];
+                    } else if (choice === 'clone') {
+                        newSongData.id = newId;
+                        newSongData.parent_id = existingInTarget.id;
+                        newSongData.is_clone = true;
+                    } else {
+                        // 'new'
+                        newSongData.id = newId;
+                        newSongData.parent_id = null;
+                        newSongData.is_clone = false;
+                    }
                 } else {
-                    // 'new'
                     newSongData.id = newId;
                     newSongData.parent_id = null;
                     newSongData.is_clone = false;
                 }
-            } else {
-                // Δεν υπάρχει σύγκρουση — δημιουργείται ως νέο master της μπάντας (το migrated_from έχει οριστεί)
-                newSongData.id = newId;
-                newSongData.parent_id = null;
-                newSongData.is_clone = false;
             }
-            // else: δεν υπάρχει πουθενά → newId παραμένει — νέο record
-
-
 
             const payload = typeof window.sanitizeForDatabase === 'function'
                 ? window.sanitizeForDatabase(newSongData, currentUser.id, dbTargetContext)
                 : newSongData;
-            const { error } = await supabaseClient.from('songs').upsert([payload]);
+            const { error } = isInsertNew
+                ? await supabaseClient.from('songs').insert([payload])
+                : await supabaseClient.from('songs').upsert([payload]);
             if (error) throw error;
 
             // 🚀 ΑΜΕΣΗ ΕΓΧΥΣΗ ΣΤΟ ΤΟΠΙΚΟ ΚΑΣ ΤΟΥ ΠΡΟΟΡΙΣΜΟΥ για άμεση εμφάνιση (μόνο αφού πετύχει η βάση)
@@ -2721,30 +2748,39 @@ async function transferSong(targetContext, action) {
             else targetBandSongs.push(newSongData);
             safeSetLocal(cacheKey, JSON.stringify(targetBandSongs));
 
-            const ovResult = await migrateAttachmentsToOverrides(sourceSong, dbTargetContext);
-            if (ovResult && ovResult.error) {
-                const msg = t('msg_transfer_att_failed', 'Το «{title}» μεταφέρθηκε, αλλά απέτυχε η μεταφορά συνημμένων ({err}).')
-                    .replace('{title}', sourceSong.title)
-                    .replace('{err}', ovResult.error.message || 'Cloud');
-                showToast(msg, "warning");
-            } else {
-                showToast(t('msg_transfer_success', "Το τραγούδι μεταφέρθηκε επιτυχώς! ✅"), "success");
+            let ovResult = null;
+            try { ovResult = await migrateAttachmentsToOverrides(sourceSong, dbTargetContext); }
+            catch (ovErr) { ovResult = { error: ovErr }; }
+
+            if (!silent) {
+                if (ovResult && ovResult.error) {
+                    const msg = t('msg_transfer_att_failed', 'Το «{title}» μεταφέρθηκε, αλλά απέτυχε η μεταφορά συνημμένων ({err}).')
+                        .replace('{title}', sourceSong.title)
+                        .replace('{err}', ovResult.error.message || 'Cloud');
+                    showToast(msg, "warning");
+                } else {
+                    showToast(t('msg_transfer_success', "Το τραγούδι μεταφέρθηκε επιτυχώς! ✅"), "success");
+                }
             }
-
-
-            
+            return { ok: true, id: newSongData.id, song: newSongData };
         } else if (action === 'propose_members') {
             newSongData.id = newId;
             newSongData.parent_id = masterId;
             newSongData.is_clone = true;
             await submitProposal(newSongData, dbTargetContext);
+            return { ok: true, id: newSongData.id, song: newSongData };
         }
+        return { ok: false, error: 'unknown_action' };
     } catch (err) {
         console.error("Transfer Error:", err);
-        const detail = (err && (err.message || err.code)) ? (err.message || err.code) : 'άγνωστο σφάλμα';
-        showToast(`${t('msg_err_transfer', "Αποτυχία μεταφοράς τραγουδιού (καμία αλλαγή δεν αποθηκεύτηκε)")}: ${detail}`, "error");
+        if (!silent) {
+            const detail = (err && (err.message || err.code)) ? (err.message || err.code) : 'άγνωστο σφάλμα';
+            showToast(`${t('msg_err_transfer', "Αποτυχία μεταφοράς τραγουδιού (καμία αλλαγή δεν αποθηκεύτηκε)")}: ${detail}`, "error");
+        }
+        return { ok: false, error: err };
     }
 }
+window.transferSong = transferSong;
 
 async function migrateAttachmentsToOverrides(sourceSong, newGroupId) {
     let recs = sourceSong.recordings || [];
