@@ -401,6 +401,85 @@
                 }
             });
             return promise || Promise.resolve(null);
+        },
+
+        transferConflict: function (params) {
+            const p = params || {};
+            const items = Array.isArray(p.items) ? p.items : [];
+            const maxVisible = (typeof p.maxVisible === 'number' && p.maxVisible > 0) ? p.maxVisible : 8;
+            const visibleItems = items.slice(0, maxVisible);
+            const extraCount = Math.max(0, items.length - visibleItems.length);
+
+            const promise = openDialog({
+                mode: 'transfer-conflict',
+                tone: p.tone || 'warning',
+                iconHtml: '<i class="fas fa-exclamation-triangle" aria-hidden="true"></i>',
+                title: p.title || tr('msg_transfer_not_completed_title', 'Η λίστα δεν μεταφέρθηκε'),
+                message: p.lead || '',
+                cancelValue: 'close',
+                fallbackValue: 'close',
+                cancelOnBackdrop: false,
+                buildBody: (bodyEl) => {
+                    if (visibleItems.length > 0) {
+                        const ul = document.createElement('ul');
+                        ul.className = 'mdialog-conflict-list';
+                        visibleItems.forEach((songTitle) => {
+                            const li = document.createElement('li');
+                            li.className = 'mdialog-conflict-item';
+                            li.textContent = String(songTitle || '');
+                            ul.appendChild(li);
+                        });
+                        if (extraCount > 0) {
+                            const moreLi = document.createElement('li');
+                            moreLi.className = 'mdialog-conflict-more';
+                            const moreTpl = tr('msg_transfer_and_more', 'και {n} ακόμη');
+                            moreLi.textContent = moreTpl.replace('{n}', String(extraCount));
+                            ul.appendChild(moreLi);
+                        }
+                        bodyEl.appendChild(ul);
+                    }
+                    if (p.hint) {
+                        const hintEl = document.createElement('p');
+                        hintEl.className = 'mdialog-conflict-hint';
+                        hintEl.textContent = p.hint;
+                        bodyEl.appendChild(hintEl);
+                    }
+                },
+                buildActions: (actionsEl, finish) => {
+                    const closeBtn = document.createElement('button');
+                    closeBtn.type = 'button';
+                    closeBtn.className = 'mbtn mbtn-secondary btn-secondary';
+                    closeBtn.setAttribute('data-mdialog-action', 'close');
+                    closeBtn.textContent = p.closeText || tr('btn_close', 'Κλείσιμο');
+                    closeBtn.onclick = () => finish('close');
+                    actionsEl.appendChild(closeBtn);
+
+                    if (p.showMStudioBtn && typeof p.onOpenMStudio === 'function') {
+                        const msBtn = document.createElement('button');
+                        msBtn.type = 'button';
+                        msBtn.className = 'mbtn mbtn-primary';
+                        msBtn.setAttribute('data-mdialog-action', 'mstudio');
+                        msBtn.textContent = p.mstudioText || tr('btn_open_mstudio', 'Άνοιγμα στο mStudio');
+                        msBtn.onclick = () => {
+                            try { p.onOpenMStudio(); } catch (e) { console.warn('[transferConflict] open mStudio failed:', e); }
+                            finish('mstudio');
+                        };
+                        actionsEl.appendChild(msBtn);
+                    }
+                },
+                afterOpen: (_ov, card) => {
+                    const primary = card.querySelector('.mbtn-primary') || card.querySelector('.mbtn-secondary');
+                    if (primary) primary.focus();
+                }
+            });
+            if (!promise) {
+                const lines = [p.title || tr('msg_transfer_not_completed_title', 'Η λίστα δεν μεταφέρθηκε'), p.lead || '', ...visibleItems];
+                if (extraCount > 0) lines.push(tr('msg_transfer_and_more', 'και {n} ακόμη').replace('{n}', String(extraCount)));
+                if (p.hint) lines.push(p.hint);
+                if (typeof root.alert === 'function') root.alert(lines.filter(Boolean).join('\n'));
+                return Promise.resolve('close');
+            }
+            return promise;
         }
     };
 

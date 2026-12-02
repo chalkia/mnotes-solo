@@ -2291,7 +2291,18 @@ function syncWorkspaceChrome() {
     sidebar.classList.toggle('is-band-context', isBandCtx);
     const mainZone = document.getElementById('mainZone');
     if (mainZone) mainZone.classList.toggle('is-band-context', isBandCtx);
-    document.documentElement.style.setProperty('--nav-width', hasBands ? '404px' : '300px');
+    if (typeof window.applySavedLayoutWidths === 'function') {
+        window.applySavedLayoutWidths();
+    } else {
+        let hasStoredNav = false;
+        try {
+            const lw = JSON.parse(localStorage.getItem('mnotes_layout_widths_v1') || '{}');
+            hasStoredNav = !!(lw && typeof lw.nav === 'number' && Number.isFinite(lw.nav));
+        } catch (e) {}
+        if (!hasStoredNav) {
+            document.documentElement.style.setProperty('--nav-width', hasBands ? '404px' : '300px');
+        }
+    }
 
     const rail = document.getElementById('workspaceRail');
     if (!rail) return;

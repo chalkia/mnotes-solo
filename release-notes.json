@@ -2,96 +2,102 @@
   "_comment": "Σημειώσεις έκδοσης, ΟΡΑΤΕΣ ΣΤΟΝ ΧΡΗΣΤΗ / User-facing Release Notes. Νεότερη έκδοση πρώτη / Newest first. type: new | fix | improved",
   "releases": [
     {
-      "version": "2.8.9",
-      "date": "2026-12-01",
+      "version": "2.8.11",
+      "date": "2026-12-02",
       "title": {
-        "el": "Οργανική εμφάνιση παρτιτουρών ABC στη Σκηνή & αξιόπιστο άνοιγμα εικόνων",
-        "en": "Seamless inline ABC scores on Stage & reliable image/PDF detection"
+        "el": "Καθαρές συγκρούσεις μεταφοράς λίστας & αποθήκευση πλάτους στηλών",
+        "en": "Clear setlist transfer conflicts & saved desktop column widths"
       },
       "items": [
         {
-          "type": "improved",
+          "type": "new",
           "text": {
-            "el": "Οι παρτιτούρες ABC μέσα στους στίχους (!score) δένουν πλέον φυσικά με το φόντο, τις νότες και τα χρώματα συγχορδιών κάθε θέματος (Light, Dark, Slate), χωρίς λευκό κουτί — ενώ το ένθετο παράθυρο και η Μεγιστοποίηση κρατούν καθαρό λευκό φύλλο.",
-            "en": "Inline ABC scores (!score) now blend naturally onto your Stage background using each theme's lyrics and chord colors across Light, Dark, and Slate — while floating windows and Fullscreen keep crisp white sheet paper."
+            "el": "Τα πλάτη των στηλών στον υπολογιστή (Βιβλιοθήκη, Σκηνή, Εργαλεία) αποθηκεύονται πλέον αυτόματα κατά το σύρσιμο ή με τα βελάκια, επαναφέρονται με διπλό κλικ ή από τις Ρυθμίσεις («Επαναφορά πλάτους στηλών») και δεν χάνονται όταν αλλάζετε μπάντα.",
+            "en": "Desktop column widths (Library, Stage, Tools) now save automatically when dragged or adjusted with arrow keys, reset cleanly via double-click or Settings (Reset column widths), and persist when switching bands."
           }
         },
         {
-          "type": "fix",
+          "type": "improved",
+          "editions": ["pro"],
           "text": {
-            "el": "Εικόνες (όπως PNG χωρίς κατάληξη) ανοίγουν πλέον σωστά ως εικόνες στα Βοηθήματα, το Ένθετο παράθυρο και το Πεντάλ αντί να αποτυγχάνουν ως PDF, ενώ για μη υποστηριζόμενα αρχεία προσφέρεται απευθείας κουμπί λήψης.",
-            "en": "Uploaded images without a file extension now open reliably as images across Helpers, Floating Windows, and Pedals instead of failing to load as PDF, and unsupported files offer a clean download button."
+            "el": "Όταν η μεταφορά λίστας ανάμεσα σε Προσωπικά και Μπάντα εντοπίζει τραγούδια με διαφορές, εμφανίζεται καθαρό παράθυρο με τη λίστα των τίτλων και κουμπί «Άνοιγμα στο mStudio» που μένει ανοιχτό μέχρι να το κλείσετε (χωρίς μερική αλλαγή στη βάση), ενώ στις καθαρές μεταφορές φαίνεται και το πλήθος των τραγουδιών.",
+            "en": "When a setlist transfer between Personal and Band finds out-of-sync songs, a persistent dialog lists the conflicting titles with an Open in mStudio button and stays open until you dismiss it (making zero changes), while clean transfers now display the song count."
           }
         }
       ]
     },
     {
-      "version": "2.8.8",
-      "date": "2026-12-01",
+      "version": "2.8.10",
+      "date": "2026-12-02",
       "title": {
-        "el": "Πλήρης προβολή παρτιτουρών: Ένθετο, Μέσα στο Τραγούδι & Μεγιστοποίηση",
-        "en": "Complete score viewing: Floating Window, Inline & Fullscreen"
+        "el": "Νέο μενού κινητού, παρτιτούρες 3 τρόπων, Capo κλίμακας & mStudio Hub",
+        "en": "New mobile menu, 3-mode scores, key badge Capo & mStudio Hub"
       },
       "items": [
         {
-          "type": "fix",
+          "type": "new",
           "text": {
-            "el": "Οι παρτιτούρες ABC μέσα στο τραγούδι (!score) γεμίζουν πλέον κανονικά όλο το πλάτος των στίχων με ευανάγνωστο λευκό φόντο, ταμπλατούρα και άνοιγμα σε πλήρη οθόνη με ένα πάτημα.",
-            "en": "Inline ABC scores (!score) now span the full lyrics width cleanly across all themes, display tablature when present, and expand to fullscreen on tap."
+            "el": "Νέο πλαϊνό μενού στο κινητό οργανωμένο σε 3 απλές ενότητες (Βιβλιοθήκη, Σκηνή, Βοηθήματα) με κυκλικά κουμπιά −/+, διακόπτη Διαχωρισμού, άμεσο Κουρδιστήρι και φωτεινότερο φόντο ώστε οι συγχορδίες αριστερά να μένουν καθαρά ορατές.",
+            "en": "New mobile side menu organized into 3 clean sections (Library, Stage, Tools) with circular −/+ steppers, Split switch, instant Tuner launch, and a lighter backdrop keeping Stage chords legible."
           }
         },
         {
-          "type": "fix",
+          "type": "new",
           "text": {
-            "el": "Τα αιωρούμενα ένθετα παράθυρα δείχνουν καθαρά ABC, PDF και εικόνες, προσαρμόζονται σε αλλαγή μεγέθους, διαθέτουν μεγιστοποίηση και δεν ανοίγουν πλέον αυτόματα πάνω από τον Επεξεργαστή.",
-            "en": "Floating windows now render ABC, PDF pages, and images reliably, re-flow cleanly when resized or restored, include fullscreen expand for all file types, and stay out of the Song Editor."
+            "el": "Παρτιτούρες με 3 τρόπους προβολής: αιωρούμενο Ένθετο παράθυρο (ABC, PDF & εικόνες με μεγιστοποίηση), οργανικά ενσωματωμένες ABC μέσα στο τραγούδι (!score) με χρώματα θέματος & ταμπλατούρα, και Πλήρης Οθόνη με σελιδοποίηση και πλοήγηση με πεντάλ Bluetooth.",
+            "en": "Score viewing in 3 ways: resizable Floating Window (ABC, PDF & images with expand), inline ABC (!score) blended cleanly onto your Stage theme colors with tablature, and Fullscreen pagination with Bluetooth pedal support."
           }
         },
         {
-          "type": "improved",
+          "type": "new",
           "text": {
-            "el": "Στη Μεγιστοποίηση, τόσο τα PDF όσο και οι μεγάλες παρτιτούρες ABC χωρίζονται σε σελίδες· το πεντάλ αλλάζει σελίδα, στο τέλος επιστρέφει στο ίδιο σημείο στίχων και το κράτημα (>0,6 δευτ.) αλλάζει τραγούδι.",
-            "en": "In Fullscreen mode, both PDF and multi-page ABC scores paginate cleanly; pedal taps turn pages, return to your exact lyrics scroll position on the last page, and hold (>0.6s) switches songs."
+            "el": "Επιλογή στις Ρυθμίσεις ώστε το σήμα κλίμακας στη Σκηνή να αλλάζει Τονικότητα ή Capo (CAPO N), με δεξί κλικ για −1, τονισμό αλλαγμένων τιμών και προστασία από τυχαίο άγγιγμα κατά την κύλιση.",
+            "en": "New Setting letting the Stage key badge control either Key or Capo (CAPO N), with right-click −1, clear active highlight, and touch-drag protection."
           }
         },
         {
-          "type": "fix",
+          "type": "new",
           "editions": ["pro"],
           "text": {
-            "el": "Η «Μεταφορά λίστας στα Προσωπικά» από βιβλιοθήκη μπάντας (και αντίστροφα) ολοκληρώνεται πλέον κανονικά, χωρίς σφάλμα cloud, δείχνοντας αναλυτικά αν λείπει κάποιο τραγούδι.",
-            "en": "Transferring a setlist from a band library to Personal (and vice versa) now completes reliably without cloud errors and clearly reports any missing songs."
+            "el": "Νέο mStudio Hub με πίνακα ελέγχου, συμπαγή λίστα αρχείων cloud με φίλτρα, αντίστροφη σύνδεση αρχείου σε πολλά τραγούδια με ασφαλή διαγραφή και ρυθμούς 9/8 (18 βημάτων) χωρίς οριζόντια κύλιση.",
+            "en": "New mStudio Hub with Dashboard, compact filtered cloud file list, multi-song reverse file linking with safe delete warnings, and full 18-step 9/8 rhythm view without horizontal scroll."
           }
-        }
-      ]
-    },
-    {
-      "version": "2.8.7",
-      "date": "2026-12-01",
-      "title": {
-        "el": "Ενιαία ένδειξη μπάντας, νέο παράθυρο εισόδου & καθαρό μενού κινητού",
-        "en": "Unified band indicator, redesigned sign-in modal & clean mobile menu"
-      },
-      "items": [
+        },
+        {
+          "type": "new",
+          "editions": ["pro"],
+          "text": {
+            "el": "Συμπαγής ενότητα «Audio Hub / Ηχογραφήσεις» με ζωντανό μετρητή στάθμης, επιτόπου προεπισκόπηση/σύνδεση, γρήγορο σύνδεσμο ήχου και λίστα ηχογραφήσεων με μπάρα προόδου, μαζί με συμπαγείς ενότητες Ρυθμού & Παρτιτουρών.",
+            "en": "Compact Audio Hub & Recordings tool with live input meter, instant preview/attach bar, quick audio link button, and track progress bar, alongside compact Rhythm & Scores tools."
+          }
+        },
+        {
+          "type": "new",
+          "text": {
+            "el": "Αναζήτηση τραγουδιών μέσα στις Λίστες (διατηρώντας τη σειρά τους), άνετη εμφάνιση Βιβλιοθήκης 3 επιπέδων, μέγεθος γραμμάτων σε όλη την εφαρμογή (με προεπισκόπηση & Ακύρωση) και ψηλό παράθυρο σύνδεσης αρχείων.",
+            "en": "In-setlist search keeping song sequence numbers, 3-tier Library density & contrast, global UI text size scaling across settings/dialogs/tools (preserving lyrics), and tall file-picker modals."
+          }
+        },
         {
           "type": "improved",
           "editions": ["pro"],
           "text": {
-            "el": "Όταν είστε σε βιβλιοθήκη μπάντας, η κεφαλίδα της Σκηνής ξεχωρίζει καθαρά με μωβ γραμμή στην κορυφή και διακριτικό μωβ χρωματισμό, συντονισμένη με τη Βιβλιοθήκη σε όλα τα θέματα.",
-            "en": "In a band library, the Stage header now clearly stands out with a purple top bar and subtle purple header tint matching the Library across all themes."
+            "el": "Καθαρή ενιαία μωβ ένδειξη μπάντας στη Βιβλιοθήκη και στην κεφαλίδα της Σκηνής σε όλα τα θέματα (αποκρύπτεται αυτόματα σε Play και πλήρη οθόνη), χωρίς να σκεπάζει το Intro.",
+            "en": "Unified purple band indicator across Library and Stage header in all themes (auto-hidden in Play and fullscreen), keeping Intro clearly visible."
           }
         },
         {
           "type": "improved",
           "text": {
-            "el": "Νέο παράθυρο σύνδεσης που ακολουθεί το θέμα σας, εξηγεί γιατί ανοίγει, βάζει τη Google πρώτη και περιλαμβάνει εμφάνιση κωδικού (👁) και «Ξέχασα τον κωδικό» με μηνύματα επιτόπου.",
-            "en": "Redesigned sign-in dialog matching your active theme, showing clear context, prioritizing Google sign-in, and adding password visibility toggle and Forgot Password with inline feedback."
+            "el": "Ανασχεδιασμένο παράθυρο σύνδεσης που ακολουθεί το ενεργό θέμα (Light / Dark / Slate), με Google στην κορυφή, εμφάνιση κωδικού και «Ξέχασα τον κωδικό».",
+            "en": "Redesigned sign-in dialog matching Light, Dark, and Slate themes, featuring Google sign-in first, password visibility toggle, and Forgot Password."
           }
         },
         {
-          "type": "improved",
+          "type": "fix",
           "text": {
-            "el": "Το πλαϊνό μενού κινητού πήρε την καθαρή μορφή απλής λίστας (Βιβλιοθήκη ▾ → Σκηνή ▾ → Βοηθήματα ▾) με κυκλικά κουμπιά −/+, ενσωματωμένη αλλαγή τόνου, διακόπτη Διαχωρισμού και πιο φωτεινό φόντο ώστε να διαβάζετε τις συγχορδίες αριστερά.",
-            "en": "Cleaner flat-list mobile side menu (Library ▾ → Stage ▾ → Tools ▾) with circular −/+ steppers, inline key shift readout, Split toggle switch, and lighter backdrop keeping Stage chords legible."
+            "el": "Τα αναδυόμενα παράθυρα ακολουθούν πλέον το σωστό θέμα με ευανάγνωστα κουμπιά «Ακύρωση»/«✕», εικόνες PNG/JPG χωρίς κατάληξη ανοίγουν κανονικά (χωρίς σφάλμα PDF), το «Επεξεργασία» από κινητό ανοίγει στην αρχή του τραγουδιού και διορθώθηκε η κοινοποίηση και η μεταφορά λίστας (Pro).",
+            "en": "All modals now follow your active theme with high-contrast Cancel/Close buttons, extensionless images open reliably without PDF errors, mobile Edit opens cleanly at the top, and Band setlist share/transfer (Pro) now completes reliably."
           }
         }
       ]

@@ -42,50 +42,252 @@ window.mNotes.ui.utils = window.mNotes.ui.utils || {};
         }
     };
 
-    // --- Resizers ---
-    utilsMod.initResizers = function() {
-        const d = document; 
-        const leftResizer = d.getElementById('dragMeLeft'); 
-        const rightResizer = d.getElementById('dragMeRight'); 
-        
-        if(leftResizer) { 
-            leftResizer.addEventListener('mousedown', (e) => { 
-                e.preventDefault(); 
-                d.addEventListener('mousemove', onMouseMoveLeft); 
-                d.addEventListener('mouseup', onMouseUpLeft); 
-            }); 
-        }
-        
-        if(rightResizer) { 
-            rightResizer.addEventListener('mousedown', (e) => { 
-                e.preventDefault(); 
-                d.addEventListener('mousemove', onMouseMoveRight); 
-                d.addEventListener('mouseup', onMouseUpRight); 
-            }); 
-        } 
+    // --- Resizers & Persistent Desktop Column Widths ---
+    const LAYOUT_WIDTHS_KEY = 'mnotes_layout_widths_v1';
+    const LAYOUT_NAV_MIN = 260;
+    const LAYOUT_NAV_MAX = 560;
+    const LAYOUT_TOOLS_MIN = 280;
+    const LAYOUT_TOOLS_MAX = 520;
+    const LAYOUT_STAGE_MIN = 480;
+    const LAYOUT_RESIZER_TOTAL = 14;
+    const LAYOUT_KB_STEP = 16;
 
-        function onMouseMoveLeft(e) { 
-            let newWidth = e.clientX; 
-            if(newWidth < 200) newWidth = 200; 
-            if(newWidth > 500) newWidth = 500; 
-            d.documentElement.style.setProperty('--nav-width', newWidth + 'px'); 
+    function getDefaultNavWidth() {
+        const isSolo = (typeof window.currentEdition === 'function' ? window.currentEdition() === 'solo' : window.MNOTES_EDITION === 'solo');
+        const hasBands = (!isSolo && typeof myGroups !== 'undefined' && Array.isArray(myGroups) && myGroups.length >= 1);
+        return hasBands ? 404 : 300;
+    }
+
+    function readStoredLayoutWidths() {
+        try {
+            const raw = localStorage.getItem(LAYOUT_WIDTHS_KEY);
+            if (!raw) return {};
+            const parsed = JSON.parse(raw);
+            if (!parsed || typeof parsed !== 'object') return {};
+            const out = {};
+            if (typeof parsed.nav === 'number' && Number.isFinite(parsed.nav)) out.nav = Math.round(parsed.nav);
+            if (typeof parsed.tools === 'number' && Number.isFinite(parsed.tools)) out.tools = Math.round(parsed.tools);
+            return out;
+        } catch (e) {
+            return {};
         }
-        
-        function onMouseMoveRight(e) { 
-            let newWidth = window.innerWidth - e.clientX; 
-            if(newWidth < 250) newWidth = 250; 
-            if(newWidth > 600) newWidth = 600; 
-            d.documentElement.style.setProperty('--tools-width', newWidth + 'px'); 
+    }
+
+    function writeStoredLayoutWidths(obj) {
+        try {
+            const clean = {};
+            if (obj && typeof obj.nav === 'number' && Number.isFinite(obj.nav)) clean.nav = Math.round(obj.nav);
+            if (obj && typeof obj.tools === 'number' && Number.isFinite(obj.tools)) clean.tools = Math.round(obj.tools);
+            if (typeof clean.nav !== 'number' && typeof clean.tools !== 'number') {
+                localStorage.removeItem(LAYOUT_WIDTHS_KEY);
+            } else if (typeof safeSetLocal === 'function') {
+                safeSetLocal(LAYOUT_WIDTHS_KEY, JSON.stringify(clean));
+            } else {
+                localStorage.setItem(LAYOUT_WIDTHS_KEY, JSON.stringify(clean));
+            }
+        } catch (e) {}
+    }
+
+    utilsMod.computeClampedLayoutWidths = function(rawNav, rawTools, viewportWidth, priorityCol) {
+        const vw = (typeof viewportWidth === 'number' && viewportWidth > 0) ? viewportWidth : window.innerWidth;
+        let nav = Math.max(LAYOUT_NAV_MIN, Math.min(LAYOUT_NAV_MAX, Math.round(rawNav)));
+        let tools = Math.max(LAYOUT_TOOLS_MIN, Math.min(LAYOUT_TOOLS_MAX, Math.round(rawTools)));
+        const budget = Math.max(0, Math.floor(vw - LAYOUT_RESIZER_TOTAL - LAYOUT_STAGE_MIN));
+
+        if (nav + tools > budget) {
+            if (priorityCol === 'nav') {
+                tools = Math.max(LAYOUT_TOOLS_MIN, Math.min(tools, budget - nav));
+                if (nav + tools > budget) {
+                    nav = Math.max(LAYOUT_NAV_MIN, Math.min(nav, budget - tools));
+                }
+            } else if (priorityCol === 'tools') {
+                nav = Math.max(LAYOUT_NAV_MIN, Math.min(nav, budget - tools));
+                if (nav + tools > budget) {
+                    tools = Math.max(LAYOUT_TOOLS_MIN, Math.min(tools, budget - nav));
+                }
+            } else {
+                const excess = (nav + tools) - budget;
+                const slackNav = Math.max(0, nav - LAYOUT_NAV_MIN);
+                const slackTools = Math.max(0, tools - LAYOUT_TOOLS_MIN);
+                const totalSlack = slackNav + slackTools;
+                if (totalSlack >= excess && totalSlack > 0) {
+                    const dropNav = Math.round(excess * (slackNav / totalSlack));
+                    nav -= dropNav;
+                    tools -= (excess - dropNav);
+                } else {
+                    nav = LAYOUT_NAV_MIN;
+                    tools = LAYOUT_TOOLS_MIN;
+                }
+            }
+            if (nav + tools > budget && (nav + tools) > 0) {
+                const ratio = budget / (nav + tools);
+                nav = Math.floor(nav * ratio);
+                tools = Math.max(0, budget - nav);
+            }
         }
-        
-        function onMouseUpLeft() { 
-            d.removeEventListener('mousemove', onMouseMoveLeft); 
-            d.removeEventListener('mouseup', onMouseUpLeft); 
+        return { nav, tools };
+    };
+
+    function syncResizerAria(nav, tools) {
+        const left = document.getElementById('dragMeLeft');
+        const right = document.getElementById('dragMeRight');
+        if (left) {
+            left.setAttribute('aria-valuemin', String(LAYOUT_NAV_MIN));
+            left.setAttribute('aria-valuemax', String(LAYOUT_NAV_MAX));
+            left.setAttribute('aria-valuenow', String(nav));
         }
-        
-        function onMouseUpRight() { 
-            d.removeEventListener('mousemove', onMouseMoveRight); 
-            d.removeEventListener('mouseup', onMouseUpRight); 
+        if (right) {
+            right.setAttribute('aria-valuemin', String(LAYOUT_TOOLS_MIN));
+            right.setAttribute('aria-valuemax', String(LAYOUT_TOOLS_MAX));
+            right.setAttribute('aria-valuenow', String(tools));
+        }
+    }
+
+    utilsMod.applySavedLayoutWidths = function(overrideNav, overrideTools, priorityCol) {
+        const stored = readStoredLayoutWidths();
+        const defNav = getDefaultNavWidth();
+        const rawNav = (typeof overrideNav === 'number' && Number.isFinite(overrideNav))
+            ? overrideNav
+            : (typeof stored.nav === 'number' ? stored.nav : defNav);
+        const rawTools = (typeof overrideTools === 'number' && Number.isFinite(overrideTools))
+            ? overrideTools
+            : (typeof stored.tools === 'number' ? stored.tools : 300);
+
+        const clamped = utilsMod.computeClampedLayoutWidths(rawNav, rawTools, window.innerWidth, priorityCol || null);
+        document.documentElement.style.setProperty('--nav-width', clamped.nav + 'px');
+        document.documentElement.style.setProperty('--tools-width', clamped.tools + 'px');
+        syncResizerAria(clamped.nav, clamped.tools);
+        return clamped;
+    };
+
+    utilsMod.resetLayoutWidths = function() {
+        writeStoredLayoutWidths({});
+        const res = utilsMod.applySavedLayoutWidths(getDefaultNavWidth(), 300, null);
+        if (typeof showToast === 'function' && typeof t === 'function') {
+            showToast(t('msg_column_widths_reset', 'Το πλάτος των στηλών επανήλθε στην προεπιλογή.'), 'info');
+        }
+        return res;
+    };
+
+    utilsMod.initResizers = function() {
+        const d = document;
+        const leftResizer = d.getElementById('dragMeLeft');
+        const rightResizer = d.getElementById('dragMeRight');
+
+        utilsMod.applySavedLayoutWidths();
+
+        let lastAppliedNav = null;
+        let lastAppliedTools = null;
+        let dragStartX = 0;
+        let dragStartW = 0;
+
+        function finishDrag(saveCol, activeEl) {
+            if (activeEl) activeEl.classList.remove('is-resizing');
+            d.body.style.userSelect = '';
+            d.body.style.cursor = '';
+            const stored = readStoredLayoutWidths();
+            if (saveCol === 'nav' && typeof lastAppliedNav === 'number') {
+                stored.nav = lastAppliedNav;
+                writeStoredLayoutWidths(stored);
+            } else if (saveCol === 'tools' && typeof lastAppliedTools === 'number') {
+                stored.tools = lastAppliedTools;
+                writeStoredLayoutWidths(stored);
+            }
+            lastAppliedNav = null;
+            lastAppliedTools = null;
+        }
+
+        function onMouseMoveLeft(e) {
+            const res = utilsMod.applySavedLayoutWidths(dragStartW + (e.clientX - dragStartX), undefined, 'nav');
+            lastAppliedNav = res.nav;
+        }
+
+        function onMouseMoveRight(e) {
+            const res = utilsMod.applySavedLayoutWidths(undefined, dragStartW + (dragStartX - e.clientX), 'tools');
+            lastAppliedTools = res.tools;
+        }
+
+        function onMouseUpLeft() {
+            d.removeEventListener('mousemove', onMouseMoveLeft);
+            d.removeEventListener('mouseup', onMouseUpLeft);
+            finishDrag('nav', leftResizer);
+        }
+
+        function onMouseUpRight() {
+            d.removeEventListener('mousemove', onMouseMoveRight);
+            d.removeEventListener('mouseup', onMouseUpRight);
+            finishDrag('tools', rightResizer);
+        }
+
+        if (leftResizer && !leftResizer._resizerBound) {
+            leftResizer._resizerBound = true;
+            leftResizer.addEventListener('mousedown', (e) => {
+                if (e.button !== 0) return;
+                e.preventDefault();
+                dragStartX = e.clientX;
+                dragStartW = parseInt(getComputedStyle(d.documentElement).getPropertyValue('--nav-width'), 10) || getDefaultNavWidth();
+                leftResizer.classList.add('is-resizing');
+                d.body.style.userSelect = 'none';
+                d.body.style.cursor = 'col-resize';
+                d.addEventListener('mousemove', onMouseMoveLeft);
+                d.addEventListener('mouseup', onMouseUpLeft);
+            });
+            leftResizer.addEventListener('dblclick', (e) => {
+                e.preventDefault();
+                const stored = readStoredLayoutWidths();
+                delete stored.nav;
+                writeStoredLayoutWidths(stored);
+                utilsMod.applySavedLayoutWidths(getDefaultNavWidth(), undefined, null);
+            });
+            leftResizer.addEventListener('keydown', (e) => {
+                if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+                e.preventDefault();
+                const cur = parseInt(getComputedStyle(d.documentElement).getPropertyValue('--nav-width'), 10) || getDefaultNavWidth();
+                const delta = e.key === 'ArrowRight' ? LAYOUT_KB_STEP : -LAYOUT_KB_STEP;
+                const res = utilsMod.applySavedLayoutWidths(cur + delta, undefined, 'nav');
+                const stored = readStoredLayoutWidths();
+                stored.nav = res.nav;
+                writeStoredLayoutWidths(stored);
+            });
+        }
+
+        if (rightResizer && !rightResizer._resizerBound) {
+            rightResizer._resizerBound = true;
+            rightResizer.addEventListener('mousedown', (e) => {
+                if (e.button !== 0) return;
+                e.preventDefault();
+                dragStartX = e.clientX;
+                dragStartW = parseInt(getComputedStyle(d.documentElement).getPropertyValue('--tools-width'), 10) || 300;
+                rightResizer.classList.add('is-resizing');
+                d.body.style.userSelect = 'none';
+                d.body.style.cursor = 'col-resize';
+                d.addEventListener('mousemove', onMouseMoveRight);
+                d.addEventListener('mouseup', onMouseUpRight);
+            });
+            rightResizer.addEventListener('dblclick', (e) => {
+                e.preventDefault();
+                const stored = readStoredLayoutWidths();
+                delete stored.tools;
+                writeStoredLayoutWidths(stored);
+                utilsMod.applySavedLayoutWidths(undefined, 300, null);
+            });
+            rightResizer.addEventListener('keydown', (e) => {
+                if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+                e.preventDefault();
+                const cur = parseInt(getComputedStyle(d.documentElement).getPropertyValue('--tools-width'), 10) || 300;
+                const delta = e.key === 'ArrowLeft' ? LAYOUT_KB_STEP : -LAYOUT_KB_STEP;
+                const res = utilsMod.applySavedLayoutWidths(undefined, cur + delta, 'tools');
+                const stored = readStoredLayoutWidths();
+                stored.tools = res.tools;
+                writeStoredLayoutWidths(stored);
+            });
+        }
+
+        if (!window._layoutResizeBound) {
+            window._layoutResizeBound = true;
+            window.addEventListener('resize', () => {
+                utilsMod.applySavedLayoutWidths();
+            });
         }
     };
 
@@ -1279,6 +1481,9 @@ window.mNotes.ui.utils = window.mNotes.ui.utils || {};
     window.requestWakeLock = utilsMod.requestWakeLock;
     window.releaseWakeLock = utilsMod.releaseWakeLock;
     window.initResizers = utilsMod.initResizers;
+    window.applySavedLayoutWidths = utilsMod.applySavedLayoutWidths;
+    window.resetLayoutWidths = utilsMod.resetLayoutWidths;
+    window.computeClampedLayoutWidths = utilsMod.computeClampedLayoutWidths;
     window.setupGestures = utilsMod.setupGestures;
     window.switchMobileTab = utilsMod.switchMobileTab;
     window.toggleRightDrawer = utilsMod.toggleRightDrawer;

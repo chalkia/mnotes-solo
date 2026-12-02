@@ -679,6 +679,10 @@ window.mNotes.ui.setlists = window.mNotes.ui.setlists || {};
         const targetLabel = isPersonalTarget
             ? t('lbl_personal_library', 'Προσωπική Βιβλιοθήκη')
             : ((typeof myGroups !== 'undefined' && Array.isArray(myGroups) && myGroups.find(g => g.group_id === dbTargetGroupId)?.groups?.name) || t('lbl_band', 'Μπάντα'));
+        const isPersonalSource = typeof currentGroupId === 'undefined' || !currentGroupId || currentGroupId === 'personal';
+        const sourceLabel = isPersonalSource
+            ? t('lbl_personal_library', 'Προσωπική Βιβλιοθήκη')
+            : ((typeof myGroups !== 'undefined' && Array.isArray(myGroups) && myGroups.find(g => g.group_id === currentGroupId)?.groups?.name) || t('lbl_band', 'Μπάντα'));
 
         // --- Βήμα 1: Συλλογή πληροφοριών για τα τραγούδια του Setlist (καμία εγγραφή ακόμα) ---
         const missingSongs = [];
@@ -752,9 +756,38 @@ window.mNotes.ui.setlists = window.mNotes.ui.setlists || {};
         }
 
         if (outOfSyncSongs.length > 0) {
-            const warnBase = t('msg_transfer_sync', "Υπάρχουν ασυμφωνίες εκδόσεων στα: ");
-            const warnInst = t('msg_transfer_sync_inst', "Χρησιμοποιήστε το mStudio (Auditor) για συγχρονισμό.");
-            showToast(`${warnBase}${outOfSyncSongs.slice(0,3).join(', ')}${outOfSyncSongs.length>3?'...':''}\n\n${warnInst}`, "warning");
+            const count = outOfSyncSongs.length;
+            const leadTpl = count === 1
+                ? t('msg_transfer_conflict_lead_one', '1 τραγούδι διαφέρει ανάμεσα σε {src} και {dst}:')
+                : t('msg_transfer_conflict_lead_many', '{n} τραγούδια διαφέρουν ανάμεσα σε {src} και {dst}:');
+            const lead = leadTpl
+                .replace('{n}', String(count))
+                .replace('{src}', sourceLabel)
+                .replace('{dst}', targetLabel);
+            const explain = t('msg_transfer_conflict_explain', 'Ελέγξτε ποια έκδοση θέλετε να κρατήσετε πριν τη μεταφορά της λίστας (δεν έγινε καμία αλλαγή).');
+            const isProMStudio = (typeof canUserPerform === 'function') ? !!canUserPerform('USE_MSTUDIO') : false;
+
+            if (typeof mDialog !== 'undefined' && mDialog && typeof mDialog.transferConflict === 'function') {
+                await mDialog.transferConflict({
+                    title: t('msg_transfer_not_completed_title', 'Η λίστα δεν μεταφέρθηκε'),
+                    lead,
+                    items: outOfSyncSongs,
+                    maxVisible: 8,
+                    hint: explain,
+                    showMStudioBtn: isProMStudio,
+                    onOpenMStudio: () => {
+                        if (typeof openMStudio === 'function') openMStudio();
+                        else window.open('mstudio.html', '_blank');
+                    }
+                });
+            } else if (typeof window.mAlert === 'function') {
+                const shown = outOfSyncSongs.slice(0, 8);
+                const extra = outOfSyncSongs.length - shown.length;
+                const extraLine = extra > 0 ? `\n${t('msg_transfer_and_more', 'και {n} ακόμη').replace('{n}', String(extra))}` : '';
+                await window.mAlert(`${t('msg_transfer_not_completed_title', 'Η λίστα δεν μεταφέρθηκε')}\n\n${lead}\n• ${shown.join('\n• ')}${extraLine}\n\n${explain}`);
+            } else {
+                showToast(`${lead} ${outOfSyncSongs.slice(0, 3).join(', ')}`, "warning");
+            }
             return;
         }
 
@@ -792,8 +825,15 @@ window.mNotes.ui.setlists = window.mNotes.ui.setlists || {};
             const targetCacheKey = isPersonalTarget ? 'mnotes_personal_setlists' : `mnotes_band_setlists_${dbTargetGroupId}`;
             safeSetLocal(targetCacheKey, JSON.stringify(nextTargetSetlists));
 
-            const succMsg = t('msg_transfer_success', "Η μεταφορά της λίστας ολοκληρώθηκε επιτυχώς!");
-            showToast(`${succMsg} ('${currentSetlistName}' → ${targetLabel})`, "success");
+            const songTotal = targetSongIds.length;
+            const succTpl = songTotal === 1
+                ? t('msg_transfer_success_one', 'Μεταφέρθηκε 1 τραγούδι και η λίστα «{list}» → {target}')
+                : t('msg_transfer_success_many', 'Μεταφέρθηκαν {n} τραγούδια και η λίστα «{list}» → {target}');
+            const succMsg = succTpl
+                .replace('{n}', String(songTotal))
+                .replace('{list}', currentSetlistName)
+                .replace('{target}', targetLabel);
+            showToast(succMsg, "success");
         } catch (err) {
             const reason = (err && (err.message || err.code)) ? (err.message || err.code) : 'άγνωστο σφάλμα';
             const stepDesc = stage === 'read'
