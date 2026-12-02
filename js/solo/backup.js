@@ -661,7 +661,7 @@
                         <span>Επιλεγμένα τραγούδια</span>
                     </label>
                     <div id="soloBackupSongList" style="display:none; max-height:180px; overflow-y:auto; border:1px solid var(--border-color); border-radius:6px; padding:8px;">
-                        ${songs.map(s => `<label style="display:flex; align-items:center; gap:8px; padding:3px 0; font-size:0.85rem; cursor:pointer;"><input type="checkbox" value="${escapeHtml(s.id)}" checked><span>${escapeHtml(s.title || 'Χωρίς τίτλο')}</span></label>`).join('')}
+                        ${songs.map(s => `<label style="display:flex; align-items:center; gap:8px; padding:3px 0; font-size:0.85rem; cursor:pointer;"><input type="checkbox" value="${escapeHtml(s.id)}" checked><span>${escapeHtml(s.title || (typeof t === 'function' ? t('solo_untitled_song', 'Χωρίς τίτλο') : 'Χωρίς τίτλο'))}</span></label>`).join('')}
                     </div>
                 </div>
                 <div style="display:flex; gap:10px; justify-content:flex-end; margin-top:16px; flex-wrap:wrap;">
@@ -695,7 +695,10 @@
                     markBackupCompleted();
                     renderBackupReminder();
                     if (typeof root.showToast === 'function') {
-                        root.showToast(`Αποθηκεύτηκε αντίγραφο (${res.stats.songs} τραγούδια, ${res.stats.attachments} παρτιτούρες)`, 'success');
+                        const msg = (typeof t === 'function' ? t('solo_backup_saved', 'Αποθηκεύτηκε αντίγραφο ({songs} τραγούδια, {att} παρτιτούρες)') : 'Αποθηκεύτηκε αντίγραφο ({songs} τραγούδια, {att} παρτιτούρες)')
+                            .replace('{songs}', String(res.stats.songs))
+                            .replace('{att}', String(res.stats.attachments));
+                        root.showToast(msg, 'success');
                     }
                 }
             } catch (err) {
@@ -795,7 +798,7 @@
             setTimeout(() => {
                 renderBackupReminder();
                 if (shouldShowBackupReminder() && typeof root.showToast === 'function') {
-                    root.showToast('Υπενθύμιση: κράτησε ένα αντίγραφο ασφαλείας (.mnotezip) από τις Ρυθμίσεις.', 'info');
+                    root.showToast(typeof t === 'function' ? t('solo_backup_reminder', 'Υπενθύμιση: κράτησε ένα αντίγραφο ασφαλείας (.mnotezip) από τις Ρυθμίσεις.') : 'Υπενθύμιση: κράτησε ένα αντίγραφο ασφαλείας (.mnotezip) από τις Ρυθμίσεις.', 'info');
                 }
             }, 2200);
         });

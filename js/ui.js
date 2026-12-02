@@ -628,7 +628,8 @@ function formatHighlightsHTML(rawText, includeSections = true) {
         text = text.replace(/!\//g, (match) => {
             const id = `__CLOSE_TAG_${counter++}__`;
             const tagIdx = closeTagCounter++;
-            placeholders[id] = `<span class="close-tag-highlight" title="Κλείσιμο (!/) - Tag ${tagIdx}">${match}</span>`;
+            const ttlClose = (typeof t === 'function' ? t('ttl_close_tag_idx', 'Κλείσιμο (!/) - Tag {idx}') : 'Κλείσιμο (!/) - Tag {idx}').replace('{idx}', String(tagIdx));
+            placeholders[id] = `<span class="close-tag-highlight" title="${ttlClose}">${match}</span>`;
             return id;
         });
     }

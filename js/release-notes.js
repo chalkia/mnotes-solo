@@ -21,10 +21,10 @@
     };
 
     function getLang() {
-        var l = null;
-        try { l = localStorage.getItem('mnotes_lang'); } catch (e) {}
-        if (!l && typeof window.currentLang !== 'undefined') l = window.currentLang;
-        return (l === 'en') ? 'en' : 'el';
+        if (typeof window !== 'undefined' && typeof window.getAppLang === 'function') {
+            return window.getAppLang();
+        }
+        return (typeof window !== 'undefined' && window.currentLang === 'en') ? 'en' : 'el';
     }
 
     function localize(val, lang) {

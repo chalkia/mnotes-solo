@@ -418,12 +418,12 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
                              <span>${s.title} ${s.artist ? `<span class="stage-artist-sub">- ${s.artist}</span>` : ''}</span>
                         </h2>
                         <div class="stage-nav-buttons" style="display: flex; gap: 6px; align-items: center; flex-shrink: 0; z-index: 10;">
-                            <span id="stagePendingBadge" class="stage-pending-badge" title="Αλλαγές που δεν έχουν σταλεί" style="display:none;"></span>
+                            <span id="stagePendingBadge" class="stage-pending-badge" data-i18n-title="title_pending_changes" title="${typeof t === 'function' ? t('title_pending_changes', 'Αλλαγές που δεν έχουν σταλεί') : 'Αλλαγές που δεν έχουν σταλεί'}" style="display:none;"></span>
                             <span id="stagePlayedBadge" style="display:none;"></span>
                             <button id="btnToggleSplit" onclick="toggleSongSplit()" class="round-btn ${splitInfo.isSplit ? 'active-btn' : ''}${splitInfo.isOverridden ? ' split-overridden' : ''}" data-i18n-title="${splitInfo.titleKey}" title="${splitInfo.title}" aria-label="${splitInfo.title}" aria-pressed="${splitInfo.isSplit ? 'true' : 'false'}" style="width: 44px; height: 44px; font-size: 1.1rem; display: flex; align-items: center; justify-content: center; cursor: pointer;">${splitInfo.iconHtml}</button>
                             <button id="btnEditSong" onclick="switchToEditor()" class="round-btn btn-edit-stage" title="${t('btn_edit', 'Επεξεργασία')}" style="width: 44px; height: 44px; font-size: 1.1rem; display: flex; align-items: center; justify-content: center; cursor: pointer;"><i class="fas fa-pen"></i></button>
-                            <button onclick="navSetlist(-1)" class="round-btn" title="Προηγούμενο" style="width: 44px; height: 44px; font-size: 1.1rem; display: flex; align-items: center; justify-content: center; cursor: pointer;"><i class="fas fa-step-backward"></i></button>
-                            <button onclick="navSetlist(1)" class="round-btn" title="Επόμενο" style="width: 44px; height: 44px; font-size: 1.1rem; display: flex; align-items: center; justify-content: center; cursor: pointer;"><i class="fas fa-step-forward"></i></button>
+                            <button onclick="navSetlist(-1)" class="round-btn" data-i18n-title="btn_prev_song" title="${typeof t === 'function' ? t('btn_prev_song', 'Προηγούμενο') : 'Προηγούμενο'}" style="width: 44px; height: 44px; font-size: 1.1rem; display: flex; align-items: center; justify-content: center; cursor: pointer;"><i class="fas fa-step-backward"></i></button>
+                            <button onclick="navSetlist(1)" class="round-btn" data-i18n-title="btn_next_song" title="${typeof t === 'function' ? t('btn_next_song', 'Επόμενο') : 'Επόμενο'}" style="width: 44px; height: 44px; font-size: 1.1rem; display: flex; align-items: center; justify-content: center; cursor: pointer;"><i class="fas fa-step-forward"></i></button>
                         </div>
                     </div>
                      ${tagsHtml}
@@ -736,7 +736,7 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
                 const safeUrl = escHtml(matched.url || '');
                 const safeId = escHtml(matched.asset_id || matched.id || scoreId || '');
                 const inlineAttr = matched.content ? ` data-abc-inline="${escHtml(matched.content)}"` : '';
-                finalHtml = `<div class="stage-inline-abc is-clickable" data-abc-url="${safeUrl}" data-abc-id="${safeId}" data-abc-title="${dispName}"${inlineAttr} title="Πάτησε για μεγιστοποίηση"><div class="stage-inline-abc-title"><span class="stage-inline-abc-title-main"><i class="fas fa-music"></i> <span>${dispName}</span></span><span class="stage-inline-abc-expand" aria-hidden="true"><i class="fas fa-expand"></i></span></div><div class="stage-inline-abc-paper"></div></div>`;
+                finalHtml = `<div class="stage-inline-abc is-clickable" data-abc-url="${safeUrl}" data-abc-id="${safeId}" data-abc-title="${dispName}"${inlineAttr} title="${escHtml(typeof t === 'function' ? t('title_tap_maximize', 'Πάτησε για μεγιστοποίηση') : 'Πάτησε για μεγιστοποίηση')}"><div class="stage-inline-abc-title"><span class="stage-inline-abc-title-main"><i class="fas fa-music"></i> <span>${dispName}</span></span><span class="stage-inline-abc-expand" aria-hidden="true"><i class="fas fa-expand"></i></span></div><div class="stage-inline-abc-paper"></div></div>`;
             }
 
             const placeholderId = `___SCORE_${markupCounter++}___`;

@@ -219,7 +219,10 @@ window.mNotes.ui.library = window.mNotes.ui.library || {};
                 const hiding = (viewMode === 'setlist' && (searchTokens.length > 0 || tag !== '' || (total > 0 && shown < total)));
                 notice.style.display = hiding ? 'flex' : 'none';
                 const txt = document.getElementById('setlistFilterText');
-                if (txt && hiding) txt.innerText = `🔍 ${shown} από ${total}`;
+                if (txt && hiding) {
+                    const tpl = typeof t === 'function' ? t('lbl_filter_count', '🔍 {shown} από {total}') : '🔍 {shown} από {total}';
+                    txt.innerText = tpl.replace('{shown}', shown).replace('{total}', total);
+                }
             }
 
         if (window.visiblePlaylist.length === 0 && !library.some(s => s && !s.is_deleted)) {

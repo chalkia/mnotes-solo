@@ -2,6 +2,30 @@
   "_comment": "Σημειώσεις έκδοσης, ΟΡΑΤΕΣ ΣΤΟΝ ΧΡΗΣΤΗ / User-facing Release Notes. Νεότερη έκδοση πρώτη / Newest first. type: new | fix | improved",
   "releases": [
     {
+      "version": "2.8.12",
+      "date": "2026-12-02",
+      "title": {
+        "el": "Πλήρης αγγλική & ελληνική διγλωσσία σε όλη την εφαρμογή",
+        "en": "Complete English & Greek bilingual support across the app"
+      },
+      "items": [
+        {
+          "type": "improved",
+          "text": {
+            "el": "Όλα τα κουμπιά, μηνύματα, tooltips, ρυθμίσεις, ενότητες Βιβλιοθήκης/Σκηνής, ένθετο παράθυρο παρτιτουρών και διαχείριση αρχείων εμφανίζονται πλέον καθαρά στην επιλεγμένη γλώσσα (EL / EN) χωρίς ανάμεικτα ελληνικά και αγγλικά.",
+            "en": "All buttons, tooltips, dialogs, Settings, Library/Stage controls, floating score window, and file manager now display consistently in your selected language (EN / EL) without mixed text."
+          }
+        },
+        {
+          "type": "fix",
+          "text": {
+            "el": "Διορθώθηκε η εκκίνηση γλώσσας ώστε οι νέοι χρήστες να βλέπουν ενιαία γλώσσα από την πρώτη στιγμή, αντί για ανάμειξη ελληνικών και αγγλικών μηνυμάτων.",
+            "en": "Fixed initial language resolution so the entire interface starts in one consistent language instead of mixing Greek and English strings."
+          }
+        }
+      ]
+    },
+    {
       "version": "2.8.11",
       "date": "2026-12-02",
       "title": {

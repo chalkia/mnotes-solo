@@ -14,10 +14,9 @@
     }
 
     function getLang() {
-        try {
-            const l = localStorage.getItem('mnotes_lang');
-            if (l === 'en' || l === 'el') return l;
-        } catch (_) {}
+        if (typeof root.getAppLang === 'function') {
+            return root.getAppLang();
+        }
         if (typeof root.currentLang === 'string') {
             return root.currentLang === 'en' ? 'en' : 'el';
         }

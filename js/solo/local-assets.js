@@ -570,7 +570,8 @@
             }
 
             if (all.length === 0) {
-                listContainer.innerHTML = `<div class="empty-state">Δεν βρέθηκαν τοπικές παρτιτούρες / No local files found.</div>`;
+                const emptyMsg = typeof t === 'function' ? t('solo_local_no_files', 'Δεν βρέθηκαν τοπικές παρτιτούρες.') : 'Δεν βρέθηκαν τοπικές παρτιτούρες.';
+                listContainer.innerHTML = `<div class="empty-state">${escapeHtml(emptyMsg)}</div>`;
                 return;
             }
 
@@ -581,19 +582,22 @@
                 const safeNameJs = escapeJsStr(asset.name);
                 const safeUriJs = escapeJsStr(uri);
                 const safeIdJs = escapeJsStr(asset.id);
+                const ttlDl = escapeHtml(typeof t === 'function' ? t('btn_download', 'Λήψη') : 'Λήψη');
+                const ttlAtt = escapeHtml(typeof t === 'function' ? t('solo_attach_to_song', 'Σύνδεση με το τραγούδι') : 'Σύνδεση με το τραγούδι');
+                const ttlDel = escapeHtml(typeof t === 'function' ? t('btn_delete_permanent', 'Οριστική Διαγραφή') : 'Οριστική Διαγραφή');
 
                 return `
                     <div class="modal-row">
                         <span class="am-row-icon"><i class="${iconClass}"></i></span>
                         <span class="am-row-name">${escapeHtml(asset.name)}</span>
                         <div class="am-row-actions">
-                            <button onclick="downloadAssetLocal('${safeUriJs}', '${safeNameJs}')" class="play-mini-btn" title="Λήψη / Download" style="color: #28a745; border-color: #28a745;">
+                            <button onclick="downloadAssetLocal('${safeUriJs}', '${safeNameJs}')" class="play-mini-btn" title="${ttlDl}" style="color: #28a745; border-color: #28a745;">
                                 <i class="fas fa-download"></i>
                             </button>
-                            <button onclick="attachExistingAsset('${safeNameJs}', '${safeUriJs}')" class="add-mini-btn" title="Σύνδεση με το τραγούδι / Attach to song">
+                            <button onclick="attachExistingAsset('${safeNameJs}', '${safeUriJs}')" class="add-mini-btn" title="${ttlAtt}">
                                 <i class="fas fa-link"></i>
                             </button>
-                            <button onclick="deleteAssetFromLibrary('${safeIdJs}', '${safeUriJs}', '${safeNameJs}')" class="play-mini-btn" style="color: #dc3545; border-color: #dc3545;" title="Οριστική Διαγραφή / Delete">
+                            <button onclick="deleteAssetFromLibrary('${safeIdJs}', '${safeUriJs}', '${safeNameJs}')" class="play-mini-btn" style="color: #dc3545; border-color: #dc3545;" title="${ttlDel}">
                                 <i class="fas fa-trash"></i>
                             </button>
                         </div>
@@ -601,7 +605,8 @@
                 `;
             }).join('');
         } catch (err) {
-            listContainer.innerHTML = `<div class="empty-state" style="color:red;">Σφάλμα / Error: ${escapeHtml(err.message)}</div>`;
+            const errLbl = escapeHtml(typeof t === 'function' ? t('lbl_error', 'Σφάλμα:') : 'Σφάλμα:');
+            listContainer.innerHTML = `<div class="empty-state" style="color:red;">${errLbl} ${escapeHtml(err.message)}</div>`;
         }
     }
 

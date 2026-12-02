@@ -180,7 +180,7 @@ window.mNotes.ui = window.mNotes.ui || {};
             const chkLabel = document.getElementById('mPromptCheckboxLabel');
 
             if (checkboxOpts && chkContainer && chkInput && chkLabel) {
-                chkLabel.innerText = checkboxOpts.label || "Επιλογή";
+                chkLabel.innerText = checkboxOpts.label || (typeof t === 'function' ? t('lbl_option', 'Επιλογή') : 'Επιλογή');
                 chkInput.checked = !!checkboxOpts.defaultChecked;
                 chkContainer.style.display = 'block';
             } else if (chkContainer) {

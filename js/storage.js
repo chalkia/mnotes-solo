@@ -243,7 +243,9 @@ function parseChordPro(rawText, fileName) {
         if (!balance.ok) {
             console.warn(`[ChordPro Import] Προειδοποίηση markup στο "${title}":`, balance);
             if (typeof showToast === 'function') {
-                showToast(`Προειδοποίηση markup στο "${title}": μη ισοσκελισμένα tags.`, 'warning');
+                const warnMsg = (typeof t === 'function' ? t('msg_markup_unbalanced_warn', 'Προειδοποίηση markup στο "{title}": μη ισοσκελισμένα tags.') : 'Προειδοποίηση markup στο "{title}": μη ισοσκελισμένα tags.')
+                    .replace('{title}', title);
+                showToast(warnMsg, 'warning');
             }
         }
     }
@@ -724,11 +726,14 @@ async function importJSON(input) {
 
             let confirmMsg;
             if (isChordPro) {
-                confirmMsg = `Θέλετε να εισάγετε το τραγούδι "${importedSongs[0].title}" στην Προσωπική σας Βιβλιοθήκη;`;
+                confirmMsg = t('msg_confirm_import_single_personal', 'Θέλετε να εισάγετε το τραγούδι "{title}" στην Προσωπική σας Βιβλιοθήκη;')
+                    .replace('{title}', importedSongs[0].title);
             } else {
-                confirmMsg = isBandContext 
-                    ? `⚠️ ΠΡΟΣΟΧΗ! ⚠️\n\nΠάτε να εισάγετε ${importedSongs.length} τραγούδια στην ΚΟΙΝΗ βιβλιοθήκη της Μπάντας!\nΑυτό θα επηρεάσει όλα τα μέλη.\n\nΘέλετε σίγουρα να συνεχίσετε;`
-                    : `Βρέθηκαν ${importedSongs.length} τραγούδια.\nΘέλετε να τα εισάγετε στην Προσωπική σας Βιβλιοθήκη;`;
+                confirmMsg = isBandContext
+                    ? t('msg_confirm_import_band_multi', '⚠️ ΠΡΟΣΟΧΗ! ⚠️\n\nΠάτε να εισάγετε {n} τραγούδια στην ΚΟΙΝΗ βιβλιοθήκη της Μπάντας!\nΑυτό θα επηρεάσει όλα τα μέλη.\n\nΘέλετε σίγουρα να συνεχίσετε;')
+                        .replace('{n}', String(importedSongs.length))
+                    : t('msg_confirm_import_personal_multi', 'Βρέθηκαν {n} τραγούδια.\nΘέλετε να τα εισάγετε στην Προσωπική σας Βιβλιοθήκη;')
+                        .replace('{n}', String(importedSongs.length));
             }
 
             if (!confirm(confirmMsg)) {
@@ -889,7 +894,10 @@ async function importJSON(input) {
                 const errText = (uploadRes.error && uploadRes.error.message) ? uploadRes.error.message : 'Cloud error';
                 alert(t('msg_import_cloud_failed', `Τα τραγούδια αποθηκεύτηκαν στη συσκευή, αλλά απέτυχε ο συγχρονισμός στο Cloud (${errText}).`));
             } else {
-                const resultMsg = `Η Εισαγωγή Ολοκληρώθηκε!\n\nΝέα: ${addedCount}\nΕνημερώθηκαν: ${updatedCount}\nΠαραλείφθηκαν (Διπλά): ${skippedCount}`;
+                const resultMsg = t('msg_import_summary', 'Η Εισαγωγή Ολοκληρώθηκε!\n\nΝέα: {added}\nΕνημερώθηκαν: {updated}\nΠαραλείφθηκαν (Διπλά): {skipped}')
+                    .replace('{added}', String(addedCount))
+                    .replace('{updated}', String(updatedCount))
+                    .replace('{skipped}', String(skippedCount));
                 alert(resultMsg);
             }
 
@@ -994,7 +1002,11 @@ function exportJSON() {
     downloadAnchorNode.click();
     downloadAnchorNode.remove();
     
-    if (typeof showToast === 'function') showToast(`Η εξαγωγή (${modeLabel}) ολοκληρώθηκε! 📦`);
+    if (typeof showToast === 'function') {
+        const doneMsg = (typeof t === 'function' ? t('msg_export_done', 'Η εξαγωγή ({mode}) ολοκληρώθηκε! 📦') : 'Η εξαγωγή ({mode}) ολοκληρώθηκε! 📦')
+            .replace('{mode}', modeLabel);
+        showToast(doneMsg);
+    }
 }
 
 window.MNOTES_TAB_PRESETS = {

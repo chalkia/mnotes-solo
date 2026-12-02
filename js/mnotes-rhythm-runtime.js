@@ -298,7 +298,10 @@
         }
       }
       if (showMissingCustomNotice && typeof global.showToast === "function") {
-        global.showToast("Ο ρυθμός φτιάχτηκε με δικό του kit — ακούς το βασικό", "info");
+        const msg = typeof global.t === "function"
+          ? global.t("msg_rhythm_custom_kit_fallback", "Ο ρυθμός φτιάχτηκε με δικό του kit — ακούς το βασικό")
+          : "Ο ρυθμός φτιάχτηκε με δικό του kit — ακούς το βασικό";
+        global.showToast(msg, "info");
       }
     }
 

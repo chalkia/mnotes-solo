@@ -93,12 +93,12 @@
             <div id="setlist-controls" class="sidebar-search" style="display:none;">
                 <div id="setlistFilterNotice" style="display:none;">
                     <span id="setlistFilterText"></span>
-                    <button id="btnClearSetlistFilter" type="button" onclick="clearSetlistFilter()" title="Καθαρισμός φίλτρου" aria-label="Καθαρισμός φίλτρου">✕</button>
+                    <button id="btnClearSetlistFilter" type="button" onclick="clearSetlistFilter()" data-i18n-title="btn_clear_filter" data-i18n-aria="btn_clear_filter" title="Καθαρισμός φίλτρου" aria-label="Καθαρισμός φίλτρου">✕</button>
                 </div>
                 <div id="setlist-area">
                     <label class="small-label-v2" style="display:flex; justify-content:space-between; align-items:center;">
                         <span><i class="fas fa-list"></i> <span data-i18n="lbl_active_setlist">ACTIVE SETLIST</span></span>
-                        <span id="setlistMarkedBadge" class="setlist-marked-badge" style="display:none;" title="Μαρκαρισμένα τραγούδια"></span>
+                        <span id="setlistMarkedBadge" class="setlist-marked-badge" style="display:none;" data-i18n-title="ttl_setlist_marked" title="Μαρκαρισμένα τραγούδια"></span>
                     </label>
 
                     <div class="setlist-selector-row">
@@ -120,10 +120,10 @@
                         </div>
                     </div>
                     <div id="setlistSearchRow" class="search-input-wrap" style="display:none;">
-                        <input id="setlistSearchInp" type="text" data-i18n="setlist_search_ph" placeholder="Αναζήτηση στη λίστα..."
+                        <input id="setlistSearchInp" type="text" data-i18n="setlist_search_ph" data-i18n-aria="ttl_setlist_search" placeholder="Αναζήτηση στη λίστα..."
                             oninput="window.onSetlistSearchInput && window.onSetlistSearchInput(this.value)" aria-label="Αναζήτηση στη λίστα">
                         <button id="btnClearSetlistSearch" type="button" class="clear-search-btn"
-                            onclick="clearSetlistFilter()" data-i18n-title="btn_clear_search"
+                            onclick="clearSetlistFilter()" data-i18n-title="btn_clear_search" data-i18n-aria="btn_clear_search"
                             title="Καθαρισμός αναζήτησης" aria-label="Καθαρισμός αναζήτησης" style="display:none;">✕</button>
                     </div>
                 </div>
@@ -154,7 +154,7 @@
         <main class="col-stage" id="mainZone">
             <div id="view-player" class="view-section active-view">
                 <header id="compactStageBar" class="compact-stage-bar">
-                    <button type="button" class="bar-back-btn" onclick="switchMobileTab('library')" title="Πίσω στη λίστα"><i class="fas fa-chevron-left"></i></button>
+                    <button type="button" class="bar-back-btn" onclick="switchMobileTab('library')" data-i18n-title="ttl_back_to_list" title="Πίσω στη λίστα"><i class="fas fa-chevron-left"></i></button>
                     <div class="bar-song-summary" onclick="toggleCompactStageBar(event)">
                         <span id="compactBarBand" class="bar-band-pill" style="display:none;"></span>
                         <span id="compactBarTitle" class="bar-title">—</span>
@@ -162,7 +162,7 @@
                         <span id="compactBarKey" class="bar-meta-pill key-pill" style="display:none;"></span>
                         <span id="compactBarBpm" class="bar-meta-pill" style="display:none;"></span>
                     </div>
-                    <button type="button" class="bar-expand-btn" onclick="toggleCompactStageBar(event)" title="Εργαλεία"><i id="compactExpandIcon" class="fas fa-chevron-down"></i></button>
+                    <button type="button" class="bar-expand-btn" onclick="toggleCompactStageBar(event)" data-i18n-title="ttl_tools" title="Εργαλεία"><i id="compactExpandIcon" class="fas fa-chevron-down"></i></button>
                 </header>
                 <div class="player-header-container">
                     <h2 id="mainAppTitle" style="margin:0; font-size:1rem; opacity:0.8;"></h2>
@@ -182,9 +182,9 @@
 
                 <div id="fixed-container" class="fixed-lyrics"></div>
                 <div id="scroll-container" class="scroll-lyrics"></div>
-                <button id="floatingScrollBtn" class="floating-scroll-btn stage-round-ctl" onclick="toggleAutoScroll(event)" title="Κύλιση">
+                <button id="floatingScrollBtn" class="floating-scroll-btn stage-round-ctl" onclick="toggleAutoScroll(event)" data-i18n-title="btn_auto_scroll" title="Κύλιση">
                     <i class="fas fa-angles-down" id="scrollBtnIcon"></i>
-                    <span id="scrollBtnLabel" class="scroll-btn-label">Κύλιση</span>
+                    <span id="scrollBtnLabel" class="scroll-btn-label" data-i18n="btn_auto_scroll">Κύλιση</span>
                 </button>
                 <button id="stagePlayBtn" class="stage-round-ctl" onclick="handleStagePlayBtn(event)" title="Play / Stop">
                     <i class="fas fa-play" id="stagePlayIcon"></i>
@@ -211,7 +211,7 @@
 
                     <button id="btnToggleSplitDesktop" type="button" onclick="toggleSongSplit()" class="round-btn active-btn"
                         title="Σταθερές συγχορδίες πάνω, κυλιόμενοι στίχοι" data-i18n-title="title_split_active"
-                        aria-label="Σταθερές συγχορδίες πάνω, κυλιόμενοι στίχοι" aria-pressed="true">
+                        data-i18n-aria="aria_split_active" aria-label="Σταθερές συγχορδίες πάνω, κυλιόμενοι στίχοι" aria-pressed="true">
                         <svg class="split-horiz-icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="6.5" rx="1.5" fill="currentColor" opacity="0.9"/><rect x="3" y="13" width="12" height="2" rx="1" fill="currentColor"/><rect x="3" y="17" width="12" height="2" rx="1" fill="currentColor"/><rect x="3" y="21" width="10" height="2" rx="1" fill="currentColor"/><path d="M18.5 13v7m0 0-2.5-2.5m2.5 2.5 2.5-2.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>
                     </button>
 
@@ -353,17 +353,17 @@
                     <div class="editor-header-bar" style="display: flex; justify-content: space-between; align-items: center; margin-top: 4px; margin-bottom: 4px; position: relative;">
                         <span style="font-size: 0.8rem; color: var(--text-muted);"><i class="fas fa-file-alt"></i> <span data-i18n="lbl_lyrics_and_chords">Στίχοι & Συγχορδίες</span></span>
                         <div style="position: relative;">
-                            <button type="button" id="btnEditorFormat" class="editor-format-btn" onclick="toggleEditorFormat(event)" title="Μορφοποίηση (Format)">
+                            <button type="button" id="btnEditorFormat" class="editor-format-btn" onclick="toggleEditorFormat(event)" data-i18n-title="ttl_editor_format" title="Μορφοποίηση (Format)">
                                 <i class="fas fa-magic" id="btnEditorFormatIcon"></i> <span id="btnEditorFormatText">Format</span>
                             </button>
                             <div id="editorFormatMenu" class="editor-format-menu" style="display: none;">
-                                <button type="button" id="btnFormatCloseItem" class="format-menu-item item-close" style="display: none;" onclick="applyEditorFormat('close', event)"><i class="fas fa-check-circle" style="color: var(--accent, #00ff00);"></i> <b>!/ Κλείσιμο</b> <span id="closeItemTagLabel" style="font-size: 0.8rem; opacity: 0.8;"></span></button>
+                                <button type="button" id="btnFormatCloseItem" class="format-menu-item item-close" style="display: none;" onclick="applyEditorFormat('close', event)"><i class="fas fa-check-circle" style="color: var(--accent, #00ff00);"></i> <b data-i18n="fmt_close_tag">!/ Κλείσιμο</b> <span id="closeItemTagLabel" style="font-size: 0.8rem; opacity: 0.8;"></span></button>
                                 <div id="formatMenuDivider" style="display: none; height: 1px; background: var(--border-color); margin: 4px 0;"></div>
-                                <button type="button" class="format-menu-item item-chorus" onclick="applyEditorFormat('cho', event)"><i class="fas fa-redo"></i> !cho Ρεφρέν</button>
-                                <button type="button" class="format-menu-item item-verse" onclick="applyEditorFormat('ver', event)"><i class="fas fa-paragraph"></i> !ver Κουπλέ</button>
-                                <button type="button" class="format-menu-item item-bridge" onclick="applyEditorFormat('bri', event)"><i class="fas fa-link"></i> !bri Γέφυρα</button>
-                                <button type="button" class="format-menu-item item-comment" onclick="applyEditorFormat('com', event)"><i class="fas fa-info-circle"></i> !com Σχόλιο</button>
-                                <button type="button" class="format-menu-item item-strum" onclick="applyEditorFormat('str', event)"><i class="fas fa-guitar"></i> !str Ρυθμός</button>
+                                <button type="button" class="format-menu-item item-chorus" onclick="applyEditorFormat('cho', event)"><i class="fas fa-redo"></i> <span data-i18n="fmt_cho">!cho Ρεφρέν</span></button>
+                                <button type="button" class="format-menu-item item-verse" onclick="applyEditorFormat('ver', event)"><i class="fas fa-paragraph"></i> <span data-i18n="fmt_ver">!ver Κουπλέ</span></button>
+                                <button type="button" class="format-menu-item item-bridge" onclick="applyEditorFormat('bri', event)"><i class="fas fa-link"></i> <span data-i18n="fmt_bri">!bri Γέφυρα</span></button>
+                                <button type="button" class="format-menu-item item-comment" onclick="applyEditorFormat('com', event)"><i class="fas fa-info-circle"></i> <span data-i18n="fmt_com">!com Σχόλιο</span></button>
+                                <button type="button" class="format-menu-item item-strum" onclick="applyEditorFormat('str', event)"><i class="fas fa-guitar"></i> <span data-i18n="fmt_str">!str Ρυθμός</span></button>
                                 <button type="button" class="format-menu-item item-tab" onclick="applyEditorFormat('tab', event)"><i class="fas fa-bars"></i> !tab Tab</button>
                                 <button type="button" id="btnFormatScore" data-pro-only class="format-menu-item item-score" onclick="applyEditorFormat('score', event)"><i class="fas fa-music"></i> <span data-i18n="fmt_insert_score">Παρτιτούρα (ABC)</span></button>
                             </div>
@@ -421,13 +421,13 @@
                     </summary>
                     <div class="group-content drawer-content rec-compact-content">
                         <div class="rec-organ-plate">
-                            <button id="btnRecord" type="button" onclick="toggleRecording()" title="Εγγραφή" aria-label="Εγγραφή">
+                            <button id="btnRecord" type="button" onclick="toggleRecording()" data-i18n-title="ttl_rec_start" data-i18n-aria="ttl_rec_start" title="Εγγραφή" aria-label="Εγγραφή">
                                 <span class="rec-btn-ring"><span class="rec-shape"></span></span>
                             </button>
 
                             <div class="rec-dial">
                                 <span id="recTimer" class="rec-timer">00:00</span>
-                                <div id="recLevelMeter" class="rec-level-meter" aria-label="Στάθμη μικροφώνου">
+                                <div id="recLevelMeter" class="rec-level-meter" data-i18n-aria="aria_mic_level" aria-label="Στάθμη μικροφώνου">
                                     <span class="lvl-bar"></span><span class="lvl-bar"></span><span class="lvl-bar"></span><span class="lvl-bar"></span><span class="lvl-bar"></span><span class="lvl-bar"></span><span class="lvl-bar"></span><span class="lvl-bar"></span><span class="lvl-bar"></span><span class="lvl-bar"></span>
                                 </div>
                                 <span id="recStateTag" class="rec-state-tag" data-i18n="rec_state_idle">ΑΝΑΜΟΝΗ</span>
@@ -693,7 +693,7 @@
                 <div class="tm-header">
                     <h3><i class="fas fa-photo-video"></i> <span data-i18n="title_media_library">My
                             Media Library</span></h3>
-                    <button type="button" onclick="closeAssetManager()" class="modal-close" aria-label="Κλείσιμο"><i class="fas fa-times"></i></button>
+                    <button type="button" onclick="closeAssetManager()" class="modal-close" data-i18n-aria="btn_close" aria-label="Κλείσιμο"><i class="fas fa-times"></i></button>
                 </div>
 
                 <div id="assetManagerTabs" class="sidebar-tabs" style="display: none;">
@@ -747,7 +747,7 @@
                         <h3>🔗 <span data-i18n="rl_title">Σύνδεση με τραγούδια</span></h3>
                         <p id="reverseLinkSubtitle" class="rl-subtitle"></p>
                     </div>
-                    <button type="button" onclick="closeReverseLinkModal()" class="modal-close" aria-label="Κλείσιμο"><i class="fas fa-times"></i></button>
+                    <button type="button" onclick="closeReverseLinkModal()" class="modal-close" data-i18n-aria="btn_close" aria-label="Κλείσιμο"><i class="fas fa-times"></i></button>
                 </div>
                 <div class="tm-controls">
                     <input type="text" id="reverseLinkSearch" class="tm-search" data-i18n="rl_search_ph" placeholder="Αναζήτηση τραγουδιών...">
@@ -1321,9 +1321,9 @@
                                 <span id="drawerKeyPreviewText" class="key-delta-inline"></span>
                             </span>
                             <div class="stepper stepper-flat">
-                                <button id="btnTransDownDrawer" type="button" class="step-flat-btn" onclick="transDown()" aria-label="Τόνος μείον"><span class="step-circle" aria-hidden="true"><i class="fas fa-minus"></i></span></button>
+                                <button id="btnTransDownDrawer" type="button" class="step-flat-btn" onclick="transDown()" data-i18n-aria="aria_trans_minus" aria-label="Τόνος μείον"><span class="step-circle" aria-hidden="true"><i class="fas fa-minus"></i></span></button>
                                 <span id="drawer-val-t" class="step-flat-val">0</span>
-                                <button id="btnTransUpDrawer" type="button" class="step-flat-btn" onclick="transUp()" aria-label="Τόνος συν"><span class="step-circle" aria-hidden="true"><i class="fas fa-plus"></i></span></button>
+                                <button id="btnTransUpDrawer" type="button" class="step-flat-btn" onclick="transUp()" data-i18n-aria="aria_trans_plus" aria-label="Τόνος συν"><span class="step-circle" aria-hidden="true"><i class="fas fa-plus"></i></span></button>
                             </div>
                         </div>
                         <div class="list-row stepper-list-row" id="drawerRowCapo">
@@ -1331,9 +1331,9 @@
                                 <span class="row-label" data-i18n="lbl_capo_word">Capo</span>
                             </span>
                             <div class="stepper stepper-flat">
-                                <button id="btnCapoDownDrawer" type="button" class="step-flat-btn" onclick="capoDown()" aria-label="Capo μείον"><span class="step-circle" aria-hidden="true"><i class="fas fa-minus"></i></span></button>
+                                <button id="btnCapoDownDrawer" type="button" class="step-flat-btn" onclick="capoDown()" data-i18n-aria="aria_capo_minus" aria-label="Capo μείον"><span class="step-circle" aria-hidden="true"><i class="fas fa-minus"></i></span></button>
                                 <span id="drawer-val-c" class="step-flat-val">0</span>
-                                <button id="btnCapoUpDrawer" type="button" class="step-flat-btn" onclick="capoUp()" aria-label="Capo συν"><span class="step-circle" aria-hidden="true"><i class="fas fa-plus"></i></span></button>
+                                <button id="btnCapoUpDrawer" type="button" class="step-flat-btn" onclick="capoUp()" data-i18n-aria="aria_capo_plus" aria-label="Capo συν"><span class="step-circle" aria-hidden="true"><i class="fas fa-plus"></i></span></button>
                             </div>
                         </div>
                         <button id="viewModeToggle" type="button" class="list-row" onclick="toggleLyricsMode(); closeRightDrawerIfOpen();">
@@ -1492,7 +1492,7 @@
         <div id="pricingModal" data-pro-only class="modal" style="display:none;">
             <div class="modal-content pricing-content" style="max-width: 1200px !important;">
                 <button onclick="document.getElementById('pricingModal').style.display='none'; const alertDiv = document.getElementById('pricingBlockAlert'); if (alertDiv) alertDiv.style.display='none';"
-                    class="close-pricing modal-close" aria-label="Κλείσιμο"><i class="fas fa-times"></i></button>
+                    class="close-pricing modal-close" data-i18n-aria="btn_close" aria-label="Κλείσιμο"><i class="fas fa-times"></i></button>
 
                 <!-- Dynamic Tiers Warning Banner -->
                 <div id="pricingBlockAlert" style="display:none; align-items:center; gap:10px; background:rgba(244,67,54,0.15); border:1px solid var(--danger, #f44336); color:#ff8a80; padding:15px; border-radius:8px; margin-bottom:15px; font-weight:bold; font-size:0.95rem;">
@@ -1686,7 +1686,7 @@
                     <h3 style="margin:0;"><i class="fas fa-users-cog"></i> <span
                             data-i18n="title_manage_band"><span data-i18n="idx_auto_31">Διαχείριση Μπάντας</span></span></h3>
                     <button class="close-btn modal-close" onclick="document.getElementById('bandManagerModal').style.display='none'"
-                        aria-label="Κλείσιμο">
+                        data-i18n-aria="btn_close" aria-label="Κλείσιμο">
                         <i class="fas fa-times"></i>
                     </button>
                 </div>
@@ -1710,7 +1710,7 @@
                             <i class="fas fa-file-pdf"></i> Export PDF
                         </button>
                         <button class="close-btn modal-close" onclick="closeMusicEditor()"
-                            aria-label="Κλείσιμο">
+                            data-i18n-aria="btn_close" aria-label="Κλείσιμο">
                             <i class="fas fa-times"></i>
                         </button>
                     </div>
@@ -1915,7 +1915,7 @@
                 
                 <div style="display: flex; gap: 5px; margin-bottom: 20px;">
                     <input type="text" id="inviteLinkInput" readonly style="flex: 1; padding: 10px; border-radius: 6px; border: 1px solid var(--border-color); background: var(--bg-panel); color: #fff; font-size: 0.8rem;" />
-                    <button onclick="navigator.clipboard.writeText(document.getElementById('inviteLinkInput').value); showToast('Το Link αντιγράφηκε!');" class="tool-btn highlight-btn" style="padding: 0 15px;"><i class="fas fa-copy"></i></button>
+                    <button onclick="navigator.clipboard.writeText(document.getElementById('inviteLinkInput').value); showToast(typeof t==='function'?t('msg_link_copied','Το Link αντιγράφηκε!'):'Το Link αντιγράφηκε!');" class="tool-btn highlight-btn" style="padding: 0 15px;"><i class="fas fa-copy"></i></button>
                 </div>
                 
                 <div style="display: flex; gap: 10px; margin-bottom: 10px;">
@@ -1945,65 +1945,65 @@
 
 
         <script src="js/sortable.min.js"></script>
-        <script src="js/edition.js?v=2.8.11T.021226"></script>
-        <script src="js/config.js?v=2.8.11T.021226"></script>
+        <script src="js/edition.js?v=2.8.12T.021226"></script>
+        <script src="js/config.js?v=2.8.12T.021226"></script>
         <script src="js/supabase.min.js"></script>
         <script src="libs/jspdf.umd.min.js"></script>
         <script src="libs/pdf.min.js"></script>
         <script src="libs/abcjs-basic-min.js"></script>
         <link rel="stylesheet" href="libs/abcjs-audio.css">
-        <script src="js/data.js?v=2.8.11T.021226"></script>
-        <script src="js/translations.js?v=2.8.11T.021226"></script>
-        <script src="js/storage.js?v=2.8.11T.021226"></script>
+        <script src="js/data.js?v=2.8.12T.021226"></script>
+        <script src="js/translations.js?v=2.8.12T.021226"></script>
+        <script src="js/storage.js?v=2.8.12T.021226"></script>
 
 
-        <script src="js/sample-kit-data.js?v=2.8.11T.021226"></script>
-        <script src="js/universal-percussion-engine.js?v=2.8.11T.021226"></script>
-        <script src="js/custom-kits.js?v=2.8.11T.021226"></script>
-        <script src="js/drum-machine.js?v=2.8.11T.021226"></script>
-        <script src="js/mnotes-rhythm-runtime.js?v=2.8.11T.021226"></script>
+        <script src="js/sample-kit-data.js?v=2.8.12T.021226"></script>
+        <script src="js/universal-percussion-engine.js?v=2.8.12T.021226"></script>
+        <script src="js/custom-kits.js?v=2.8.12T.021226"></script>
+        <script src="js/drum-machine.js?v=2.8.12T.021226"></script>
+        <script src="js/mnotes-rhythm-runtime.js?v=2.8.12T.021226"></script>
 
-        <script src="js/modules/ui-dialogs.js?v=2.8.11T.021226"></script>
-        <script src="js/modules/utils.js?v=2.8.11T.021226"></script>
-        <script src="js/modules/setlist-manager.js?v=2.8.11T.021226"></script>
-        <script src="js/modules/assets.js?v=2.8.11T.021226"></script>
-        <script src="js/modules/played-set.js?v=2.8.11T.021226"></script>
-        <script src="js/modules/player.js?v=2.8.11T.021226"></script>
-        <script src="js/modules/editor.js?v=2.8.11T.021226"></script>
-        <script src="js/modules/library.js?v=2.8.11T.021226"></script>
-        <script src="js/modules/settings.js?v=2.8.11T.021226"></script>
-        <script src="js/modules/ui-utils.js?v=2.8.11T.021226"></script>
-        <script src="js/modules/rhythm.js?v=2.8.11T.021226"></script>
-        <script src="js/modules/theory.js?v=2.8.11T.021226"></script>
-        <script src="js/modules/visuals.js?v=2.8.11T.021226"></script>
-        <script src="js/modules/band.js?v=2.8.11T.021226"></script>
-        <script src="js/modules/export.js?v=2.8.11T.021226"></script>
+        <script src="js/modules/ui-dialogs.js?v=2.8.12T.021226"></script>
+        <script src="js/modules/utils.js?v=2.8.12T.021226"></script>
+        <script src="js/modules/setlist-manager.js?v=2.8.12T.021226"></script>
+        <script src="js/modules/assets.js?v=2.8.12T.021226"></script>
+        <script src="js/modules/played-set.js?v=2.8.12T.021226"></script>
+        <script src="js/modules/player.js?v=2.8.12T.021226"></script>
+        <script src="js/modules/editor.js?v=2.8.12T.021226"></script>
+        <script src="js/modules/library.js?v=2.8.12T.021226"></script>
+        <script src="js/modules/settings.js?v=2.8.12T.021226"></script>
+        <script src="js/modules/ui-utils.js?v=2.8.12T.021226"></script>
+        <script src="js/modules/rhythm.js?v=2.8.12T.021226"></script>
+        <script src="js/modules/theory.js?v=2.8.12T.021226"></script>
+        <script src="js/modules/visuals.js?v=2.8.12T.021226"></script>
+        <script src="js/modules/band.js?v=2.8.12T.021226"></script>
+        <script src="js/modules/export.js?v=2.8.12T.021226"></script>
 
-        <script src="js/auth.js?v=2.8.11T.021226"></script>
-        <script src="js/basicmetronome.js?v=2.8.11T.021226"></script>
-        <script src="js/permissions.js?v=2.8.11T.021226"></script>
-        <script src="libs/fflate.min.js?v=2.8.11T.021226-2e0f109"></script>
-        <script src="js/modules/package.js?v=2.8.11T.021226-2e0f109"></script>
-        <script src="js/solo/local-storage-policy.js?v=2.8.11T.021226-2e0f109"></script>
-        <script src="js/solo/local-assets.js?v=2.8.11T.021226-2e0f109"></script>
-        <script src="js/solo/backup.js?v=2.8.11T.021226-2e0f109"></script>
-        <script src="js/solo/messages.js?v=2.8.11T.021226-2e0f109"></script>
-        <script src="js/solo/account.js?v=2.8.11T.021226-2e0f109"></script>
-        <script src="js/logic.js?v=2.8.11T.021226"></script>
-        <script src="js/floating-tools.js?v=2.8.11T.021226"></script>
-        <script src="js/tuner.js?v=2.8.11T.021226"></script>
-        <script src="js/ui.js?v=2.8.11T.021226"></script>
-        <script src="js/release-notes.js?v=2.8.11T.021226"></script>
-        <script src="js/chord-player.js?v=2.8.11T.021226"></script>
-        <script src="js/chords.js?v=2.8.11T.021226"></script>
+        <script src="js/auth.js?v=2.8.12T.021226"></script>
+        <script src="js/basicmetronome.js?v=2.8.12T.021226"></script>
+        <script src="js/permissions.js?v=2.8.12T.021226"></script>
+        <script src="libs/fflate.min.js?v=2.8.12T.021226-bacff48"></script>
+        <script src="js/modules/package.js?v=2.8.12T.021226-bacff48"></script>
+        <script src="js/solo/local-storage-policy.js?v=2.8.12T.021226-bacff48"></script>
+        <script src="js/solo/local-assets.js?v=2.8.12T.021226-bacff48"></script>
+        <script src="js/solo/backup.js?v=2.8.12T.021226-bacff48"></script>
+        <script src="js/solo/messages.js?v=2.8.12T.021226-bacff48"></script>
+        <script src="js/solo/account.js?v=2.8.12T.021226-bacff48"></script>
+        <script src="js/logic.js?v=2.8.12T.021226"></script>
+        <script src="js/floating-tools.js?v=2.8.12T.021226"></script>
+        <script src="js/tuner.js?v=2.8.12T.021226"></script>
+        <script src="js/ui.js?v=2.8.12T.021226"></script>
+        <script src="js/release-notes.js?v=2.8.12T.021226"></script>
+        <script src="js/chord-player.js?v=2.8.12T.021226"></script>
+        <script src="js/chords.js?v=2.8.12T.021226"></script>
 
-        <script src="js/app.js?v=2.8.11T.021226"></script>
+        <script src="js/app.js?v=2.8.12T.021226"></script>
 
-<script type="module" src="js/chord-assistant.js?v=2.8.11T.021226"></script>
+<script type="module" src="js/chord-assistant.js?v=2.8.12T.021226"></script>
 
         <div id="swUpdateBar" style="display:none;">
-            <span>Νέα έκδοση διαθέσιμη</span>
-            <button type="button" onclick="applySwUpdate()">Ανανέωση</button>
+            <span data-i18n="msg_sw_update_available">Νέα έκδοση διαθέσιμη</span>
+            <button type="button" onclick="applySwUpdate()" data-i18n="btn_sw_refresh">Ανανέωση</button>
         </div>
         <script>
         /* Καταχώρηση ΜΟΝΟ εδώ. Το mstudio.html δεν καταχωρεί SW — θέλει
@@ -2143,7 +2143,7 @@
                 }
                 // iOS: δεν υπάρχει beforeinstallprompt. Μόνο οδηγία.
                 if (typeof showToast === 'function') {
-                    showToast('Κοινή χρήση → Προσθήκη στην αρχική οθόνη', 'info');
+                    showToast(typeof t === 'function' ? t('msg_ios_install_hint', 'Κοινή χρήση → Προσθήκη στην αρχική οθόνη') : 'Κοινή χρήση → Προσθήκη στην αρχική οθόνη', 'info');
                 }
             };
         })();

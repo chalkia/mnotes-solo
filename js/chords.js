@@ -179,11 +179,14 @@ const GuitarChordsUI = {
 
             if (isCustom) {
                 chordStyle = "color:#3498db;"; // Διακριτικό κυανό για custom ({define})
-                chordTitle = ' title="Προσαρμοσμένη δαχτυλοθεσία (από το τραγούδι)"';
-                customBadge = ' <i class="fas fa-star" style="font-size:0.65em; margin-left:3px; color:#3498db; vertical-align:middle;" title="Προσαρμοσμένη δαχτυλοθεσία"></i>';
+                const ttlCustom = typeof t === 'function' ? t('ttl_custom_voicing', 'Προσαρμοσμένη δαχτυλοθεσία (από το τραγούδι)') : 'Προσαρμοσμένη δαχτυλοθεσία (από το τραγούδι)';
+                const ttlShort = typeof t === 'function' ? t('ttl_custom_voicing_short', 'Προσαρμοσμένη δαχτυλοθεσία') : 'Προσαρμοσμένη δαχτυλοθεσία';
+                chordTitle = ` title="${ttlCustom}"`;
+                customBadge = ` <i class="fas fa-star" style="font-size:0.65em; margin-left:3px; color:#3498db; vertical-align:middle;" title="${ttlShort}"></i>`;
             } else if (isApprox) {
                 chordStyle = "color:#f39c12;"; // Πορτοκαλί για προσέγγιση (ρίζα)
-                chordTitle = ' title="Κατά προσέγγιση (ρίζα)"';
+                const ttlApprox = typeof t === 'function' ? t('ttl_approx_voicing', 'Κατά προσέγγιση (ρίζα)') : 'Κατά προσέγγιση (ρίζα)';
+                chordTitle = ` title="${ttlApprox}"`;
             }
 
             // Stop propagation on buttons so clicking arrows doesn't play chord

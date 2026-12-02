@@ -6,6 +6,11 @@ const FloatingTools = {
     instances: {}, // map of id -> { el, isMinimized, url, title, kind, attObj, abcSource, pdfObj, pdfPage, pdfRendering, resizeObserver }
     _autoLoadTimers: [],
 
+    _esc: function(v) {
+        if (typeof window.escHtml === 'function') return window.escHtml(v);
+        return String(v || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    },
+
     _clearAutoLoadTimers: function() {
         while (this._autoLoadTimers.length) {
             clearTimeout(this._autoLoadTimers.pop());
@@ -123,9 +128,7 @@ const FloatingTools = {
         if (expandBtn) {
             expandBtn.style.display = (kind === 'unknown') ? 'none' : 'inline-flex';
         }
-        const esc = (typeof window.escHtml === 'function')
-            ? window.escHtml
-            : (v => String(v || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
+        const esc = (v) => this._esc(v);
         const safeTitleHtml = esc(String(inst.title || '').replace(/\.abc$/i, ''));
 
         if (kind === 'abc') {
@@ -202,9 +205,7 @@ const FloatingTools = {
             if (!isStageActive) viewer.style.display = 'none';
         }
 
-        const esc = (typeof window.escHtml === 'function')
-            ? window.escHtml
-            : (v => String(v || '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])));
+        const esc = (v) => this._esc(v);
         const titleText = String(customTitle || probe.name || type || 'Attachment');
         const safeTitleHtml = esc(titleText.replace(/\.abc$/i, ''));
         const iconClass = kind === 'abc' ? 'fas fa-music' : (kind === 'image' ? 'fas fa-image' : 'fas fa-file-pdf');
@@ -307,14 +308,16 @@ const FloatingTools = {
             if (!this.instances[viewerId] || !document.getElementById(`${viewerId}-abc-paper`)) return;
             const cleanSrc = String(abcSource || '').trim();
             if (!cleanSrc) {
-                paper.innerHTML = '<div style="padding:16px; color:#64748b; text-align:center;">Κενή παρτιτούρα ABC.</div>';
+                const emptyMsg = typeof t === 'function' ? t('msg_empty_abc', 'Κενή παρτιτούρα ABC.') : 'Κενή παρτιτούρα ABC.';
+                paper.innerHTML = `<div style="padding:16px; color:#64748b; text-align:center;">${this._esc(emptyMsg)}</div>`;
                 return;
             }
             inst.abcSource = abcSource;
             this._renderAbcAfterLayout(viewerId, 0);
         }).catch(err => {
             const p = document.getElementById(`${viewerId}-abc-paper`);
-            if (p) p.innerHTML = `<div style="padding:16px; color:#b91c1c;">Σφάλμα φόρτωσης ABC: ${err.message}</div>`;
+            const errPrefix = typeof t === 'function' ? t('msg_err_abc_load', 'Σφάλμα φόρτωσης ABC:') : 'Σφάλμα φόρτωσης ABC:';
+            if (p) p.innerHTML = `<div style="padding:16px; color:#b91c1c;">${this._esc(errPrefix)} ${this._esc(err.message)}</div>`;
         });
     },
 
@@ -400,7 +403,8 @@ const FloatingTools = {
             this._renderPdfPageInInstance(viewerId);
         }).catch(err => {
             const stg = document.getElementById(`${viewerId}-pdf-stage`);
-            if (stg) stg.innerHTML = `<div style="padding:16px; color:#b91c1c;">Σφάλμα φόρτωσης PDF: ${err.message}</div>`;
+            const errPrefix = typeof t === 'function' ? t('msg_err_pdf_load', 'Σφάλμα φόρτωσης PDF') : 'Σφάλμα φόρτωσης PDF';
+            if (stg) stg.innerHTML = `<div style="padding:16px; color:#b91c1c;">${this._esc(errPrefix)}: ${this._esc(err.message)}</div>`;
         });
     },
 

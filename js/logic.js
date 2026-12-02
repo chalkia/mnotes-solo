@@ -149,9 +149,11 @@ window.isBandLocked = false; // Flag για λήξη συνδρομής του B
 // Helper translation function
 if (typeof window.t === 'undefined') {
     window.t = function (key, fallbackText = "") {
-
-        if (typeof TRANSLATIONS !== 'undefined' && typeof currentLang !== 'undefined' && TRANSLATIONS[currentLang]) {
-            return TRANSLATIONS[currentLang][key] || fallbackText || key;
+        const lang = (typeof window.getAppLang === 'function')
+            ? window.getAppLang()
+            : ((typeof currentLang !== 'undefined' && (currentLang === 'en' || currentLang === 'el')) ? currentLang : 'el');
+        if (typeof TRANSLATIONS !== 'undefined' && TRANSLATIONS[lang] && TRANSLATIONS[lang][key]) {
+            return TRANSLATIONS[lang][key];
         }
         return fallbackText || key;
     };
@@ -1145,7 +1147,10 @@ window.processImportedData = async function (data) {
         if (res && res.ok) {
             if (typeof applySortAndRender === 'function') applySortAndRender();
             if (typeof showToast === 'function') {
-                showToast(`Εισαγωγή: ${res.addedCount} νέα, ${res.updatedCount} ενημερώσεις`, 'success');
+                const msg = (typeof t === 'function' ? t('solo_import_done', 'Εισαγωγή: {added} νέα, {updated} ενημερώσεις') : 'Εισαγωγή: {added} νέα, {updated} ενημερώσεις')
+                    .replace('{added}', String(res.addedCount))
+                    .replace('{updated}', String(res.updatedCount));
+                showToast(msg, 'success');
             }
         }
         return;
@@ -1964,7 +1969,8 @@ async function cloneToPersonal() {
 
     let choice = 'new';
     if (existingPersonal) {
-        choice = await promptTransferConflict(sourceSong.title, 'Προσωπική Βιβλιοθήκη', false);
+        const personalLabel = typeof t === 'function' ? t('lbl_personal_library', 'Προσωπική Βιβλιοθήκη') : 'Προσωπική Βιβλιοθήκη';
+        choice = await promptTransferConflict(sourceSong.title, personalLabel, false);
         if (choice === 'cancel') return;
     }
 
@@ -2652,7 +2658,9 @@ async function transferSong(targetContext, action) {
             }
 
             const targetGroup = (typeof myGroups !== 'undefined' && myGroups && dbTargetContext) ? myGroups.find(g => g.group_id === dbTargetContext) : null;
-            const targetWorkspaceName = (dbTargetContext === null) ? 'Προσωπική Βιβλιοθήκη' : (targetGroup?.groups?.name || targetGroup?.name || 'Μπάντα');
+            const personalLabel = typeof t === 'function' ? t('lbl_personal_library', 'Προσωπική Βιβλιοθήκη') : 'Προσωπική Βιβλιοθήκη';
+            const bandFallback = typeof t === 'function' ? t('lbl_band', 'Μπάντα') : 'Μπάντα';
+            const targetWorkspaceName = (dbTargetContext === null) ? personalLabel : (targetGroup?.groups?.name || targetGroup?.name || bandFallback);
 
             if (existingInTarget) {
                 const choice = await promptTransferConflict(sourceSong.title, targetWorkspaceName, true);
@@ -2715,7 +2723,10 @@ async function transferSong(targetContext, action) {
 
             const ovResult = await migrateAttachmentsToOverrides(sourceSong, dbTargetContext);
             if (ovResult && ovResult.error) {
-                showToast(`Το «${sourceSong.title}» μεταφέρθηκε, αλλά απέτυχε η μεταφορά συνημμένων (${ovResult.error.message || 'Cloud'}).`, "warning");
+                const msg = t('msg_transfer_att_failed', 'Το «{title}» μεταφέρθηκε, αλλά απέτυχε η μεταφορά συνημμένων ({err}).')
+                    .replace('{title}', sourceSong.title)
+                    .replace('{err}', ovResult.error.message || 'Cloud');
+                showToast(msg, "warning");
             } else {
                 showToast(t('msg_transfer_success', "Το τραγούδι μεταφέρθηκε επιτυχώς! ✅"), "success");
             }
@@ -3108,7 +3119,9 @@ async function deleteCurrentSong() {
     } else if (isMyClone) {
         confirmMsg = t('msg_confirm_delete_clone', `Οριστική διαγραφή του προσωπικού σας κλώνου για το "${s.title}";`);
     } else if (isPersonalMaster && personalVersions.length > 0) {
-        confirmMsg = `⚠️ Το τραγούδι "${s.title}" έχει ${personalVersions.length} εκδόσεις.\n\nΗ διαγραφή θα αφαιρέσει ΚΑΙ τις ${personalVersions.length} εκδόσεις μαζί.\n\nΕίστε σίγουροι;`;
+        confirmMsg = t('msg_confirm_delete_versions', '⚠️ Το τραγούδι "{title}" έχει {n} εκδόσεις.\n\nΗ διαγραφή θα αφαιρέσει ΚΑΙ τις {n} εκδόσεις μαζί.\n\nΕίστε σίγουροι;')
+            .replace('{title}', s.title)
+            .replace(/\{n\}/g, String(personalVersions.length));
     }
 
     if (!(await mConfirm(confirmMsg, true))) return;
@@ -4140,8 +4153,8 @@ window.showMailboxModal = function() {
                 <div style="font-size:0.8rem; color:var(--text-muted);"><i class="fas fa-users"></i> ${bandName}</div>
             </div>
             <div style="display:flex; gap:8px;">
-                <button onclick="acceptProposal('${p.id}')" class="icon-btn accent" title="Αποθήκευση στα Προσωπικά"><i class="fas fa-download"></i></button>
-                <button onclick="dismissProposal(event, '${p.id}')" class="icon-btn danger" title="Απόρριψη"><i class="fas fa-times"></i></button>
+                <button onclick="acceptProposal('${p.id}')" class="icon-btn accent" title="${t('btn_save_to_personal', 'Αποθήκευση στα Προσωπικά')}"><i class="fas fa-download"></i></button>
+                <button onclick="dismissProposal(event, '${p.id}')" class="icon-btn danger" title="${t('btn_reject', 'Απόρριψη')}"><i class="fas fa-times"></i></button>
             </div>
         </div>`;
     }).join('');
@@ -4176,7 +4189,8 @@ window.acceptProposal = async function(propId) {
 
     if (existingSong) {
         // Υπάρχει σύγκρουση! Εμφανίζουμε το modal επιλογής
-        const choice = await promptTransferConflict(prop.title, 'Προσωπική Βιβλιοθήκη', false);
+        const personalLabel = typeof t === 'function' ? t('lbl_personal_library', 'Προσωπική Βιβλιοθήκη') : 'Προσωπική Βιβλιοθήκη';
+        const choice = await promptTransferConflict(prop.title, personalLabel, false);
         if (choice === 'cancel') {
             window.showMailboxModal();
             return;

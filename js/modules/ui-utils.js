@@ -830,18 +830,18 @@ window.mNotes.ui.utils = window.mNotes.ui.utils || {};
         if (state === 'scrolling') {
             if (btn) btn.style.opacity = '0.8';
             if (btnIcon) btnIcon.className = 'fas fa-pause';
-            if (btnLabel) btnLabel.textContent = 'Παύση';
+            if (btnLabel) btnLabel.textContent = typeof t === 'function' ? t('btn_pause', 'Παύση') : 'Παύση';
         } else if (state === 'waiting') {
             if (btn) btn.style.opacity = '0.9';
             if (btnIcon) btnIcon.className = 'fas fa-hourglass-half';
-            if (btnLabel) btnLabel.textContent = 'Αναμονή';
+            if (btnLabel) btnLabel.textContent = typeof t === 'function' ? t('btn_scroll_waiting', 'Αναμονή') : 'Αναμονή';
         } else {
             if (btn) {
                 btn.classList.remove('hidden');
                 btn.style.opacity = '1';
             }
             if (btnIcon) btnIcon.className = 'fas fa-angles-down';
-            if (btnLabel) btnLabel.textContent = 'Κύλιση';
+            if (btnLabel) btnLabel.textContent = typeof t === 'function' ? t('btn_auto_scroll', 'Κύλιση') : 'Κύλιση';
         }
     }
 
@@ -1172,7 +1172,8 @@ window.mNotes.ui.utils = window.mNotes.ui.utils || {};
                 const out = document.getElementById('pedalTestOutput');
                 if (out && (LEFT_KEYS.has(e.key) || RIGHT_KEYS.has(e.key))) {
                     e.preventDefault();
-                    out.textContent = `Έφτασε: ${e.key === ' ' ? 'Space' : e.key} (${e.code || e.key})`;
+                    const lbl = typeof t === 'function' ? t('lbl_pedal_received', 'Έφτασε:') : 'Έφτασε:';
+                    out.textContent = `${lbl} ${e.key === ' ' ? 'Space' : e.key} (${e.code || e.key})`;
                 }
                 return;
             }

@@ -373,14 +373,18 @@ window.mNotes.ui.editor = window.mNotes.ui.editor || {};
         }
 
         const vIdx    = group.findIndex(v => v.id === s.id) + 1;
-        const lblText = isMaster ? '★ Master' : (s.is_clone ? `Κλώνος (v${vIdx}/${group.length})` : `Έκδοση ${vIdx}/${group.length}`);
+        const lblText = isMaster
+            ? '★ Master'
+            : (s.is_clone
+                ? t('lbl_clone_ver', 'Κλώνος (v{v}/{total})').replace('{v}', vIdx).replace('{total}', group.length)
+                : t('lbl_version_num', 'Έκδοση {v}/{total}').replace('{v}', vIdx).replace('{total}', group.length));
 
         if (group.length > 1) {
             label.innerHTML = `
                 <span style="display:inline-flex;align-items:center;gap:0;margin-right:8px;vertical-align:middle;">
-                    <button onclick="window.switchVersionInEditor(-1)" style="background:none;border:1px solid rgba(255,152,0,0.3);border-right:none;color:var(--accent);border-radius:4px 0 0 4px;padding:1px 5px;cursor:pointer;font-size:0.65rem;line-height:1.2;" title="Προηγούμενη">◀</button>
+                    <button onclick="window.switchVersionInEditor(-1)" style="background:none;border:1px solid rgba(255,152,0,0.3);border-right:none;color:var(--accent);border-radius:4px 0 0 4px;padding:1px 5px;cursor:pointer;font-size:0.65rem;line-height:1.2;" title="${t('btn_prev', 'Προηγούμενη')}">◀</button>
                     <span style="background:rgba(255,152,0,0.1);border:1px solid rgba(255,152,0,0.3);border-left:none;border-right:none;padding:1px 7px;font-size:0.65rem;font-weight:bold;color:var(--accent);white-space:nowrap;line-height:1.2;">${lblText}</span>
-                    <button onclick="window.switchVersionInEditor(1)" style="background:none;border:1px solid rgba(255,152,0,0.3);border-left:none;color:var(--accent);border-radius:0 4px 4px 0;padding:1px 5px;cursor:pointer;font-size:0.65rem;line-height:1.2;" title="Επόμενη">▶</button>
+                    <button onclick="window.switchVersionInEditor(1)" style="background:none;border:1px solid rgba(255,152,0,0.3);border-left:none;color:var(--accent);border-radius:0 4px 4px 0;padding:1px 5px;cursor:pointer;font-size:0.65rem;line-height:1.2;" title="${t('btn_next', 'Επόμενη')}">▶</button>
                 </span>`;
         } else {
             label.innerHTML = `<span style="font-weight:bold;color:var(--accent);">${lblText}</span>`;
@@ -394,7 +398,7 @@ window.mNotes.ui.editor = window.mNotes.ui.editor || {};
 
     editor.showPromoteDialog = function() {
         if (typeof mConfirm !== 'function') return;
-        mConfirm('Κράτησε τις παλιές εκδόσεις;').then(keepOthers => {
+        mConfirm(t('msg_keep_old_versions', 'Κράτησε τις παλιές εκδόσεις;')).then(keepOthers => {
             if (typeof window.promoteToMaster === 'function') window.promoteToMaster(keepOthers);
         });
     };
@@ -412,7 +416,8 @@ window.mNotes.ui.editor = window.mNotes.ui.editor || {};
         const fmt = (isoStr) => {
             if (!isoStr) return null;
             try {
-                return new Date(isoStr).toLocaleString('el-GR', {
+                const locale = (typeof currentLang !== 'undefined' && currentLang === 'en') ? 'en-GB' : 'el-GR';
+                return new Date(isoStr).toLocaleString(locale, {
                     day: '2-digit', month: '2-digit', year: 'numeric',
                     hour: '2-digit', minute: '2-digit'
                 });
@@ -427,14 +432,14 @@ window.mNotes.ui.editor = window.mNotes.ui.editor || {};
         const createdSpan = document.getElementById('stampCreated');
 
         if (createdEl && createdStr) {
-            createdEl.textContent = 'Δημιουργία: ' + createdStr;
+            createdEl.textContent = t('lbl_created_at', 'Δημιουργία:') + ' ' + createdStr;
             if (createdSpan) createdSpan.style.display = 'flex';
         } else if (createdSpan) {
             createdSpan.style.display = 'none';
         }
 
         if (updatedEl && updatedStr) {
-            updatedEl.textContent = 'Τελευταία αλλαγή: ' + updatedStr;
+            updatedEl.textContent = t('lbl_updated_at', 'Τελευταία αλλαγή:') + ' ' + updatedStr;
         }
 
         bar.style.display = 'flex';
@@ -666,10 +671,12 @@ window.mNotes.ui.editor = window.mNotes.ui.editor || {};
         }
 
         if (!fullBalance.ok) {
-            btn.title = `Προσοχή: Ασύμμετρη σήμανση (${fullBalance.open.length} ανοιχτά, ${fullBalance.extraClosers.length} περίσσια !/)`;
+            btn.title = t('ttl_unbalanced_tags', 'Προσοχή: Ασύμμετρη σήμανση ({open} ανοιχτά, {extra} περίσσια !/)')
+                .replace('{open}', fullBalance.open.length)
+                .replace('{extra}', fullBalance.extraClosers.length);
             btn.style.border = '1px solid #f59e0b';
         } else {
-            btn.title = 'Μορφοποίηση (Format)';
+            btn.title = t('ttl_editor_format', 'Μορφοποίηση (Format)');
             btn.style.border = '';
         }
     };

@@ -182,7 +182,7 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
 
         const filtered = _amCachedAssets.filter(a => matchesAmFilter(a, assets.currentType));
         if (filtered.length === 0) {
-            listContainer.innerHTML = _amVaultBanner + `<div class="empty-state" style="padding:24px; text-align:center;">Δεν βρέθηκαν αρχεία / No files found.</div>`;
+            listContainer.innerHTML = _amVaultBanner + `<div class="empty-state" style="padding:24px; text-align:center;">${trAsset('msg_no_files_found', 'Δεν βρέθηκαν αρχεία.')}</div>`;
             updateAmFooterCount();
             return;
         }
@@ -255,7 +255,7 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
                 const playBtn = document.createElement('button');
                 playBtn.type = 'button';
                 playBtn.className = 'play-mini-btn am-preview-btn';
-                playBtn.title = 'Προεπισκόπηση / Preview';
+                playBtn.title = trAsset('btn_preview', 'Προεπισκόπηση');
                 playBtn.innerHTML = '<i class="fas fa-play"></i>';
                 playBtn.addEventListener('click', (e) => {
                     e.stopPropagation();
@@ -267,7 +267,7 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
             const dlBtn = document.createElement('button');
             dlBtn.type = 'button';
             dlBtn.className = 'play-mini-btn am-btn-dl am-btn-outline';
-            dlBtn.title = 'Λήψη / Download';
+            dlBtn.title = trAsset('btn_download', 'Λήψη');
             dlBtn.style.cssText = 'color: #28a745; border-color: #28a745;';
             dlBtn.innerHTML = '<i class="fas fa-download"></i>';
             dlBtn.addEventListener('click', (e) => {
@@ -282,7 +282,7 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
                 delBtn.type = 'button';
                 delBtn.className = 'play-mini-btn am-btn-outline';
                 delBtn.style.cssText = 'color: #dc3545; border-color: #dc3545;';
-                delBtn.title = 'Οριστική Διαγραφή / Delete';
+                delBtn.title = trAsset('btn_delete_permanent', 'Οριστική Διαγραφή');
                 delBtn.innerHTML = '<i class="fas fa-trash"></i>';
                 delBtn.addEventListener('click', (e) => {
                     e.stopPropagation();
@@ -323,8 +323,8 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
         assets.closeManager();
         if (addedCount > 0) {
             showToast(addedCount === 1
-                ? `Το αρχείο συνδέθηκε επιτυχώς!`
-                : `Συνδέθηκαν ${addedCount} αρχεία επιτυχώς!`);
+                ? trAsset('msg_attached_single_ok', 'Το αρχείο συνδέθηκε επιτυχώς!')
+                : trAsset('msg_attached_multi_ok', 'Συνδέθηκαν {n} αρχεία επιτυχώς!').replace('{n}', String(addedCount)));
         }
     };
 
@@ -433,7 +433,7 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
         }
         const listContainer = document.getElementById('assetManagerList');
         if (!listContainer) return;
-        listContainer.innerHTML = `<div class="empty-state" style="padding:24px; text-align:center;">Φόρτωση αρχείων... / Loading...</div>`;
+        listContainer.innerHTML = `<div class="empty-state" style="padding:24px; text-align:center;">${trAsset('msg_files_loading', 'Φόρτωση αρχείων...')}</div>`;
 
         _amIsReadOnly = (typeof canUserPerform === 'function' && !canUserPerform('SAVE_ATTACHMENTS'));
         renderAmFilterChips(type);
@@ -442,7 +442,7 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
         try {
             const { data: { session } } = await supabaseClient.auth.getSession();
             if (!session) {
-                listContainer.innerHTML = `<div class="empty-state">Παρακαλώ συνδεθείτε / Please login.</div>`;
+                listContainer.innerHTML = `<div class="empty-state">${trAsset('msg_please_login', 'Παρακαλώ συνδεθείτε.')}</div>`;
                 return;
             }
             const uid = session.user.id;
@@ -477,8 +477,7 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
             if (_amIsReadOnly && filtered.length > 0) {
                 _amVaultBanner = `
                     <div style="background: rgba(255, 193, 7, 0.15); border: 1px solid #ffc107; color: #ffc107; padding: 10px; border-radius: 6px; margin: 8px; font-size: 0.85rem; text-align: center;">
-                        <i class="fas fa-snowflake"></i> <b>Παγωμένος Χώρος:</b> Το πακέτο σας άλλαξε σε Free. 
-                        Τα αρχεία σας είναι ασφαλή, μπορείτε να τα κατεβάσετε, αλλά δεν μπορείτε να τα προσθέσετε σε νέα τραγούδια.
+                        <i class="fas fa-snowflake"></i> ${trAsset('msg_frozen_vault_notice', 'Παγωμένος Χώρος: Το πακέτο σας άλλαξε σε Free. Τα αρχεία σας είναι ασφαλή, μπορείτε να τα κατεβάσετε, αλλά δεν μπορείτε να τα προσθέσετε σε νέα τραγούδια.')}
                     </div>
                 `;
                 if (uploadSection) uploadSection.style.display = 'none';
@@ -490,7 +489,7 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
 
         } catch (err) {
             console.error("[AssetManager] Σφάλμα φόρτωσης αρχείων:", err);
-            listContainer.innerHTML = `<div class="empty-state" style="color:red;">Σφάλμα / Error: ${err.message}</div>`;
+            listContainer.innerHTML = `<div class="empty-state" style="color:red;">${trAsset('lbl_error', 'Σφάλμα:')} ${err.message}</div>`;
         }
     };
 
@@ -499,7 +498,7 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
             return window.soloHandleUpload(inputElement);
         }
         if (typeof canUserPerform === 'function' && !canUserPerform('SAVE_ATTACHMENTS')) {
-            if (typeof promptUpgrade === 'function') promptUpgrade('Αποθήκευση Αρχείων / Save Files');
+            if (typeof promptUpgrade === 'function') promptUpgrade(trAsset('ttl_save_files_upgrade', 'Αποθήκευση Αρχείων'));
             inputElement.value = ""; 
             return; 
         }
@@ -511,7 +510,9 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
         const fileSizeMB = file.size / (1024 * 1024);
         
         if (fileSizeMB > limits.storageLimitMB) {
-            showToast(`Το αρχείο είναι πολύ μεγάλο (${fileSizeMB.toFixed(1)}MB). Το όριό σας είναι ${limits.storageLimitMB}MB.`, "error");
+            showToast(trAsset('msg_file_too_large', 'Το αρχείο είναι πολύ μεγάλο ({size}MB). Το όριό σας είναι {limit}MB.')
+                .replace('{size}', fileSizeMB.toFixed(1))
+                .replace('{limit}', String(limits.storageLimitMB)), "error");
             inputElement.value = ""; 
             return;
         }
@@ -570,7 +571,7 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
         _keepPendingScoreOnClose = true;
         assets.closeManager();
         _keepPendingScoreOnClose = false;
-        showToast(`Uploading '${customTrackName}'... Μπορείτε να συνεχίσετε την εργασία σας!`, "info");
+        showToast(trAsset('msg_uploading_track', "Μεταφόρτωση '{name}'... Μπορείτε να συνεχίσετε την εργασία σας!").replace('{name}', customTrackName), "info");
 
         const safeNameForStorage = customTrackName.replace(/[^a-zA-Z0-9]/g, '_');
         const isAbcUpload = (assetType === 'visuals' && fileExt === 'abc');
@@ -601,7 +602,7 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
             const insertedAssetId = Array.isArray(insertedRows) ? insertedRows[0]?.id : insertedRows?.id;
             const effectiveAttachType = isAbcUpload ? 'score' : assetType;
             await assets.processAttachment(targetSongId, effectiveAttachType, customTrackName, publicUrl, insertedAssetId);
-            showToast(`Επιτυχία! Το '${customTrackName}' συνδέθηκε στο τραγούδι.`);
+            showToast(trAsset('msg_upload_attached_ok', "Επιτυχία! Το '{name}' συνδέθηκε στο τραγούδι.").replace('{name}', customTrackName));
         } catch (err) {
             if (window.mNotes && window.mNotes.ui && window.mNotes.ui.editor) {
                 window.mNotes.ui.editor._pendingScoreInsert = null;
@@ -628,7 +629,7 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
         
         await assets.processAttachment(currentSongId, assetType, assetName, assetUrl, metaObj.id);
         assets.closeManager();
-        showToast(`Το αρχείο '${assetName}' συνδέθηκε επιτυχώς!`);
+        showToast(trAsset('msg_attached_file_ok', "Το αρχείο '{name}' συνδέθηκε επιτυχώς!").replace('{name}', assetName));
     };
 
     assets.processAttachment = async function(targetSongId, type, name, url, assetId) {
@@ -705,7 +706,7 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
         if (typeof window.soloDeleteFromLibrary === 'function') {
             return window.soloDeleteFromLibrary(assetId, fileUrl, assetName);
         }
-        let confirmMsg = `Διαγραφή του "${assetName}" (Μεταφορά στον κάδο);`;
+        let confirmMsg = trAsset('msg_delete_from_library_confirm', 'Διαγραφή του "{name}" (Μεταφορά στον κάδο);').replace('{name}', assetName);
         if (typeof window.formatLinkedSongsDeleteWarning === 'function') {
             let allLocalSongs = [];
             try {

@@ -19,15 +19,20 @@ window.mNotes.ui.settings = window.mNotes.ui.settings || {};
     // η αποθηκευμένη γλώσσα, μετά η ρύθμιση του προφίλ, και τέλος τα ελληνικά —
     // που είναι και η προεπιλογή του ίδιου του userSettings.
     if (typeof window.currentLang === 'undefined' || !window.currentLang) {
-        var _lang = null;
-        try { _lang = localStorage.getItem('mnotes_lang'); } catch (e) { /* αποκλεισμένη αποθήκευση */ }
-        if (!_lang) {
-            try {
-                var _saved = JSON.parse(localStorage.getItem('mnotes_settings') || '{}');
-                _lang = _saved && _saved.lang;
-            } catch (e) { /* κατεστραμμένες ρυθμίσεις */ }
+        if (typeof window.getAppLang === 'function') {
+            window.currentLang = window.getAppLang();
+        } else {
+            var _lang = null;
+            try { _lang = localStorage.getItem('mnotes_lang'); } catch (e) { /* αποκλεισμένη αποθήκευση */ }
+            if (_lang !== 'el' && _lang !== 'en') _lang = null;
+            if (!_lang) {
+                try {
+                    var _saved = JSON.parse(localStorage.getItem('mnotes_settings') || '{}');
+                    _lang = _saved && (_saved.lang === 'el' || _saved.lang === 'en') ? _saved.lang : null;
+                } catch (e) { /* κατεστραμμένες ρυθμίσεις */ }
+            }
+            window.currentLang = _lang || 'el';
         }
-        window.currentLang = _lang || 'el';
     }
 
     settingsMod._pendingLibTextSize = null;
@@ -101,7 +106,9 @@ window.mNotes.ui.settings = window.mNotes.ui.settings || {};
             if (!el) return;
             try {
                 if (!('serviceWorker' in navigator) || !navigator.serviceWorker.controller) {
-                    el.innerHTML = '⚠️ Offline: <span style="color:var(--danger);">δεν είναι έτοιμο</span>';
+                    const offWord = typeof t === 'function' ? t('lbl_offline_word', 'Offline') : 'Offline';
+                    const notReady = typeof t === 'function' ? t('lbl_offline_not_ready', 'δεν είναι έτοιμο') : 'δεν είναι έτοιμο';
+                    el.innerHTML = `⚠️ ${offWord}: <span style="color:var(--danger);">${notReady}</span>`;
                     return;
                 }
                 let mb = '';
@@ -113,13 +120,15 @@ window.mNotes.ui.settings = window.mNotes.ui.settings || {};
                 if (navigator.storage && navigator.storage.persisted) {
                     lock = (await navigator.storage.persisted()) ? ' 🔒' : '';
                 }
-                el.innerHTML = '✅ Offline: <span style="color:var(--accent);">έτοιμο</span>' + mb + lock;
+                const offWord = typeof t === 'function' ? t('lbl_offline_word', 'Offline') : 'Offline';
+                const ready = typeof t === 'function' ? t('lbl_offline_ready', 'έτοιμο') : 'έτοιμο';
+                el.innerHTML = `✅ ${offWord}: <span style="color:var(--accent);">${ready}</span>` + mb + lock;
                 if (typeof window.soloUpdateSettingsAssetsStatus === 'function') {
                     window.soloUpdateSettingsAssetsStatus(el);
                 }
             } catch (err) {
                 console.warn('[SETTINGS] Έλεγχος offline απέτυχε:', err);
-                el.innerText = 'Offline: άγνωστο';
+                el.innerText = typeof t === 'function' ? t('lbl_offline_unknown', 'Offline: άγνωστο') : 'Offline: άγνωστο';
             }
         })();
 
