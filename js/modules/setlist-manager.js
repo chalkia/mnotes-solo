@@ -806,7 +806,10 @@ window.mNotes.ui.setlists = window.mNotes.ui.setlists || {};
                     const sArtist = (sourceSong.artist || '').trim().toLowerCase();
                     match = targetSongs.find(ts =>
                         String(ts.title || '').trim().toLowerCase() === sTitle &&
-                        ((!ts.artist && !sArtist) || (ts.artist && sArtist && String(ts.artist).trim().toLowerCase() === sArtist))
+                        String(ts.artist || '').trim().toLowerCase() === sArtist
+                    ) || targetSongs.find(ts =>
+                        String(ts.title || '').trim().toLowerCase() === sTitle &&
+                        (!sArtist || !String(ts.artist || '').trim())
                     );
                 }
             }

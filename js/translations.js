@@ -1445,7 +1445,15 @@ const TRANSLATIONS = {
         solo_backup_saved: "Backup saved ({songs} songs, {att} scores)",
         solo_backup_reminder: "Reminder: keep a backup (.mnotezip) from Settings.",
         solo_local_no_files: "No local files found.",
-        solo_attach_to_song: "Attach to song"
+        solo_attach_to_song: "Attach to song",
+        upload_err_invalid_type: "Unsupported file type ({ext}).",
+        upload_err_too_large: "The file is too large ({size} MB). Maximum allowed is {max} MB.",
+        upload_err_quota_exceeded: "Not enough storage space. Needed {needed} MB, available {available} MB.",
+        upload_err_quota_check: "Could not check available storage. Please try again.",
+        upload_err_server_rejected: "The server rejected the file (size or type).",
+        upload_err_failed: "Upload failed: {reason}",
+        upload_err_image_decode: "Could not read or compress the image.",
+        upload_err_login_required: "Please log in to upload files."
     },
 
     el: {
@@ -2877,7 +2885,15 @@ const TRANSLATIONS = {
         solo_backup_saved: "Αποθηκεύτηκε αντίγραφο ({songs} τραγούδια, {att} παρτιτούρες)",
         solo_backup_reminder: "Υπενθύμιση: κράτησε ένα αντίγραφο ασφαλείας (.mnotezip) από τις Ρυθμίσεις.",
         solo_local_no_files: "Δεν βρέθηκαν τοπικές παρτιτούρες.",
-        solo_attach_to_song: "Σύνδεση με το τραγούδι"
+        solo_attach_to_song: "Σύνδεση με το τραγούδι",
+        upload_err_invalid_type: "Μη επιτρεπτός τύπος αρχείου ({ext}).",
+        upload_err_too_large: "Το αρχείο είναι πολύ μεγάλο ({size} MB). Το μέγιστο επιτρεπτό είναι {max} MB.",
+        upload_err_quota_exceeded: "Δεν χωράει στον διαθέσιμο χώρο. Χρειάζονται {needed} MB, διαθέσιμα {available} MB.",
+        upload_err_quota_check: "Δεν ήταν δυνατός ο έλεγχος του διαθέσιμου χώρου. Δοκίμασε ξανά.",
+        upload_err_server_rejected: "Ο server απέρριψε το αρχείο (μέγεθος ή τύπος).",
+        upload_err_failed: "Αποτυχία μεταφόρτωσης: {reason}",
+        upload_err_image_decode: "Δεν ήταν δυνατή η ανάγνωση ή συμπίεση της εικόνας.",
+        upload_err_login_required: "Παρακαλώ συνδεθείτε για να ανεβάσετε αρχεία."
     }
 };
 

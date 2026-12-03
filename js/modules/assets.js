@@ -499,60 +499,52 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
         }
         if (typeof canUserPerform === 'function' && !canUserPerform('SAVE_ATTACHMENTS')) {
             if (typeof promptUpgrade === 'function') promptUpgrade(trAsset('ttl_save_files_upgrade', 'Αποθήκευση Αρχείων'));
-            inputElement.value = ""; 
-            return; 
+            inputElement.value = "";
+            return;
         }
 
         const file = inputElement.files[0];
         if (!file) return;
 
-        const limits = typeof getUserLimits === 'function' ? getUserLimits() : { storageLimitMB: 50 };
-        const fileSizeMB = file.size / (1024 * 1024);
-        
-        if (fileSizeMB > limits.storageLimitMB) {
-            showToast(trAsset('msg_file_too_large', 'Το αρχείο είναι πολύ μεγάλο ({size}MB). Το όριό σας είναι {limit}MB.')
-                .replace('{size}', fileSizeMB.toFixed(1))
-                .replace('{limit}', String(limits.storageLimitMB)), "error");
-            inputElement.value = ""; 
-            return;
+        const fileExt = file.name.includes('.') ? file.name.split('.').pop().toLowerCase() : '';
+        const currentType = assets.currentType || 'audio';
+
+        let uploadKindOpts;
+        if (currentType === 'audio') {
+            uploadKindOpts = { kind: 'audio' };
+        } else if (currentType === 'rhythm') {
+            uploadKindOpts = { kind: 'rhythm' };
+        } else {
+            const allowAbc = (typeof canUserPerform === 'function') ? canUserPerform('CREATE_ABC_SCORE') : true;
+            if (!allowAbc && fileExt === 'abc') {
+                showToast(t('msg_err_abc_pro_only', "Η προσθήκη αρχείων .abc διατίθεται στο mNotes Pro."), "error");
+                inputElement.value = '';
+                return;
+            }
+            uploadKindOpts = { allowedKinds: allowAbc ? ['image', 'pdf', 'abc'] : ['image', 'pdf'] };
         }
 
-        const fileExt = file.name.split('.').pop().toLowerCase();
-        const currentType = assets.currentType || 'audio';
-        
-        if (currentType === 'audio') {
-            const allowedAudio = ['mp3', 'wav', 'm4a', 'webm'];
-            if (!allowedAudio.includes(fileExt)) {
-                showToast(t('msg_err_format_audio', "⚠️ Μη υποστηριζόμενη μορφή. Παρακαλώ επιλέξτε MP3, WAV ή M4A."), "error");
-                inputElement.value = ''; return; 
+        // Προέλεγχος πολιτικής (τύπος + μέγεθος εισόδου) πριν τα UI prompts — χωρίς τον παλιό έλεγχο T6 «1 αρχείο > όριο»
+        try {
+            if (window.UploadManager && typeof window.UploadManager.validateUploadCandidate === 'function') {
+                window.UploadManager.validateUploadCandidate(file, uploadKindOpts);
             }
-        } else if (currentType === 'rhythm') {
-            if (fileExt !== 'mnr' && fileExt !== 'mnrythm') {
-                showToast(t('msg_err_format_rhythm', "⚠️ Παρακαλώ επιλέξτε ένα αρχείο ρυθμού mNotes (.mnr, .mnrythm)."), "error");
-                inputElement.value = ''; return; 
-            }
-        } else { 
-            const allowAbc = (typeof canUserPerform === 'function') ? canUserPerform('CREATE_ABC_SCORE') : true;
-            const allowedVisuals = allowAbc ? ['pdf', 'png', 'jpg', 'jpeg', 'abc', 'webp'] : ['pdf', 'png', 'jpg', 'jpeg', 'webp'];
-            if (!allowedVisuals.includes(fileExt)) {
-                showToast(fileExt === 'abc'
-                    ? t('msg_err_abc_pro_only', "Η προσθήκη αρχείων .abc διατίθεται στο mNotes Pro.")
-                    : t('msg_err_format_image_abc', "⚠️ Μη υποστηριζόμενη μορφή. Παρακαλώ επιλέξτε Εικόνα ή ABC."), "error");
-                inputElement.value = ''; return; 
-            }
+        } catch (_err) {
+            inputElement.value = '';
+            return;
         }
 
         const targetSongId = currentSongId;
         if (!targetSongId) { showToast(t('msg_select_song_first', "Επιλέξτε τραγούδι πρώτα! / Select a song first!")); inputElement.value = ""; return; }
 
         const assetType = assets.currentType;
-        const defaultName = file.name.replace(/\.[^/.]+$/, ""); 
-        
+        const defaultName = file.name.replace(/\.[^/.]+$/, "");
+
         let customTrackName = defaultName;
         let isShared = false;
 
         const canShare = currentGroupId !== 'personal' && roleCan('UPLOAD_SHARED_ASSET');
-        
+
         if (canShare) {
             const result = await window.mPrompt("Όνομα Αρχείου / File Name:", defaultName, {
                 label: "Κοινόχρηστο (ορατό σε όλη τη Μπάντα)",
@@ -565,7 +557,7 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
             customTrackName = await window.mPrompt("Όνομα Αρχείου / File Name:", defaultName);
             if (customTrackName === null) { inputElement.value = ""; return; }
         }
-        
+
         if (customTrackName.trim() === "") customTrackName = "Untitled Asset";
 
         _keepPendingScoreOnClose = true;
@@ -573,44 +565,27 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
         _keepPendingScoreOnClose = false;
         showToast(trAsset('msg_uploading_track', "Μεταφόρτωση '{name}'... Μπορείτε να συνεχίσετε την εργασία σας!").replace('{name}', customTrackName), "info");
 
-        const safeNameForStorage = customTrackName.replace(/[^a-zA-Z0-9]/g, '_');
-        const isAbcUpload = (assetType === 'visuals' && fileExt === 'abc');
-        const filename = isAbcUpload
-            ? `Score_${Date.now()}_${safeNameForStorage}.abc`
-            : `Asset_${Date.now()}_${safeNameForStorage}`;
-
         try {
-            const { error: uploadErr } = await supabaseClient.storage.from('audio_files').upload(`${currentUser.id}/${filename}`, file);
-            if (uploadErr) throw uploadErr;
+            const uploaded = await window.uploadAsset(file, {
+                ...uploadKindOpts,
+                customName: customTrackName,
+                groupId: isShared ? currentGroupId : null,
+                songId: targetSongId
+            });
 
-            const { data: { publicUrl } } = supabaseClient.storage.from('audio_files').getPublicUrl(`${currentUser.id}/${filename}`);
-
-            const insertQuery = supabaseClient
-                .from('user_assets')
-                .insert([{
-                    user_id: currentUser.id,
-                    group_id: isShared ? currentGroupId : null,
-                    custom_name: customTrackName,
-                    file_url: publicUrl,
-                    file_type: (assetType === 'visuals') ? (isAbcUpload ? 'score' : 'document') : assetType
-                }]);
-            const { data: insertedRows, error: dbErr } = (insertQuery && typeof insertQuery.select === 'function')
-                ? await insertQuery.select('id')
-                : await insertQuery;
-            if (dbErr) throw dbErr;
-
-            const insertedAssetId = Array.isArray(insertedRows) ? insertedRows[0]?.id : insertedRows?.id;
-            const effectiveAttachType = isAbcUpload ? 'score' : assetType;
-            await assets.processAttachment(targetSongId, effectiveAttachType, customTrackName, publicUrl, insertedAssetId);
+            const effectiveAttachType = (uploaded.kind === 'abc') ? 'score' : assetType;
+            await assets.processAttachment(targetSongId, effectiveAttachType, customTrackName, uploaded.publicUrl, uploaded.assetId);
             showToast(trAsset('msg_upload_attached_ok', "Επιτυχία! Το '{name}' συνδέθηκε στο τραγούδι.").replace('{name}', customTrackName));
         } catch (err) {
             if (window.mNotes && window.mNotes.ui && window.mNotes.ui.editor) {
                 window.mNotes.ui.editor._pendingScoreInsert = null;
             }
             console.error("[AssetManager] Αποτυχία Upload:", err);
-            showToast(t('msg_upload_failed_generic', "Αποτυχία Upload / Upload Failed: ") + err.message, "error");
+            if (!err || !err._handled) {
+                showToast(t('msg_upload_failed_generic', "Αποτυχία Upload / Upload Failed: ") + err.message, "error");
+            }
         } finally {
-            inputElement.value = ""; 
+            inputElement.value = "";
         }
     };
 
@@ -1797,7 +1772,6 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
         const durStr = formatMMSS(_recElapsedSecs);
 
         const assetLibraryName = `Mic Take ${takeNum} - ${s.title}`;
-        const filename = `Mic_${targetSongId}_Take${takeNum}_${Date.now()}.webm`;
 
         try {
             let publicUrl = '';
@@ -1816,22 +1790,16 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
                 publicUrl = `local://asset/${assetId}`;
                 setUploadPct(85);
             } else {
-                const { error } = await supabaseClient.storage.from('audio_files').upload(`${currentUser.id}/${filename}`, assets.currentRecordedBlob);
-                if (error) throw error;
-                setUploadPct(65);
-
-                const { data: { publicUrl: pUrl } } = supabaseClient.storage.from('audio_files').getPublicUrl(`${currentUser.id}/${filename}`);
-                publicUrl = pUrl;
-
-                const { error: dbErr } = await supabaseClient
-                    .from('user_assets')
-                    .insert([{
-                        user_id: currentUser.id,
-                        custom_name: assetLibraryName,
-                        file_url: publicUrl,
-                        file_type: 'audio'
-                    }]);
-                if (dbErr) console.warn("Asset Library Warning:", dbErr);
+                const recBlob = assets.currentRecordedBlob;
+                const recExt = (recBlob && recBlob.type && recBlob.type.toLowerCase().includes('mp4')) ? 'm4a' : 'webm';
+                const uploaded = await window.uploadAsset(recBlob, {
+                    kind: 'audio',
+                    filename: `${assetLibraryName}.${recExt}`,
+                    customName: assetLibraryName,
+                    songId: targetSongId,
+                    onProgress: (pct) => setUploadPct(pct >= 70 ? 90 : (pct >= 20 ? 65 : 25))
+                });
+                publicUrl = uploaded.publicUrl;
                 setUploadPct(90);
             }
 
@@ -1849,7 +1817,9 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
             showToast(t('msg_take_saved', "Take {num} Saved! ☁️").replace('{num}', takeNum));
         } catch (e) {
             console.error("Upload Error:", e);
-            showToast(t('msg_upload_error', "Upload Error: ") + (e && e.message ? e.message : e), "error");
+            if (!e || !e._handled) {
+                showToast(t('msg_upload_error', "Upload Error: ") + (e && e.message ? e.message : e), "error");
+            }
         } finally {
             assets.currentRecordedBlob = null;
             _recElapsedSecs = 0;

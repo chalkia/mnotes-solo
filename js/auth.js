@@ -431,49 +431,6 @@ function updateAuthUI(isLoggedIn) {
         }
     });
 }
-
-// --- ΓΕΝΙΚΗ ΣΥΝΑΡΤΗΣΗ UPLOAD (Για Ήχο, PDF, Εικόνες κλπ) ---
-async function uploadFileToCloud(fileBlob, filename, bucketName = 'user_assets') {
-    if (!currentUser) {
-        if (typeof showToast === 'function') {
-            showToast(_authTr('auto_msg_105', 'Παρακαλώ συνδεθείτε για να ανεβάσετε αρχεία!'), 'info');
-        }
-        openAuthModal('cloud');
-        return null;
-    }
-
-    // Το Λουκέτο του Πορτιέρη για τα συνημμένα
-    if (typeof canUserPerform === 'function' && !canUserPerform('SAVE_ATTACHMENTS')) {
-        if (typeof promptUpgrade === 'function') promptUpgrade('Cloud Storage');
-        return null;
-    }
-
-    showToast((typeof t === 'function' ? t('auto_msg_104', "Ανέβασμα αρχείου... ☁️") : "Ανέβασμα αρχείου... ☁️"));
-
-    // Αποθηκεύουμε τα αρχεία στον ατομικό φάκελο του χρήστη
-    const filePath = `${currentUser.id}/${filename}`;
-    
-    // Ανεβάζουμε στο δυναμικό Bucket (προεπιλογή: user_assets)
-    const { data, error } = await supabaseClient.storage
-        .from(bucketName)
-        .upload(filePath, fileBlob, {
-            cacheControl: '3600',
-            upsert: true
-        });
-
-    if (error) {
-        alert(t('msg_upload_failed2', "Το ανέβασμα απέτυχε: ") + error.message);
-        console.error(error);
-        return null;
-    }
-
-    // Παίρνουμε το Public Link
-    const { data: urlData } = supabaseClient.storage
-        .from(bucketName)
-        .getPublicUrl(filePath);
-
-    return urlData.publicUrl;
-}
 // --- OAUTH LOGINS (Google, Apple, Facebook, Spotify) ---
 // Μία έξυπνη συνάρτηση για όλους τους παρόχους
 async function loginWith(providerName) {

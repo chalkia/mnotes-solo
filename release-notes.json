@@ -2,6 +2,40 @@
   "_comment": "Σημειώσεις έκδοσης, ΟΡΑΤΕΣ ΣΤΟΝ ΧΡΗΣΤΗ / User-facing Release Notes. Νεότερη έκδοση πρώτη / Newest first. type: new | fix | improved",
   "releases": [
     {
+      "version": "2.8.17",
+      "date": "2026-12-03",
+      "title": {
+        "el": "Ενιαίο & οικονομικό ανέβασμα αρχείων (mNotes & mStudio)",
+        "en": "Unified, space-saving file uploads (mNotes & mStudio)"
+      },
+      "items": [
+        {
+          "type": "improved",
+          "editions": ["pro"],
+          "text": {
+            "el": "Οι φωτογραφίες παρτιτούρας συμπιέζονται πλέον με τον ίδιο τρόπο από το mNotes και το mStudio (έως 1600 px JPEG), εξοικονομώντας χώρο και δεδομένα, ενώ το mStudio δέχεται πλέον PDF (έως 10 MB), ήχο, παρτιτούρες .abc και ρυθμούς .mnr.",
+            "en": "Score photos are now compressed identically from mNotes and mStudio (up to 1600 px JPEG) to save storage and data, and mStudio now accepts PDFs (up to 10 MB), audio, .abc scores, and .mnr rhythms."
+          }
+        },
+        {
+          "type": "improved",
+          "editions": ["pro"],
+          "text": {
+            "el": "Πριν από κάθε ανέβασμα ελέγχεται ο συνολικός διαθέσιμος χώρος του λογαριασμού σας με καθαρά μηνύματα όταν δεν χωράει ή απορριφθεί από τον server, και οι διορθώσεις σε παρτιτούρες ABC ή ρυθμούς ανανεώνονται γρηγορότερα στις συσκευές.",
+            "en": "Your total remaining storage quota is now verified before every upload with clear messages for limits or rejections, and edits to existing ABC scores or rhythms refresh faster across devices."
+          }
+        },
+        {
+          "type": "fix",
+          "editions": ["pro"],
+          "text": {
+            "el": "Το Band Sync και η μεταφορά λίστας αναγνωρίζουν πλέον σωστά κοινά τραγούδια με ίδιο τίτλο όταν λείπει ο καλλιτέχνης από τη μία πλευρά.",
+            "en": "Band Sync and setlist transfer now properly match songs with the same title when the artist field is empty on one side."
+          }
+        }
+      ]
+    },
+    {
       "version": "2.8.16",
       "date": "2026-12-03",
       "title": {

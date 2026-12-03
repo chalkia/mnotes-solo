@@ -286,8 +286,8 @@
     function artistsCompatible(a, b) {
         var normA = String(a || '').trim().toLowerCase();
         var normB = String(b || '').trim().toLowerCase();
-        if (!normA && !normB) return true;
-        return Boolean(normA && normB && normA === normB);
+        if (!normA || !normB) return true;
+        return normA === normB;
     }
 
     /**
@@ -330,16 +330,27 @@
             }
         }
 
-        // 3. Title + compatible artist fallback
+        // 3. Title + compatible artist fallback (2 περάσματα: 1) ίδιος artist, 2) κενός στη μία πλευρά)
         var sTitle = String(sourceSong.title || '').trim().toLowerCase();
         if (sTitle) {
+            var sArtist = String(sourceSong.artist || '').trim().toLowerCase();
+            var oneEmptyCandidate = null;
             for (var k = 0; k < candidates.length; k++) {
                 var c3 = candidates[k];
                 if (!c3) continue;
                 var c3Title = String(c3.title || '').trim().toLowerCase();
-                if (c3Title === sTitle && artistsCompatible(sourceSong.artist, c3.artist)) {
+                if (c3Title !== sTitle) continue;
+                var c3Artist = String(c3.artist || '').trim().toLowerCase();
+                if (!artistsCompatible(sArtist, c3Artist)) continue;
+                if (sArtist === c3Artist) {
                     return { match: c3, matchedBy: 'title' };
                 }
+                if (!oneEmptyCandidate) {
+                    oneEmptyCandidate = c3;
+                }
+            }
+            if (oneEmptyCandidate) {
+                return { match: oneEmptyCandidate, matchedBy: 'title' };
             }
         }
 
