@@ -787,24 +787,28 @@ window.mNotes.ui.setlists = window.mNotes.ui.setlists || {};
             const sourceSong = library.find(s => s.id === songId);
 
             if (!sourceSong) continue; // Αν λείπει τοπικά, το προσπερνάμε απλά
-            const masterId = sourceSong.parent_id || sourceSong.id;
-            const migratedOrigId = sourceSong.migrated_from && sourceSong.migrated_from.original_song_id;
 
             // --- Βήμα 2: Εύρεση στον προορισμό (DNA / migrated_from / Fallback τίτλου+καλλιτέχνη) ---
-            let match = targetSongs.find(ts =>
-                ts.id === masterId ||
-                ts.parent_id === masterId ||
-                (migratedOrigId && (ts.id === migratedOrigId || ts.parent_id === migratedOrigId)) ||
-                (ts.migrated_from && (ts.migrated_from.original_song_id === masterId || ts.migrated_from.original_song_id === sourceSong.id))
-            );
-
-            if (!match && sourceSong.title) {
-                const sTitle = sourceSong.title.trim().toLowerCase();
-                const sArtist = (sourceSong.artist || '').trim().toLowerCase();
+            let match = (typeof window.matchSongPair === 'function')
+                ? window.matchSongPair(sourceSong, targetSongs)
+                : null;
+            if (!match && typeof window.matchSongPair !== 'function') {
+                const masterId = sourceSong.parent_id || sourceSong.id;
+                const migratedOrigId = sourceSong.migrated_from && sourceSong.migrated_from.original_song_id;
                 match = targetSongs.find(ts =>
-                    String(ts.title || '').trim().toLowerCase() === sTitle &&
-                    ((!ts.artist && !sArtist) || (ts.artist && sArtist && String(ts.artist).trim().toLowerCase() === sArtist))
+                    ts.id === masterId ||
+                    ts.parent_id === masterId ||
+                    (migratedOrigId && (ts.id === migratedOrigId || ts.parent_id === migratedOrigId)) ||
+                    (ts.migrated_from && (ts.migrated_from.original_song_id === masterId || ts.migrated_from.original_song_id === sourceSong.id))
                 );
+                if (!match && sourceSong.title) {
+                    const sTitle = sourceSong.title.trim().toLowerCase();
+                    const sArtist = (sourceSong.artist || '').trim().toLowerCase();
+                    match = targetSongs.find(ts =>
+                        String(ts.title || '').trim().toLowerCase() === sTitle &&
+                        ((!ts.artist && !sArtist) || (ts.artist && sArtist && String(ts.artist).trim().toLowerCase() === sArtist))
+                    );
+                }
             }
 
             if (!match) {
@@ -881,7 +885,20 @@ window.mNotes.ui.setlists = window.mNotes.ui.setlists || {};
                     showMStudioBtn: isProMStudio,
                     onOpenMStudio: () => {
                         if (typeof window.openMStudioSafe === 'function') {
-                            window.openMStudioSafe({ view: 'auditor', tab: 'bandsync', setlistId: currentSetlistName });
+                            const handoffBandId = isPersonalTarget ? currentGroupId : dbTargetGroupId;
+                            const handoffSongIds = (sourceList.songs || [])
+                                .map(raw => (typeof raw === 'object' ? raw.id : raw))
+                                .filter(Boolean);
+                            window.openMStudioSafe({
+                                view: 'auditor',
+                                tab: 'bandsync',
+                                setlistId: currentSetlistName,
+                                handoff: {
+                                    setlistName: currentSetlistName,
+                                    bandId: handoffBandId,
+                                    songIds: handoffSongIds
+                                }
+                            });
                         } else if (typeof openMStudio === 'function') {
                             openMStudio({ view: 'auditor', tab: 'bandsync', setlistId: currentSetlistName });
                         } else {

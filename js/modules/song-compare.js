@@ -274,12 +274,114 @@
         return false;
     }
 
+    function getMigratedOrigId(song) {
+        if (!song || !song.migrated_from) return null;
+        var mf = song.migrated_from;
+        if (typeof mf === 'string') {
+            try { mf = JSON.parse(mf); } catch (_e) { return null; }
+        }
+        return (mf && typeof mf === 'object' && mf.original_song_id) ? mf.original_song_id : null;
+    }
+
+    function artistsCompatible(a, b) {
+        var normA = String(a || '').trim().toLowerCase();
+        var normB = String(b || '').trim().toLowerCase();
+        if (!normA && !normB) return true;
+        return Boolean(normA && normB && normA === normB);
+    }
+
+    /**
+     * Finds the matching song in `candidates` using strict transfer priority:
+     * 1) DNA (id / parent_id via masterId = parent_id || id)
+     * 2) migrated_from.original_song_id
+     * 3) trimmed lowercase title + compatible artist
+     * Never pairs songs solely by text/chord similarity.
+     */
+    function matchSongPairWithMeta(sourceSong, candidates) {
+        if (!sourceSong || !Array.isArray(candidates) || candidates.length === 0) {
+            return { match: null, matchedBy: null };
+        }
+        var sourceId = sourceSong.id || sourceSong._id || null;
+        var masterId = sourceSong.parent_id || sourceId;
+        var srcOrigId = getMigratedOrigId(sourceSong);
+
+        // 1. DNA match (id / parent_id)
+        if (masterId || sourceId) {
+            for (var i = 0; i < candidates.length; i++) {
+                var c1 = candidates[i];
+                if (!c1) continue;
+                var c1Id = c1.id || c1._id || null;
+                if ((masterId && (c1Id === masterId || c1.parent_id === masterId)) ||
+                    (sourceId && c1.parent_id === sourceId)) {
+                    return { match: c1, matchedBy: 'dna' };
+                }
+            }
+        }
+
+        // 2. migrated_from match
+        for (var j = 0; j < candidates.length; j++) {
+            var c2 = candidates[j];
+            if (!c2) continue;
+            var c2Id = c2.id || c2._id || null;
+            var dstOrigId = getMigratedOrigId(c2);
+            if ((srcOrigId && (c2Id === srcOrigId || c2.parent_id === srcOrigId)) ||
+                (dstOrigId && ((masterId && dstOrigId === masterId) || (sourceId && dstOrigId === sourceId)))) {
+                return { match: c2, matchedBy: 'migrated_from' };
+            }
+        }
+
+        // 3. Title + compatible artist fallback
+        var sTitle = String(sourceSong.title || '').trim().toLowerCase();
+        if (sTitle) {
+            for (var k = 0; k < candidates.length; k++) {
+                var c3 = candidates[k];
+                if (!c3) continue;
+                var c3Title = String(c3.title || '').trim().toLowerCase();
+                if (c3Title === sTitle && artistsCompatible(sourceSong.artist, c3.artist)) {
+                    return { match: c3, matchedBy: 'title' };
+                }
+            }
+        }
+
+        return { match: null, matchedBy: null };
+    }
+
+    function matchSongPair(sourceSong, candidates) {
+        return matchSongPairWithMeta(sourceSong, candidates).match;
+    }
+
+    /**
+     * Classifies a single (bandSong, band) entry against personalSongs:
+     * - 'band_only'   if matchSongPair returns null
+     * - 'synced'      if match found and songContentEquivalent(bandSong, match) is true
+     * - 'out_of_sync' otherwise, with age ('newer' | 'older' | null) from updated_at
+     */
+    function classifyBandSyncItem(bandSong, personalSongs) {
+        var found = matchSongPairWithMeta(bandSong, personalSongs);
+        if (!found.match) {
+            return { status: 'band_only', match: null, matchedBy: null, age: null };
+        }
+        if (songContentEquivalent(bandSong, found.match)) {
+            return { status: 'synced', match: found.match, matchedBy: found.matchedBy, age: null };
+        }
+        var bandTs = Date.parse((bandSong && bandSong.updated_at) || '');
+        var persTs = Date.parse((found.match && found.match.updated_at) || '');
+        var age = null;
+        if (Number.isFinite(bandTs) && Number.isFinite(persTs) && bandTs !== persTs) {
+            age = bandTs > persTs ? 'newer' : 'older';
+        }
+        return { status: 'out_of_sync', match: found.match, matchedBy: found.matchedBy, age: age };
+    }
+
     var api = {
         CHORD_RX_STR: CHORD_RX_STR,
         normalizeChordMarkup: normalizeChordMarkup,
         canonicalizeChord: canonicalizeChord,
         extractFieldTokens: extractFieldTokens,
-        songContentEquivalent: songContentEquivalent
+        songContentEquivalent: songContentEquivalent,
+        matchSongPairWithMeta: matchSongPairWithMeta,
+        matchSongPair: matchSongPair,
+        classifyBandSyncItem: classifyBandSyncItem
     };
 
     root.mNotes = root.mNotes || {};
@@ -288,6 +390,9 @@
     root.MNOTES_CHORD_RX_STR = CHORD_RX_STR;
     root.normalizeChordMarkup = normalizeChordMarkup;
     root.songContentEquivalent = songContentEquivalent;
+    root.matchSongPairWithMeta = matchSongPairWithMeta;
+    root.matchSongPair = matchSongPair;
+    root.classifyBandSyncItem = classifyBandSyncItem;
 
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = api;

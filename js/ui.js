@@ -34,6 +34,19 @@ window.openMStudioSafe = function(opts) {
         const tab = typeof o.tab === 'string' ? o.tab.trim().toLowerCase() : '';
         if (view === 'auditor' && tab && ALLOWED_AUDITOR_TABS.has(tab)) {
             qp.set('tab', tab);
+            if (tab === 'bandsync' && o.handoff && typeof o.handoff === 'object' && Array.isArray(o.handoff.songIds)) {
+                try {
+                    const payload = {
+                        kind: 'setlist_transfer',
+                        setlistName: String(o.handoff.setlistName || ''),
+                        bandId: o.handoff.bandId || null,
+                        songIds: o.handoff.songIds.map(String),
+                        createdAt: Date.now()
+                    };
+                    localStorage.setItem('mnotes_mstudio_handoff_v1', JSON.stringify(payload));
+                    qp.set('handoff', '1');
+                } catch (_err) { /* ιδιωτική περιήγηση */ }
+            }
         }
         url = 'mstudio.html?' + qp.toString();
     }
