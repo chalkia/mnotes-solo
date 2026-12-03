@@ -1035,22 +1035,14 @@ window.mNotes.ui.setlists = window.mNotes.ui.setlists || {};
                 }
             }
 
-            const songTotal = targetSongIds.length;
             let succMsg;
-            if (copiedCount > 0) {
-                succMsg = t('msg_transfer_success_with_new', 'Μεταφέρθηκαν {n} τραγούδια (από τα οποία {k} νέα) και η λίστα «{list}» → {target}')
-                    .replace('{n}', String(songTotal))
-                    .replace('{k}', String(copiedCount))
-                    .replace('{list}', currentSetlistName)
-                    .replace('{target}', targetLabel);
+            if (copiedCount === 0) {
+                succMsg = t('msg_setlist_transfer_done', 'Ολοκληρώθηκε η μεταφορά της λίστας.');
+            } else if (copiedCount === 1) {
+                succMsg = t('msg_setlist_transfer_done_one', 'Ολοκληρώθηκε η μεταφορά της λίστας. Αντιγράφηκε 1 νέο τραγούδι.');
             } else {
-                const succTpl = songTotal === 1
-                    ? t('msg_transfer_success_one', 'Μεταφέρθηκε 1 τραγούδι και η λίστα «{list}» → {target}')
-                    : t('msg_transfer_success_many', 'Μεταφέρθηκαν {n} τραγούδια και η λίστα «{list}» → {target}');
-                succMsg = succTpl
-                    .replace('{n}', String(songTotal))
-                    .replace('{list}', currentSetlistName)
-                    .replace('{target}', targetLabel);
+                succMsg = t('msg_setlist_transfer_done_many', 'Ολοκληρώθηκε η μεταφορά της λίστας. Αντιγράφηκαν {k} νέα τραγούδια.')
+                    .replace('{k}', String(copiedCount));
             }
             showToast(succMsg, "success");
         } catch (err) {
