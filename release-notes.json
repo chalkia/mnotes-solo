@@ -2,6 +2,40 @@
   "_comment": "Σημειώσεις έκδοσης, ΟΡΑΤΕΣ ΣΤΟΝ ΧΡΗΣΤΗ / User-facing Release Notes. Νεότερη έκδοση πρώτη / Newest first. type: new | fix | improved",
   "releases": [
     {
+      "version": "2.8.18",
+      "date": "2026-12-05",
+      "title": {
+        "el": "Νέα Διαχείριση Αρχείων Cloud στο mStudio (.zip, προεπισκόπηση & φίλτρα)",
+        "en": "Redesigned mStudio Cloud File Manager (.zip, preview & filters)"
+      },
+      "items": [
+        {
+          "type": "new",
+          "editions": ["pro"],
+          "text": {
+            "el": "Νέα οθόνη Αρχείων Cloud στο mStudio με μπάρα διαθέσιμου χώρου, μέγεθος ανά αρχείο, έξυπνα φίλτρα (Θέση, Χρήση, Ιδιοκτησία, Ταξινόμηση) που απομνημονεύονται και προσαρμοσμένη προβολή για κινητό (400 px).",
+            "en": "New mStudio Cloud File Manager with live storage quota bar, per-file sizes, persistent filters (Location, Usage, Ownership, Sort), and dedicated mobile layout."
+          }
+        },
+        {
+          "type": "new",
+          "editions": ["pro"],
+          "text": {
+            "el": "Πλαϊνή προεπισκόπηση (εικόνες, PDF, ήχος, ABC, ρυθμοί) με ζωντανή λίστα τραγουδιών για άμεση σύνδεση/αποσύνδεση, πολλαπλό ανέβασμα με προορισμό πριν την αποστολή, μαζικό κατέβασμα σε .zip, μεταφορά Προσωπικά ↔ Μπάντα και μετονομασία με συγχρονισμό παρτιτουρών !score.",
+            "en": "Side preview (images, PDF, audio, ABC, rhythms) with inline song linking checklist, multi-file upload with pre-upload destination choice, bulk .zip download, Personal ↔ Band moves, and file renaming synced to !score directives."
+          }
+        },
+        {
+          "type": "improved",
+          "editions": ["pro"],
+          "text": {
+            "el": "Ασφαλέστερη διαγραφή: εντοπίζονται όλες οι συνδέσεις σε τραγούδια και παρτιτούρες !score, επιτρέπεται διαγραφή μόνο για ελεύθερα αρχεία και προσφέρεται καθοδηγούμενη αποσύνδεση από το «Πού χρησιμοποιείται».",
+            "en": "Safer file deletion: detects all song attachments, recordings, rhythms, overrides and !score references, allows deleting only unlinked files, and offers guided unlinking in \"Where it is used\"."
+          }
+        }
+      ]
+    },
+    {
       "version": "2.8.17",
       "date": "2026-12-03",
       "title": {

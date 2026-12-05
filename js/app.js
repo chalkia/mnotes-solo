@@ -70,6 +70,16 @@ window.addEventListener('load', function() {
         window.history.replaceState({}, document.title, window.location.pathname);
     }
 
+    const songParam = urlParams.get('song');
+    const groupParam = urlParams.get('group');
+    if (songParam) {
+        safeSetLocal('mnotes_last_song', songParam);
+        if (groupParam) {
+            safeSetLocal('mnotes_app_state', JSON.stringify({ groupId: groupParam }));
+        }
+        window.history.replaceState({}, document.title, window.location.pathname);
+    }
+
     if (inviteId || joinCode || authParam === 'true') {
         (async () => {
             try {

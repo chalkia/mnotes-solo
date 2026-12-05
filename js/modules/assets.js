@@ -276,18 +276,37 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
             });
             actionsDiv.appendChild(dlBtn);
 
-            const canDelete = Boolean(asset.is_local_solo) || (typeof currentUser !== 'undefined' && currentUser && asset.user_id === currentUser.id) || (typeof roleCan === 'function' && roleCan('DELETE_LIBRARY_ASSET'));
-            if (canDelete) {
+            const knownSongs = collectAmKnownSongs();
+            const usageSongs = (typeof window.getAssetUsageSongs === 'function')
+                ? window.getAssetUsageSongs(asset, knownSongs, [])
+                : [];
+            const mutPerm = (typeof window.getAssetMutationPermission === 'function')
+                ? window.getAssetMutationPermission(asset, currentUser ? currentUser.id : null)
+                : { allowed: (typeof currentUser !== 'undefined' && currentUser && asset.user_id === currentUser.id) || (typeof roleCan === 'function' && roleCan('DELETE_LIBRARY_ASSET')), reason: 'legacy' };
+            const canSeeDelete = Boolean(asset.is_local_solo) || (mutPerm && mutPerm.allowed) || (mutPerm && mutPerm.reason === 'rls_maestro_pending') || (typeof roleCan === 'function' && roleCan('DELETE_LIBRARY_ASSET'));
+
+            if (canSeeDelete) {
                 const delBtn = document.createElement('button');
                 delBtn.type = 'button';
                 delBtn.className = 'play-mini-btn am-btn-outline';
-                delBtn.style.cssText = 'color: #dc3545; border-color: #dc3545;';
-                delBtn.title = trAsset('btn_delete_permanent', 'Οριστική Διαγραφή');
                 delBtn.innerHTML = '<i class="fas fa-trash"></i>';
-                delBtn.addEventListener('click', (e) => {
-                    e.stopPropagation();
-                    assets.deleteFromLibrary(asset.id, asset.file_url, asset.custom_name || '');
-                });
+                if (usageSongs.length > 0) {
+                    delBtn.disabled = true;
+                    delBtn.style.cssText = 'color: #dc3545; border-color: #dc3545; opacity: 0.35; cursor: not-allowed;';
+                    delBtn.title = trAsset('msg_asset_in_use_delete_blocked', 'Το αρχείο χρησιμοποιείται σε {n} τραγούδια. Αποσύνδεσέ το πρώτα από τα τραγούδια για να διαγραφεί.')
+                        .replace('{n}', String(usageSongs.length));
+                } else if (mutPerm && !mutPerm.allowed) {
+                    delBtn.disabled = true;
+                    delBtn.style.cssText = 'color: #dc3545; border-color: #dc3545; opacity: 0.35; cursor: not-allowed;';
+                    delBtn.title = mutPerm.message || trAsset('asset_perm_denied', 'Μόνο ο δημιουργός ή ο ιδιοκτήτης της μπάντας');
+                } else {
+                    delBtn.style.cssText = 'color: #dc3545; border-color: #dc3545;';
+                    delBtn.title = trAsset('btn_delete_permanent', 'Οριστική Διαγραφή');
+                    delBtn.addEventListener('click', (e) => {
+                        e.stopPropagation();
+                        assets.deleteFromLibrary(asset.id, asset.file_url, asset.custom_name || '');
+                    });
+                }
                 actionsDiv.appendChild(delBtn);
             }
 
@@ -677,25 +696,65 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
         return true;
     };
 
+    function collectAmKnownSongs() {
+        const byId = new Map();
+        const add = (s) => {
+            if (s && s.id && !s.is_deleted && s.id !== '__hidden_assets__') {
+                byId.set(String(s.id), s);
+            }
+        };
+        try {
+            if (typeof library !== 'undefined' && Array.isArray(library)) library.forEach(add);
+            const pRaw = localStorage.getItem('mnotes_data');
+            if (pRaw) {
+                const pArr = JSON.parse(pRaw);
+                if (Array.isArray(pArr)) pArr.forEach(add);
+            }
+            for (let i = 0; i < localStorage.length; i++) {
+                const k = localStorage.key(i);
+                if (k && k.indexOf('mnotes_band_') === 0) {
+                    const bRaw = localStorage.getItem(k);
+                    if (bRaw) {
+                        const bArr = JSON.parse(bRaw);
+                        if (Array.isArray(bArr)) bArr.forEach(add);
+                    }
+                }
+            }
+        } catch (_) {}
+        return Array.from(byId.values());
+    }
+
     assets.deleteFromLibrary = async function(assetId, fileUrl, assetName) {
         if (typeof window.soloDeleteFromLibrary === 'function') {
             return window.soloDeleteFromLibrary(assetId, fileUrl, assetName);
         }
-        let confirmMsg = trAsset('msg_delete_from_library_confirm', 'Διαγραφή του "{name}" (Μεταφορά στον κάδο);').replace('{name}', assetName);
-        if (typeof window.formatLinkedSongsDeleteWarning === 'function') {
-            let allLocalSongs = [];
-            try {
-                if (typeof library !== 'undefined' && Array.isArray(library)) allLocalSongs = allLocalSongs.concat(library);
-                const pRaw = localStorage.getItem('mnotes_data');
-                if (pRaw) allLocalSongs = allLocalSongs.concat(JSON.parse(pRaw) || []);
-                if (typeof currentGroupId !== 'undefined' && currentGroupId && currentGroupId !== 'personal') {
-                    const bRaw = localStorage.getItem(`mnotes_band_${currentGroupId}`);
-                    if (bRaw) allLocalSongs = allLocalSongs.concat(JSON.parse(bRaw) || []);
-                }
-            } catch (_) {}
-            const dedup = Array.from(new Map(allLocalSongs.filter(s => s && s.id).map(s => [s.id, s])).values());
-            confirmMsg = window.formatLinkedSongsDeleteWarning({ id: assetId, file_url: fileUrl, custom_name: assetName }, dedup, []);
+        const assetObj = _amCachedAssets.find(a => a && a.id === assetId)
+            || { id: assetId, file_url: fileUrl, custom_name: assetName };
+        const uid = (typeof currentUser !== 'undefined' && currentUser) ? currentUser.id : null;
+
+        if (typeof window.getAssetMutationPermission === 'function') {
+            const mutPerm = window.getAssetMutationPermission(assetObj, uid);
+            if (mutPerm && !mutPerm.allowed) {
+                showToast(mutPerm.message || trAsset('asset_perm_denied', 'Μόνο ο δημιουργός ή ο ιδιοκτήτης της μπάντας'), 'warning');
+                return;
+            }
         }
+
+        const dedup = collectAmKnownSongs();
+        const usageSongs = (typeof window.getAssetUsageSongs === 'function')
+            ? window.getAssetUsageSongs(assetObj, dedup, [])
+            : [];
+        if (usageSongs.length > 0) {
+            const titlesPreview = usageSongs.slice(0, 5).map(u => `• ${u.title}`).join('\n');
+            const msg = trAsset('msg_asset_in_use_delete_blocked', 'Το αρχείο χρησιμοποιείται σε {n} τραγούδια. Αποσύνδεσέ το πρώτα από τα τραγούδια για να διαγραφεί.')
+                .replace('{n}', String(usageSongs.length))
+                + (titlesPreview ? `\n\n${titlesPreview}` : '');
+            if (window.mDialog?.alert) await window.mDialog.alert({ tone: 'warning', message: msg });
+            else showToast(msg, 'warning');
+            return;
+        }
+
+        const confirmMsg = trAsset('msg_delete_from_library_confirm', 'Διαγραφή του "{name}" (Μεταφορά στον κάδο);').replace('{name}', assetName || assetObj.custom_name || '');
         if (!(await window.mConfirm(confirmMsg, true))) return;
 
         try {
@@ -705,11 +764,20 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
 
             // Ελευθέρωση χώρου. Κοινή συνάρτηση με το mStudio (js/asset-manager.js)
             // ώστε οι δύο διαδρομές διαγραφής να μην αποκλίνουν ποτέ.
+            let rmRes = null;
             if (typeof window.removeOrphanStorageFile === 'function') {
-                await window.removeOrphanStorageFile(fileUrl, currentUser ? currentUser.id : null);
+                rmRes = await window.removeOrphanStorageFile(fileUrl, uid, {
+                    asset: assetObj,
+                    songs: dedup,
+                    overrides: []
+                });
             }
 
-            showToast(t('msg_file_removed', "Το αρχείο αφαιρέθηκε."));
+            if (rmRes && rmRes.removed) {
+                showToast(t('msg_file_removed', "Το αρχείο αφαιρέθηκε."));
+            } else {
+                showToast(t('msg_asset_removed_storage_pending', 'Το αρχείο αφαιρέθηκε από τη λίστα· ο χώρος θα ελευθερωθεί σε επόμενη ενημέρωση'));
+            }
             assets.loadUserAssets(assets.currentType);
         } catch (err) {
             console.error("Delete error:", err);

@@ -1453,7 +1453,11 @@ const TRANSLATIONS = {
         upload_err_server_rejected: "The server rejected the file (size or type).",
         upload_err_failed: "Upload failed: {reason}",
         upload_err_image_decode: "Could not read or compress the image.",
-        upload_err_login_required: "Please log in to upload files."
+        upload_err_login_required: "Please log in to upload files.",
+        msg_asset_removed_storage_pending: "File removed from list; storage space will be freed in a future update.",
+        msg_asset_in_use_delete_blocked: "This file is used in {n} song(s). Unlink it first before deleting.",
+        asset_perm_maestro_soon: "Will be enabled soon",
+        asset_perm_denied: "Only the uploader or band owner"
     },
 
     el: {
@@ -2893,7 +2897,11 @@ const TRANSLATIONS = {
         upload_err_server_rejected: "Ο server απέρριψε το αρχείο (μέγεθος ή τύπος).",
         upload_err_failed: "Αποτυχία μεταφόρτωσης: {reason}",
         upload_err_image_decode: "Δεν ήταν δυνατή η ανάγνωση ή συμπίεση της εικόνας.",
-        upload_err_login_required: "Παρακαλώ συνδεθείτε για να ανεβάσετε αρχεία."
+        upload_err_login_required: "Παρακαλώ συνδεθείτε για να ανεβάσετε αρχεία.",
+        msg_asset_removed_storage_pending: "Το αρχείο αφαιρέθηκε από τη λίστα· ο χώρος θα ελευθερωθεί σε επόμενη ενημέρωση",
+        msg_asset_in_use_delete_blocked: "Το αρχείο χρησιμοποιείται σε {n} τραγούδια. Αποσύνδεσέ το πρώτα από τα τραγούδια για να διαγραφεί.",
+        asset_perm_maestro_soon: "Θα ενεργοποιηθεί σύντομα",
+        asset_perm_denied: "Μόνο ο δημιουργός ή ο ιδιοκτήτης της μπάντας"
     }
 };
 
