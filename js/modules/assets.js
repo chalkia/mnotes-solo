@@ -626,9 +626,9 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
         showToast(trAsset('msg_attached_file_ok', "Το αρχείο '{name}' συνδέθηκε επιτυχώς!").replace('{name}', assetName));
     };
 
-    assets.processAttachment = async function(targetSongId, type, name, url, assetId) {
+    assets.processAttachment = async function(targetSongId, type, name, url, assetId, extraMeta) {
         const targetSong = library.find(x => x.id === targetSongId);
-        if (!targetSong) return;
+        if (!targetSong) return false;
 
         const txtBpm = document.getElementById('txtBpm');
         let currentBpm = (txtBpm && parseInt(txtBpm.value, 10)) || 100;
@@ -645,6 +645,7 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
 
         const newAssetObj = { id: Date.now(), name: name, url: url, date: Date.now(), bpm: currentBpm };
         if (assetId) newAssetObj.asset_id = assetId;
+        if (extraMeta && typeof extraMeta === 'object') Object.assign(newAssetObj, extraMeta);
         const cleanU = cleanAssetUrl(url);
         const alreadyHasUrl = (arr) => Array.isArray(arr) && arr.some(x => cleanAssetUrl(typeof x === 'string' ? x : x?.url) === cleanU);
        
@@ -653,8 +654,13 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
             if (alreadyHasUrl(targetSong.recordings)) return false;
             targetSong.recordings.push(newAssetObj);
             
-            if (typeof addRecordingToCurrentSong === 'function' && targetSongId === currentSongId) {
-                 await addRecordingToCurrentSong(newAssetObj);
+            const isSoloEdition = (typeof window.currentEdition === 'function' && window.currentEdition() === 'solo');
+            if (!isSoloEdition && typeof addRecordingToCurrentSong === 'function' && targetSongId === currentSongId) {
+                 const recSaveRes = await addRecordingToCurrentSong(newAssetObj);
+                 if (recSaveRes && recSaveRes.ok === false) {
+                     targetSong.recordings = targetSong.recordings.filter(r => r && r.id !== newAssetObj.id);
+                     return recSaveRes;
+                 }
             } else {
                  if(typeof saveSong === 'function') saveSong(targetSong);
             }
@@ -1662,6 +1668,9 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
         }
 
         try {
+            if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function' || typeof MediaRecorder === 'undefined') {
+                throw new Error(t('msg_mic_unsupported', 'Η εγγραφή μικροφώνου δεν υποστηρίζεται ή έχει αποκλειστεί σε αυτόν τον περιηγητή.'));
+            }
             if (_recPreviewUrl) {
                 try { URL.revokeObjectURL(_recPreviewUrl); } catch (_) {}
                 _recPreviewUrl = '';
@@ -1713,6 +1722,16 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
             assets.mediaRecorder.ondataavailable = event => {
                 if (event && event.data && event.data.size > 0) assets.audioChunks.push(event.data);
             };
+            assets.mediaRecorder.onerror = ev => {
+                teardownRecordingHardware();
+                assets.audioChunks = [];
+                assets.currentRecordedBlob = null;
+                if (timer) timer.textContent = '00:00';
+                setRecStateUi('idle');
+                const errText = t('msg_mic_error', 'Microphone Error: ') + (ev?.error?.message || 'Recording failed');
+                if (window.mDialog && typeof window.mDialog.alert === 'function') window.mDialog.alert({ message: errText, tone: 'error' });
+                else if (typeof showToast === 'function') showToast(errText, 'error');
+            };
             assets.mediaRecorder.onstop = () => {
                 teardownRecordingHardware();
                 if (_suppressPostRecOnStop) {
@@ -1720,6 +1739,15 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
                     assets.audioChunks = [];
                     assets.currentRecordedBlob = null;
                     setRecStateUi('idle');
+                    return;
+                }
+                if (!assets.audioChunks || assets.audioChunks.length === 0) {
+                    assets.currentRecordedBlob = null;
+                    if (timer) timer.textContent = '00:00';
+                    setRecStateUi('idle');
+                    if (typeof showToast === 'function') {
+                        showToast(t('msg_rec_empty', 'Δεν καταγράφηκε ήχος. Έλεγξε το μικρόφωνο και δοκίμασε ξανά.'), 'warning');
+                    }
                     return;
                 }
                 assets.currentRecordedBlob = new Blob(assets.audioChunks, { type: 'audio/webm' });
@@ -1744,8 +1772,10 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
             }, 250);
         } catch (err) {
             teardownRecordingHardware();
+            if (timer) timer.textContent = '00:00';
             setRecStateUi('idle');
-            const msg = t('msg_mic_error', "Microphone Error: ") + (err && err.message ? err.message : '');
+            const detail = err && err.message ? err.message : (err ? String(err) : 'Permission denied');
+            const msg = t('msg_mic_error', "Microphone Error: ") + detail;
             if (window.mDialog && typeof window.mDialog.alert === 'function') window.mDialog.alert({ message: msg, tone: 'error' });
             else if (typeof showToast === 'function') showToast(msg, 'error');
         }
@@ -1842,11 +1872,21 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
         const assetLibraryName = `Mic Take ${takeNum} - ${s.title}`;
 
         try {
+            const withTimeout = (promise, ms) => {
+                let tid = null;
+                return Promise.race([
+                    promise,
+                    new Promise((_, reject) => {
+                        tid = setTimeout(() => reject(new Error(t('msg_rec_save_timeout', 'Η αποθήκευση της εγγραφής καθυστέρησε υπερβολικά. Έλεγξε τη σύνδεση και δοκίμασε ξανά.'))), ms);
+                    })
+                ]).finally(() => { if (tid) clearTimeout(tid); });
+            };
+
             let publicUrl = '';
             if (isSolo && window.SoloLocalAssets && typeof window.SoloLocalAssets.getDbAdapter === 'function') {
                 const db = window.SoloLocalAssets.getDbAdapter();
                 const assetId = `rec_${targetSongId}_${Date.now()}`;
-                await db.put({
+                await withTimeout(db.put({
                     id: assetId,
                     name: `${assetLibraryName}.webm`,
                     mime: 'audio/webm',
@@ -1854,32 +1894,31 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
                     size: assets.currentRecordedBlob.size || 0,
                     created_at: new Date().toISOString(),
                     blob: assets.currentRecordedBlob
-                });
+                }), 25000);
                 publicUrl = `local://asset/${assetId}`;
                 setUploadPct(85);
             } else {
                 const recBlob = assets.currentRecordedBlob;
                 const recExt = (recBlob && recBlob.type && recBlob.type.toLowerCase().includes('mp4')) ? 'm4a' : 'webm';
-                const uploaded = await window.uploadAsset(recBlob, {
+                const uploaded = await withTimeout(window.uploadAsset(recBlob, {
                     kind: 'audio',
                     filename: `${assetLibraryName}.${recExt}`,
                     customName: assetLibraryName,
                     songId: targetSongId,
                     onProgress: (pct) => setUploadPct(pct >= 70 ? 90 : (pct >= 20 ? 65 : 25))
-                });
+                }), 25000);
                 publicUrl = uploaded.publicUrl;
                 setUploadPct(90);
             }
 
-            await assets.processAttachment(targetSongId, 'audio', `Take ${takeNum}`, publicUrl);
-            const curSong = library.find(x => x.id === targetSongId);
-            if (curSong && Array.isArray(curSong.recordings) && durStr !== '00:00') {
-                const added = curSong.recordings.find(r => r && r.url === publicUrl);
-                if (added && !added.duration) {
-                    added.duration = durStr;
-                    if (typeof saveSong === 'function') saveSong(curSong);
-                    assets.renderRecordings(curSong.recordings);
+            const extraMeta = durStr !== '00:00' ? { duration: durStr } : undefined;
+            const attachRes = await withTimeout(assets.processAttachment(targetSongId, 'audio', `Take ${takeNum}`, publicUrl, undefined, extraMeta), 25000);
+            if (attachRes && attachRes.ok === false) {
+                if (!attachRes.cancelled) {
+                    const saveErr = attachRes.error?.message || String(attachRes.error || 'DB error');
+                    throw Object.assign(new Error(saveErr), { _handled: true });
                 }
+                return;
             }
             setUploadPct(100);
             showToast(t('msg_take_saved', "Take {num} Saved! ☁️").replace('{num}', takeNum));

@@ -36,7 +36,7 @@ window.mNotes.ui.library = window.mNotes.ui.library || {};
         
         const normalizeForSearch = (str) => {
             if (!str) return "";
-            let norm = str.normalize('NFD').replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/ς/g, 'σ');
+            let norm = String(str).normalize('NFD').replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/ς/g, 'σ');
             const mapPhonetic = {'α':'a','β':'v','γ':'g','δ':'d','ε':'e','ζ':'z','η':'i','θ':'th','ι':'i','κ':'k','λ':'l','μ':'m','ν':'n','ξ':'x','ο':'o','π':'p','ρ':'r','σ':'s','τ':'t','υ':'i','φ':'f','χ':'x','ψ':'ps','ω':'o'};
             const mapVisual = {'α':'a','β':'b','γ':'g','δ':'d','ε':'e','ζ':'z','η':'h','θ':'th','ι':'i','κ':'k','λ':'l','μ':'m','ν':'n','ξ':'x','ο':'o','π':'p','ρ':'r','σ':'s','τ':'t','υ':'y','φ':'f','χ':'ch','ψ':'ps','ω':'w'};
             let phonetic = "", visual = "";
@@ -47,10 +47,36 @@ window.mNotes.ui.library = window.mNotes.ui.library || {};
             return norm + " " + phonetic + " " + visual;
         };
 
+        // Αφαιρεί inline δείκτες συγχορδιών ([Am], !G!, !G) ώστε λέξεις όπως ρ!Gόδο να βρίσκονται κανονικά
+        const stripChordsForSearch = (body) => {
+            if (!body) return "";
+            return String(body)
+                .replace(/!strum:[^\n!]*!?/gi, ' ')
+                .replace(/!score\s+[^\n!]*!\//gi, ' ')
+                .replace(/\[([A-G][b#]?[a-zA-Z0-9#\/+-]*|[a-g][b#]?)\]/g, ' ')
+                .replace(/!([A-G][b#]?[a-zA-Z0-9#\/+-]*|[a-g][b#]?)!/g, '')
+                .replace(/!([A-G][b#]?[a-zA-Z0-9#\/+-]*)(?![a-z])/g, '');
+        };
+
+        const bodySearchCache = (window._libBodySearchCache = window._libBodySearchCache || new WeakMap());
+        const getBodySearchable = (s) => {
+            if (!s || !s.body) return "";
+            const rawBody = String(s.body);
+            const cached = bodySearchCache.get(s);
+            if (cached && cached.raw === rawBody) return cached.searchable;
+            const cleaned = stripChordsForSearch(rawBody);
+            const searchable = cleaned !== rawBody
+                ? (normalizeForSearch(cleaned) + " " + normalizeForSearch(rawBody))
+                : normalizeForSearch(rawBody);
+            bodySearchCache.set(s, { raw: rawBody, searchable });
+            return searchable;
+        };
+
         const matchesSearch = (s) => {
             if (searchTokens.length === 0) return true;
             const titleSearchable = normalizeForSearch(s.title);
             const artistSearchable = normalizeForSearch(s.artist);
+            const bodySearchable = getBodySearchable(s);
             // Η αναζήτηση κοιτά την τονικότητα που ακούει ο χρήστης, όχι την
             // αποθηκευμένη: αν έχει μεταφέρει το τραγούδι, το βρίσκει στη νέα
             // τονικότητα και ΟΧΙ πια στην παλιά.
@@ -64,6 +90,7 @@ window.mNotes.ui.library = window.mNotes.ui.library || {};
                 }
                 return titleSearchable.includes(token) || 
                        artistSearchable.includes(token) || 
+                       bodySearchable.includes(token) ||
                        keyNorm === token;
             });
         };

@@ -1457,7 +1457,11 @@ const TRANSLATIONS = {
         msg_asset_removed_storage_pending: "File removed from list; storage space will be freed in a future update.",
         msg_asset_in_use_delete_blocked: "This file is used in {n} song(s). Unlink it first before deleting.",
         asset_perm_maestro_soon: "Will be enabled soon",
-        asset_perm_denied: "Only the uploader or band owner"
+        asset_perm_denied: "Only the uploader or band owner",
+        msg_mic_unsupported: "Microphone recording is not supported or is blocked in this browser.",
+        msg_rec_empty: "No audio was captured. Check your microphone and try again.",
+        msg_rec_save_timeout: "Saving the recording timed out. Please check your connection and try again.",
+        msg_rec_db_save_err: "Could not link the recording to the song: {err}"
     },
 
     el: {
@@ -2901,7 +2905,11 @@ const TRANSLATIONS = {
         msg_asset_removed_storage_pending: "Το αρχείο αφαιρέθηκε από τη λίστα· ο χώρος θα ελευθερωθεί σε επόμενη ενημέρωση",
         msg_asset_in_use_delete_blocked: "Το αρχείο χρησιμοποιείται σε {n} τραγούδια. Αποσύνδεσέ το πρώτα από τα τραγούδια για να διαγραφεί.",
         asset_perm_maestro_soon: "Θα ενεργοποιηθεί σύντομα",
-        asset_perm_denied: "Μόνο ο δημιουργός ή ο ιδιοκτήτης της μπάντας"
+        asset_perm_denied: "Μόνο ο δημιουργός ή ο ιδιοκτήτης της μπάντας",
+        msg_mic_unsupported: "Η εγγραφή μικροφώνου δεν υποστηρίζεται ή έχει αποκλειστεί σε αυτόν τον περιηγητή.",
+        msg_rec_empty: "Δεν καταγράφηκε ήχος. Έλεγξε το μικρόφωνο και δοκίμασε ξανά.",
+        msg_rec_save_timeout: "Η αποθήκευση της εγγραφής καθυστέρησε υπερβολικά. Έλεγξε τη σύνδεση και δοκίμασε ξανά.",
+        msg_rec_db_save_err: "Αποτυχία σύνδεσης της ηχογράφησης στο τραγούδι: {err}"
     }
 };
 

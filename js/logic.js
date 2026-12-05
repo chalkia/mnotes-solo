@@ -1344,18 +1344,46 @@ window.askVisibilityRole = askVisibilityRole;
 async function appendJsonbItem(scope, field, item) {
     if (!navigator.onLine) return false;   // offline -> κατευθείαν στο fallback
     const isGlobal = (scope === 'song');
+    const rpcName = isGlobal ? 'song_append_item' : 'override_append_item';
+    const missingCache = (typeof window !== 'undefined')
+        ? (window._missingJsonbRpcs = window._missingJsonbRpcs || {})
+        : {};
+    if (missingCache[rpcName]) {
+        return false; // Ήδη εντοπίστηκε 404/απούσα RPC — απευθείας στο fallback PATCH
+    }
+
     try {
-        const { error } = isGlobal
-            ? await supabaseClient.rpc('song_append_item', {
+        const rpcPromise = isGlobal
+            ? supabaseClient.rpc('song_append_item', {
                 p_song_id: currentSongId, p_field: field, p_item: item })
-            : await supabaseClient.rpc('override_append_item', {
+            : supabaseClient.rpc('override_append_item', {
                 p_song_id: currentSongId,
                 p_group_id: (currentGroupId === 'personal' ? null : currentGroupId),
                 p_field: field, p_item: item });
-        if (error) throw error;
+
+        let timerId = null;
+        const timeoutPromise = new Promise((_, reject) => {
+            timerId = setTimeout(() => reject(Object.assign(new Error('RPC timeout'), { isTimeout: true })), 4000);
+        });
+        const { error, status } = await Promise.race([rpcPromise, timeoutPromise]).finally(() => {
+            if (timerId) clearTimeout(timerId);
+        });
+        if (error) {
+            const errCode = String(error.code || '');
+            const errMsg = String(error.message || '');
+            const errStatus = Number(error.status || status || 0);
+            if (errStatus === 404 || errCode === 'PGRST202' || /404|could not find the function|does not exist/i.test(errMsg)) {
+                missingCache[rpcName] = true;
+            }
+            throw error;
+        }
         return true;
     } catch (e) {
-        console.warn("ℹ️ [Α7] Χωρίς RPC, fallback σε read-modify-write:", e.message || e);
+        const msg = String(e?.message || e || '');
+        if (/404|PGRST202|could not find the function|does not exist/i.test(msg)) {
+            missingCache[rpcName] = true;
+        }
+        console.warn("ℹ️ [Α7] Χωρίς RPC, fallback σε PATCH:", msg);
         return false;
     }
 }
@@ -1377,17 +1405,24 @@ async function appendJsonbFallback(isGlobal, field, item) {
         if (typeof showToast === 'function') {
             showToast(t('msg_err_offline', "Είσαι εκτός σύνδεσης. Η αλλαγή αποθηκεύτηκε τοπικά και θα συγχρονιστεί μόλις συνδεθείς."), "info");
         }
-        return;
+        return { ok: true, offline: true };
     }
 
     if (isGlobal) {
-        const sel = {}; sel[field] = null;
-        const { data } = await supabaseClient.from('songs').select(field).eq('id', currentSongId).single();
-        const arr = (data && data[field]) ? data[field] : [];
+        const { data, error: selErr } = await supabaseClient.from('songs').select(field).eq('id', currentSongId).single();
+        if (selErr) {
+            console.error("[JSONB Fallback] Song read error:", selErr);
+            return { ok: false, error: selErr };
+        }
+        const arr = (data && Array.isArray(data[field])) ? data[field].slice() : [];
         arr.push(item);
         const payload = {}; payload[field] = arr; payload.updated_at = new Date().toISOString();
         const { error } = await supabaseClient.from('songs').update(payload).eq('id', currentSongId);
-        if (error) alert(t('msg_err_central_save', "Σφάλμα κεντρικής αποθήκευσης: ") + error.message);
+        if (error) {
+            console.error("[JSONB Fallback] Song update error:", error);
+            return { ok: false, error };
+        }
+        return { ok: true };
     } else {
         const dbGroupId = (typeof window.normalizeDbGroupId === 'function')
             ? window.normalizeDbGroupId(currentGroupId)
@@ -1401,37 +1436,51 @@ async function appendJsonbFallback(isGlobal, field, item) {
         const { data, error: selErr } = await ovQuery.maybeSingle();
         if (selErr) {
             console.error("[JSONB Fallback] Read error:", selErr);
-            return;
+            return { ok: false, error: selErr };
         }
-        const arr = (data && data[field]) ? data[field] : [];
+        const arr = (data && Array.isArray(data[field])) ? data[field].slice() : [];
         arr.push(item);
         const payload = {}; payload[field] = arr;
         if (data) {
             const { error: updErr } = await supabaseClient.from('personal_overrides').update(payload).eq('id', data.id);
-            if (updErr) console.error("[JSONB Fallback] Update error:", updErr);
+            if (updErr) {
+                console.error("[JSONB Fallback] Update error:", updErr);
+                return { ok: false, error: updErr };
+            }
         } else {
             const { error: insErr } = await supabaseClient.from('personal_overrides').insert([Object.assign(
                 { user_id: currentUser.id, song_id: currentSongId, group_id: dbGroupId }, payload)]);
-            if (insErr) console.error("[JSONB Fallback] Insert error:", insErr);
+            if (insErr) {
+                console.error("[JSONB Fallback] Insert error:", insErr);
+                return { ok: false, error: insErr };
+            }
         }
+        return { ok: true };
     }
 }
 
 
 async function addRecordingToCurrentSong(newRec) {
-    if (!currentSongId || typeof currentUser === 'undefined' || !currentUser) return;
+    if (!currentSongId || typeof currentUser === 'undefined' || !currentUser) return { ok: false, error: new Error('Missing song or user') };
 
     let saveToGlobal = false;
     if (currentGroupId === 'personal') {
         saveToGlobal = true;
     } else if (roleCan('ADD_PUBLIC_RECORDING')) {
         const choice = await askVisibilityRole();
-        if (!choice) return;
+        if (!choice) return { ok: false, cancelled: true };
         saveToGlobal = (choice === 'public');
     }
 
-    if (!(await appendJsonbItem(saveToGlobal ? 'song' : 'override', 'recordings', newRec))) {
-        await appendJsonbFallback(saveToGlobal, 'recordings', newRec);
+    const rpcOk = await appendJsonbItem(saveToGlobal ? 'song' : 'override', 'recordings', newRec);
+    if (!rpcOk) {
+        const fbRes = await appendJsonbFallback(saveToGlobal, 'recordings', newRec);
+        if (fbRes && fbRes.ok === false) {
+            const errMsg = fbRes.error?.message || String(fbRes.error || 'Save error');
+            if (window.mDialog?.alert) await window.mDialog.alert({ tone: 'error', message: t('msg_rec_db_save_err', 'Αποτυχία σύνδεσης της ηχογράφησης στο τραγούδι: {err}').replace('{err}', errMsg) });
+            else if (typeof showToast === 'function') showToast(t('msg_rec_db_save_err', 'Αποτυχία σύνδεσης της ηχογράφησης στο τραγούδι: {err}').replace('{err}', errMsg), 'error');
+            return fbRes;
+        }
     }
 
     const s = library.find(x => x.id === currentSongId);
@@ -1439,22 +1488,29 @@ async function addRecordingToCurrentSong(newRec) {
         if (!s.recordings) s.recordings = [];
         if (!s.recordings.find(r => r.id === newRec.id)) s.recordings.push(newRec);
     }
+    return { ok: true };
 }
 
 async function addAttachmentToCurrentSong(newDoc) {
-    if (!currentSongId || typeof currentUser === 'undefined' || !currentUser) return;
+    if (!currentSongId || typeof currentUser === 'undefined' || !currentUser) return { ok: false, error: new Error('Missing song or user') };
 
     let saveToGlobal = false;
     if (currentGroupId === 'personal') {
         saveToGlobal = true;
     } else if (roleCan('ADD_PUBLIC_ATTACHMENT')) {
         const choice = await askVisibilityRole();
-        if (!choice) return;
+        if (!choice) return { ok: false, cancelled: true };
         saveToGlobal = (choice === 'public');
     }
 
-    if (!(await appendJsonbItem(saveToGlobal ? 'song' : 'override', 'attachments', newDoc))) {
-        await appendJsonbFallback(saveToGlobal, 'attachments', newDoc);
+    const rpcOk = await appendJsonbItem(saveToGlobal ? 'song' : 'override', 'attachments', newDoc);
+    if (!rpcOk) {
+        const fbRes = await appendJsonbFallback(saveToGlobal, 'attachments', newDoc);
+        if (fbRes && fbRes.ok === false) {
+            const errMsg = fbRes.error?.message || String(fbRes.error || 'Save error');
+            if (typeof showToast === 'function') showToast(t('msg_err_central_save', 'Σφάλμα κεντρικής αποθήκευσης: ') + errMsg, 'error');
+            return fbRes;
+        }
     }
 
     const s = library.find(x => x.id === currentSongId);
@@ -1462,6 +1518,7 @@ async function addAttachmentToCurrentSong(newDoc) {
         if (!s.attachments) s.attachments = [];
         if (!s.attachments.find(a => a.id === newDoc.id)) s.attachments.push(newDoc);
     }
+    return { ok: true };
 }
 
 async function saveAsOverride(songData) {

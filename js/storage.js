@@ -466,8 +466,14 @@ window.loadSampleSongs = async function () {
         if (!res || !res.ok) return false;
         if (typeof applySortAndRender === 'function') applySortAndRender();
         else if (typeof renderSidebar === 'function') renderSidebar();
-        if (res.addedIds && res.addedIds.length > 0 && typeof loadSong === 'function') {
-            loadSong(res.addedIds[0]);
+        if (typeof document !== 'undefined') {
+            const pm = document.getElementById('pricingModal');
+            if (pm) pm.style.display = 'none';
+            document.querySelectorAll('.empty-library-card').forEach(el => el.remove());
+        }
+        const soloSongId = (res.addedIds && res.addedIds[0]) || ((window.library || []).find(x => x && !x.is_deleted) || {}).id;
+        if (soloSongId && typeof loadSong === 'function') {
+            loadSong(soloSongId);
         }
         if (typeof showToast === 'function') {
             const msg = (typeof t === 'function' ? t('msg_samples_loaded', 'Προστέθηκαν {n} δοκιμαστικά τραγούδια') : 'Προστέθηκαν {n} δοκιμαστικά τραγούδια').replace('{n}', String(res.addedCount));
@@ -476,26 +482,8 @@ window.loadSampleSongs = async function () {
         return true;
     }
 
-    const userSongs = (window.library || []).filter(s => !String(s.id).includes('demo'));
-    const limits = typeof getUserLimits === 'function' ? getUserLimits() : { maxGuestSongs: 5, maxSongs: 40 };
-    const projectedCount = (typeof window.countDistinctSongs === 'function')
-        ? window.countDistinctSongs(userSongs.concat(rawSongs))
-        : userSongs.length + rawSongs.length;
-
-    if (typeof canUserPerform === 'function' && !canUserPerform('CREATE_SONG', userSongs.length)) {
-        if (typeof promptUpgrade === 'function') promptUpgrade(typeof t === 'function' ? t('msg_unlimited_songs', 'Απεριόριστα Τραγούδια') : 'Απεριόριστα Τραγούδια');
-        return false;
-    }
-    if (typeof currentUser === 'undefined' || !currentUser) {
-        if (projectedCount > limits.maxGuestSongs) {
-            if (typeof showToast === 'function') showToast(typeof t === 'function' ? t('msg_import_guest_limit', `Η εισαγωγή ξεπερνάει το όριο επισκεπτών! (Max: ${limits.maxGuestSongs})`) : `Η εισαγωγή ξεπερνάει το όριο επισκεπτών! (Max: ${limits.maxGuestSongs})`, 'warning');
-            return false;
-        }
-    } else if (projectedCount > limits.maxSongs) {
-        if (typeof promptUpgrade === 'function') promptUpgrade(typeof t === 'function' ? t('msg_unlimited_songs', 'Απεριόριστα Τραγούδια') : 'Απεριόριστα Τραγούδια');
-        return false;
-    }
-
+    // Τα δοκιμαστικά τραγούδια είναι τοπικά και επιτρέπονται σε όλους (Guest, Solo Free, Pro)
+    // χωρίς έλεγχο tier ή άνοιγμα παραθύρου αναβάθμισης.
     const uid = (typeof currentUser !== 'undefined' && currentUser) ? currentUser.id : null;
     const isProCloud = (typeof canUserPerform === 'function') && canUserPerform('USE_SUPABASE');
     const resolved = window.resolveImportedSongIdentities(rawSongs, {
@@ -543,8 +531,15 @@ window.loadSampleSongs = async function () {
     if (typeof applySortAndRender === 'function') applySortAndRender();
     else if (typeof renderSidebar === 'function') renderSidebar();
 
-    if (addedSongs.length > 0 && typeof loadSong === 'function') {
-        loadSong(addedSongs[0].id);
+    if (typeof document !== 'undefined') {
+        const pm = document.getElementById('pricingModal');
+        if (pm) pm.style.display = 'none';
+        document.querySelectorAll('.empty-library-card').forEach(el => el.remove());
+    }
+
+    const songToOpen = addedSongs[0] || (window.library || []).find(x => x && !x.is_deleted);
+    if (songToOpen && typeof loadSong === 'function') {
+        loadSong(songToOpen.id);
     }
     if (typeof showToast === 'function') {
         const msg = (typeof t === 'function' ? t('msg_samples_loaded', 'Προστέθηκαν {n} δοκιμαστικά τραγούδια') : 'Προστέθηκαν {n} δοκιμαστικά τραγούδια').replace('{n}', String(addedSongs.length));

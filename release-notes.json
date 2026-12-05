@@ -2,6 +2,48 @@
   "_comment": "Σημειώσεις έκδοσης, ΟΡΑΤΕΣ ΣΤΟΝ ΧΡΗΣΤΗ / User-facing Release Notes. Νεότερη έκδοση πρώτη / Newest first. type: new | fix | improved",
   "releases": [
     {
+      "version": "2.8.19",
+      "date": "2026-12-05",
+      "title": {
+        "el": "Διορθώσεις δοκιμαστικών, αναζήτησης στίχων, ABC Tab & ηχογράφησης",
+        "en": "Fixes for sample songs, lyrics search, ABC Tab & audio recording"
+      },
+      "items": [
+        {
+          "type": "fix",
+          "editions": ["pro", "solo"],
+          "text": {
+            "el": "Η φόρτωση δοκιμαστικών τραγουδιών λειτουργεί πλέον ελεύθερα για επισκέπτες και δωρεάν λογαριασμούς χωρίς να ανοίγει παράθυρο αναβάθμισης, και ανοίγει αμέσως το πρώτο τραγούδι.",
+            "en": "Loading sample songs now works freely for guests and free accounts without triggering the upgrade prompt, and opens the first song immediately."
+          }
+        },
+        {
+          "type": "fix",
+          "editions": ["pro", "solo"],
+          "text": {
+            "el": "Η αναζήτηση στη βιβλιοθήκη ψάχνει πλέον και μέσα στους στίχους κάθε τραγουδιού (ανεξάρτητα από τόνους, πεζά/κεφαλαία και ενδιάμεσες συγχορδίες).",
+            "en": "Library search now matches words inside song lyrics too (case-insensitive, accent-insensitive, and across inline chords)."
+          }
+        },
+        {
+          "type": "fix",
+          "editions": ["pro", "solo"],
+          "text": {
+            "el": "Η ηχογράφηση στο Audio Hub εμφανίζει καθαρό μήνυμα σε σφάλμα ή απουσία μικροφώνου και αποθηκεύει άμεσα χωρίς καθυστέρηση.",
+            "en": "Audio Hub recording now shows clear error feedback when microphone access fails or times out and saves immediately without stalling."
+          }
+        },
+        {
+          "type": "fix",
+          "editions": ["pro"],
+          "text": {
+            "el": "Στο mStudio διορθώθηκε η ενεργοποίηση Tab στο ABC Notation ώστε να διατηρείται πάντα η μπάρα Play/Pause/Tempo, καθώς και τα κουμπιά σύνδεσης κλώνων/Master στη Διάγνωση.",
+            "en": "In mStudio, toggling Tab in ABC Notation now keeps the Play/Pause/Tempo bar intact, and Clone/Master linking actions in Auditor work reliably."
+          }
+        }
+      ]
+    },
+    {
       "version": "2.8.18",
       "date": "2026-12-05",
       "title": {
