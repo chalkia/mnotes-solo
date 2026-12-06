@@ -103,6 +103,24 @@ window.openMStudio = function(opts) {
     return window.openMStudioSafe(opts);
 };
 
+window.openImportChoiceModal = function() {
+    const isSolo = (typeof window.currentEdition === 'function' ? window.currentEdition() === 'solo' : window.MNOTES_EDITION === 'solo');
+    if (isSolo && typeof window.countSongsForLimit === 'function') {
+        const pool = (typeof library !== 'undefined' && Array.isArray(library)) ? library : (window.library || []);
+        const currentCount = window.countSongsForLimit(pool);
+        const maxSongs = (typeof window.getMaxSongsLimit === 'function')
+            ? window.getMaxSongsLimit()
+            : ((typeof window.getUserLimits === 'function' && window.getUserLimits()?.maxSongs) || 20);
+        if (typeof maxSongs === 'number' && currentCount >= maxSongs && typeof window.onSongLimitReached === 'function') {
+            window.onSongLimitReached('import_precheck', { currentCount, maxSongs });
+            return false;
+        }
+    }
+    const modal = document.getElementById('importChoiceModal');
+    if (modal) modal.style.display = 'flex';
+    return true;
+};
+
 window.refreshUIByTier = function() {
     const canStudio = (typeof canUserPerform === 'function' && canUserPerform('USE_MSTUDIO'));
     ['lockStudioIcon', 'lockStudioIconMobile'].forEach(id => {

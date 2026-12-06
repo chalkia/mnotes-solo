@@ -345,13 +345,14 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
         const isSolo = (typeof window.currentEdition === 'function' ? window.currentEdition() === 'solo' : window.MNOTES_EDITION === 'solo');
         const isBandCtx = !isSolo && typeof currentGroupId !== 'undefined' && currentGroupId !== 'personal';
         const activeGroup = isBandCtx && typeof myGroups !== 'undefined' && Array.isArray(myGroups)
-            ? myGroups.find(g => String(g.id) === String(currentGroupId))
+            ? myGroups.find(g => g && String(g.group_id || g.id) === String(currentGroupId))
             : null;
         const _isSoloMode = (typeof isSolo !== 'undefined' && isSolo) || (typeof window.currentEdition === 'function' && window.currentEdition() === 'solo');
         const _escBadge = (str) => String(str || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
         let bandLineHtml = '';
-        if (!_isSoloMode && isBandCtx && activeGroup && activeGroup.name) {
-            const bandName = String(activeGroup.name).trim();
+        const resolvedBandName = activeGroup ? String((activeGroup.groups && activeGroup.groups.name) || activeGroup.name || '').trim() : '';
+        if (!_isSoloMode && isBandCtx && resolvedBandName) {
+            const bandName = resolvedBandName;
             if (bandName) {
                 const bandPrefix = (typeof t === 'function')
                     ? t('ttl_stage_band_line_prefix', 'Βιβλιοθήκη μπάντας: ')

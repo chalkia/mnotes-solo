@@ -820,7 +820,7 @@ window.mNotes.ui.editor = window.mNotes.ui.editor || {};
             if (window.mDialog && typeof window.mDialog.choice === 'function') {
                 window.mDialog.choice({
                     title: (typeof t === 'function') ? t('fmt_insert_score', 'Παρτιτούρα (ABC)') : 'Παρτιτούρα (ABC)',
-                    options: abcList.map(a => ({ label: a.name || a.id, value: a.asset_id || a.id }))
+                    options: abcList.map(a => ({ label: a.name || a.id, id: a.asset_id || a.id }))
                 }).then(chosenId => {
                     if (!chosenId) return;
                     const chosen = abcList.find(a => String(a.asset_id || a.id) === String(chosenId) || String(a.id) === String(chosenId));

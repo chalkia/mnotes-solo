@@ -2,11 +2,61 @@
   "_comment": "Σημειώσεις έκδοσης, ΟΡΑΤΕΣ ΣΤΟΝ ΧΡΗΣΤΗ / User-facing Release Notes. Νεότερη έκδοση πρώτη / Newest first. type: new | fix | improved",
   "releases": [
     {
+      "version": "2.8.21",
+      "date": "2026-12-06",
+      "title": {
+        "el": "Σταθερότητα Παραθύρων, Ήχου, Παρτιτούρας ABC & Διγλωσσίας",
+        "en": "Modal Stacking, Audio, ABC Score & Bilingual Stability"
+      },
+      "title_solo": {
+        "el": "Βελτιώσεις Παραθύρων, Εισαγωγής & Ήχου",
+        "en": "Dialog Stacking, Import & Audio Improvements"
+      },
+      "items": [
+        {
+          "type": "fix",
+          "editions": ["pro", "solo"],
+          "text": {
+            "el": "Όποιο παράθυρο επιβεβαίωσης ή εργαλείο ανοίγει τελευταίο εμφανίζεται πλέον πάντα μπροστά από τα υπόλοιπα, ενώ στην ηχογράφηση η αίτηση μικροφώνου δείχνει καθαρή κατάσταση αναμονής και σαφές μήνυμα αν δεν δοθεί άδεια ή λείπει μικρόφωνο.",
+            "en": "The most recently opened dialog or modal now always stays on top, and audio recording clearly indicates permission waiting and shows helpful messages on denial, missing mic, or timeout."
+          }
+        },
+        {
+          "type": "fix",
+          "editions": ["pro", "solo"],
+          "text": {
+            "el": "Στο Solo Free, το κουμπί «Εισαγωγή» ελέγχει το όριο 20 τραγουδιών πριν ανοίξει την επιλογή αρχείου/URL, και το «Τι νέο υπάρχει» προσαρμόζει τον τίτλο του ανά έκδοση.",
+            "en": "In Solo Free, Import now checks the 20-song limit before opening the URL/File chooser, and What's New adapts its release title per edition."
+          }
+        },
+        {
+          "type": "fix",
+          "editions": ["pro"],
+          "text": {
+            "el": "Διορθώθηκαν η εισαγωγή παρτιτούρας !score από το κουμπί Format, η διατήρηση οργάνου/Tab ABC στο mStudio μετά από ανανέωση, η αποσύνδεση αρχείων από τραγούδια, οι ενδείξεις & δικαιώματα κοινόχρηστων αρχείων μπάντας, το όνομα μπάντας στη γραμμή Σκηνής και η ζωντανή μετάφραση σε Dashboard & Διαχείριση Μπάντας.",
+            "en": "Fixed inserting !score directives via Format, preserving mStudio ABC instrument/Tab state across reload, unlinking files from songs, band attachment icons/permissions, Stage band bar tooltip, and live EN translation across Dashboard & Band Management."
+          }
+        },
+        {
+          "type": "improved",
+          "editions": ["pro"],
+          "text": {
+            "el": "Επέστρεψε το κουμπί και πλήκτρο Tap Tempo (T) στο Drum Machine, προστέθηκε καθοδήγηση για κόμμα στο Custom Tuning ABC και το πλήρες πακέτο .mnotezip προστατεύεται σε κινητό/tablet.",
+            "en": "Restored the Tap Tempo button and T shortcut in Drum Machine, added comma guidance for ABC custom tuning, and added mobile/tablet protection on full .mnotezip backup."
+          }
+        }
+      ]
+    },
+    {
       "version": "2.8.20",
       "date": "2026-12-06",
       "title": {
         "el": "Βελτιώσεις Σκηνής, Editor, Διγλωσσίας & mStudio",
         "en": "Stage, Editor, Language & mStudio Improvements"
+      },
+      "title_solo": {
+        "el": "Βελτιώσεις Σκηνής, Editor & Διγλωσσίας",
+        "en": "Stage, Editor & Language Improvements"
       },
       "items": [
         {

@@ -50,7 +50,7 @@
 
     function filterReleaseItems(items, edition) {
         if (!Array.isArray(items)) return [];
-        const ed = edition || (typeof window !== 'undefined' && window.MNOTES_EDITION) || 'pro';
+        var ed = edition || (typeof window !== 'undefined' && window.MNOTES_EDITION) || 'pro';
         if (ed !== 'solo') return items;
         return items.filter(function (it) {
             return !(it && Array.isArray(it.editions) && it.editions.indexOf('solo') === -1);
@@ -59,13 +59,15 @@
 
     function filterReleasesForEdition(releases, edition) {
         if (!Array.isArray(releases)) return [];
+        var ed = edition || (typeof window !== 'undefined' && window.MNOTES_EDITION) || 'pro';
         var out = [];
         for (var i = 0; i < releases.length; i++) {
             var rel = releases[i];
             if (!rel) continue;
-            var filtered = filterReleaseItems(rel.items, edition);
+            var filtered = filterReleaseItems(rel.items, ed);
             if (filtered.length > 0) {
-                out.push({ version: rel.version, date: rel.date, title: rel.title, items: filtered });
+                var effectiveTitle = (ed === 'solo' && rel.title_solo) ? rel.title_solo : rel.title;
+                out.push({ version: rel.version, date: rel.date, title: effectiveTitle, items: filtered });
             }
         }
         return out;
@@ -215,6 +217,9 @@
         } else {
             markNavIfUnseen();
         }
+    }
+    if (typeof module !== 'undefined' && module.exports) {
+        module.exports = { filterReleaseItems: filterReleaseItems, filterReleasesForEdition: filterReleasesForEdition };
     }
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = { filterReleaseItems: filterReleaseItems, filterReleasesForEdition: filterReleasesForEdition };

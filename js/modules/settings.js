@@ -305,6 +305,10 @@ window.mNotes.ui.settings = window.mNotes.ui.settings || {};
         if (typeof populateTags === 'function') populateTags(); 
         if (typeof updateSetlistDropdown === 'function') updateSetlistDropdown();
         if (typeof updateBandHubUI === 'function') updateBandHubUI();
+        if (typeof window.showBandManagerModal === 'function') {
+            const bm = document.getElementById('bandManagerModal');
+            if (bm && bm.style.display !== 'none') window.showBandManagerModal();
+        }
         if (typeof syncWorkspaceChrome === 'function') syncWorkspaceChrome();
         if (typeof applyEditorPlaceholders === 'function') applyEditorPlaceholders();
         if (typeof updateEditorFormatButtonState === 'function') updateEditorFormatButtonState();

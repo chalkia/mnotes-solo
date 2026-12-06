@@ -73,6 +73,112 @@
     let activeResolve = null;
     let activeCleanup = null;
 
+    let _modalTopZ = 21000;
+    const STACKABLE_MODAL_SELECTOR = [
+        '.modal',
+        '.modal-overlay',
+        '.mdialog-overlay',
+        '.mconfirm-overlay',
+        '.fm-modal-scrim',
+        '#auditorCompareModal',
+        '#diagnosisModal',
+        '#modal-kit-builder',
+        '#modal-package-preview',
+        '#modal-package-import-preview',
+        '#bandManagerModal',
+        '#soloMessagesModal',
+        '#soloStorageModal',
+        '#soloBackupExportModal',
+        '#musicEditorModal',
+        '#linkFileToSongsModal',
+        '#whatsNewModal',
+        '#rhythmSaveModal',
+        '#rhythmLoadModal',
+        '#sound-lab-modal',
+        '#loginModal',
+        '#settingsModal',
+        '#importChoiceModal'
+    ].join(', ');
+
+    function isStackableModal(el) {
+        if (!el || el.nodeType !== 1) return false;
+        if (el.id === 'stageVisualLayer' || el.id === 'auth-shield' || el.id === 'toast' || el.id === 'mnotesActiveToast') return false;
+        if (el.classList.contains('floating-window')) return false;
+        return typeof el.matches === 'function' && el.matches(STACKABLE_MODAL_SELECTOR);
+    }
+
+    function isModalCurrentlyVisible(el) {
+        if (!el || el.hidden) return false;
+        if (el.classList.contains('fm-modal-scrim')) return el.classList.contains('is-open');
+        const inlineDisplay = el.style && el.style.display;
+        if (inlineDisplay === 'none') return false;
+        if (inlineDisplay && inlineDisplay !== 'none') return true;
+        if (el.classList.contains('is-open')) return true;
+        try {
+            return typeof root.getComputedStyle === 'function' && root.getComputedStyle(el).display !== 'none';
+        } catch (_e) {
+            return false;
+        }
+    }
+
+    function bringModalToFront(el) {
+        if (!el || el.nodeType !== 1) return _modalTopZ;
+        const floor = (el.id === 'mDialogOverlay' || el.classList.contains('mdialog-overlay')) ? 25000 : 21000;
+        _modalTopZ = Math.max(_modalTopZ + 2, floor);
+        el.style.zIndex = String(_modalTopZ);
+        el.dataset.mnotesWasOpen = '1';
+        return _modalTopZ;
+    }
+
+    let _modalStackObserverInit = false;
+    function initModalStackObserver() {
+        if (_modalStackObserverInit || typeof document === 'undefined' || typeof MutationObserver === 'undefined') return;
+        const target = document.body || document.documentElement;
+        if (!target) return;
+        _modalStackObserverInit = true;
+
+        const syncElement = (el) => {
+            if (!isStackableModal(el)) return;
+            const visible = isModalCurrentlyVisible(el);
+            const wasOpen = el.dataset.mnotesWasOpen === '1';
+            if (visible && !wasOpen) {
+                bringModalToFront(el);
+            } else if (!visible && wasOpen) {
+                delete el.dataset.mnotesWasOpen;
+            }
+        };
+
+        const observer = new MutationObserver((mutations) => {
+            for (const m of mutations) {
+                if (m.type === 'attributes') {
+                    syncElement(m.target);
+                } else if (m.type === 'childList') {
+                    m.addedNodes.forEach((node) => {
+                        if (node.nodeType !== 1) return;
+                        syncElement(node);
+                        if (typeof node.querySelectorAll === 'function') {
+                            node.querySelectorAll(STACKABLE_MODAL_SELECTOR).forEach(syncElement);
+                        }
+                    });
+                }
+            }
+        });
+        observer.observe(target, {
+            subtree: true,
+            childList: true,
+            attributes: true,
+            attributeFilter: ['style', 'class', 'hidden']
+        });
+    }
+
+    if (typeof document !== 'undefined') {
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initModalStackObserver);
+        } else {
+            initModalStackObserver();
+        }
+    }
+
     function getOverlay() {
         return document.getElementById('mDialogOverlay');
     }
@@ -160,6 +266,14 @@
 
             overlay.style.display = 'flex';
             overlay.classList.add('is-open');
+            bringModalToFront(overlay);
+            if (typeof Promise === 'function') {
+                Promise.resolve().then(() => {
+                    if (activeCleanup === myCleanup && isModalCurrentlyVisible(overlay)) {
+                        bringModalToFront(overlay);
+                    }
+                });
+            }
             document.addEventListener('keydown', onKey, true);
             overlay.addEventListener('click', onBackdrop);
             if (vv) {
@@ -369,10 +483,11 @@
                     const list = document.createElement('div');
                     list.className = 'mdialog-choice-list';
                     (p.options || []).forEach((opt) => {
+                        const choiceId = opt.id !== undefined ? opt.id : opt.value;
                         const btn = document.createElement('button');
                         btn.type = 'button';
                         btn.className = 'mdialog-choice-btn' + (opt.primary ? ' is-primary' : '');
-                        btn.dataset.choiceId = opt.id;
+                        btn.dataset.choiceId = String(choiceId ?? '');
                         const main = document.createElement('span');
                         main.className = 'mdialog-choice-label';
                         main.textContent = opt.label || '';
@@ -388,7 +503,7 @@
                                 const res = activeResolve;
                                 if (activeCleanup) activeCleanup();
                                 activeResolve = null;
-                                res(opt.id);
+                                res(choiceId);
                             }
                         };
                         list.appendChild(btn);
@@ -647,6 +762,7 @@
 
     root.mDialog = mDialog;
     root.mToast = mToast;
+    root.bringModalToFront = bringModalToFront;
 
     // Thin override-able wrappers for backwards compatibility and Playwright mocks
     if (typeof root.showToast !== 'function') {

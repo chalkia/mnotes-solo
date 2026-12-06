@@ -275,12 +275,13 @@ async function initUserData() {
         const { data: profile, error: pError } = await supabaseClient
             .from('profiles').select('*').eq('id', currentUser.id).maybeSingle();
 
-        if (pError && pError.code !== 'PGRST116') throw pError;
+        // Ποτέ upsert με solo_free αν απέτυχε η ανάγνωση (π.χ. σφάλμα δικτύου / PGRST116)
+        if (pError) throw pError;
 
         let isTierChanged = false;
 
         if (profile) {
-            let rawTier = profile.subscription_tier.toLowerCase().trim();
+            let rawTier = String(profile.subscription_tier || 'solo_free').toLowerCase().trim();
 
             const tierMap = {
                 'free': 'solo_free', 'solo_free': 'solo_free',
@@ -2384,6 +2385,17 @@ function syncWorkspaceChrome() {
 
     sidebar.classList.toggle('has-bands', hasBands);
     sidebar.classList.toggle('is-band-context', isBandCtx);
+    const bandBar = sidebar.querySelector('.band-context-bar');
+    if (bandBar) {
+        const curGrp = isBandCtx ? groups.find(g => g && String(g.group_id || g.id) === String(currentGroupId)) : null;
+        const curName = curGrp ? String((curGrp.groups && curGrp.groups.name) || curGrp.name || '').trim() : '';
+        if (isBandCtx && curName) {
+            const prefix = typeof t === 'function' ? t('ttl_stage_band_line_prefix', 'Βιβλιοθήκη μπάντας: ') : 'Βιβλιοθήκη μπάντας: ';
+            bandBar.setAttribute('title', `${prefix}${curName}`);
+        } else {
+            bandBar.removeAttribute('title');
+        }
+    }
     const mainZone = document.getElementById('mainZone');
     if (mainZone) mainZone.classList.toggle('is-band-context', isBandCtx);
     if (typeof window.applySavedLayoutWidths === 'function') {

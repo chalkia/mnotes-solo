@@ -901,6 +901,7 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
     let _recPreviewUrl = '';
     let _suppressPostRecOnStop = false;
     let _recLifecycleBound = false;
+    let _recRequesting = false;
     const _recDurationsCache = new Map();
 
     function formatMMSS(totalSeconds) {
@@ -918,17 +919,24 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
         const postDur = document.getElementById('postRecDur');
         const upBox = document.getElementById('uploadProgressBox');
 
-        if (drawer) drawer.classList.toggle('is-recording', mode === 'recording');
+        if (drawer) {
+            drawer.classList.toggle('is-recording', mode === 'recording');
+            drawer.classList.toggle('is-requesting', mode === 'requesting');
+        }
         if (btn) {
             const lbl = mode === 'recording'
                 ? trAsset('ttl_rec_stop', 'Διακοπή εγγραφής')
-                : trAsset('ttl_rec_start', 'Εγγραφή');
+                : (mode === 'requesting'
+                    ? trAsset('rec_state_requesting', 'ΠΕΡΙΜΕΝΩ ΑΔΕΙΑ...')
+                    : trAsset('ttl_rec_start', 'Εγγραφή'));
             btn.setAttribute('title', lbl);
             btn.setAttribute('aria-label', lbl);
             btn.classList.toggle('recording-active', mode === 'recording');
+            btn.disabled = (mode === 'requesting');
         }
         if (tag) {
             if (mode === 'recording') tag.textContent = trAsset('rec_state_recording', 'ΕΓΓΡΑΦΗ');
+            else if (mode === 'requesting') tag.textContent = trAsset('rec_state_requesting', 'ΠΕΡΙΜΕΝΩ ΑΔΕΙΑ...');
             else if (mode === 'postrec') tag.textContent = trAsset('rec_state_ready', 'ΕΤΟΙΜΟ');
             else if (mode === 'uploading') tag.textContent = trAsset('rec_state_uploading', 'ΑΝΕΒΑΣΜΑ');
             else tag.textContent = trAsset('rec_state_idle', 'ΑΝΑΜΟΝΗ');
@@ -1182,7 +1190,9 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
             el.dataset.url = rec.url || '';
             el.dataset.index = String(index);
 
-            const isPrivate = (rec.origin === 'private' || !rec.origin);
+            const isPrivate = (currentGroupId === 'personal')
+                ? (rec.origin === 'private' || !rec.origin)
+                : (rec.origin === 'private');
             const tooltip = isPrivate ? t('ttl_private_track') : t('ttl_public_track');
             const nameText = rec.name || rec.label || 'Unnamed Track';
             const badgeText = getRecTypeBadge(rec);
@@ -1336,7 +1346,9 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
             el.className = 'track-item vis-row' + (isViewing ? ' is-viewing' : '');
             if (doc.url) el.setAttribute('data-url', doc.url);
             
-            const isPrivate = (doc.origin === 'private' || !doc.origin);
+            const isPrivate = (currentGroupId === 'personal')
+                ? (doc.origin === 'private' || !doc.origin)
+                : (doc.origin === 'private');
             const tooltip = isPrivate ? t('ttl_private_file') : t('ttl_public_file');
             
             const initKind = (typeof getAttachmentKind === 'function')
@@ -1667,6 +1679,9 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
             return;
         }
 
+        if (_recRequesting) return;
+
+        let micTimer = null;
         try {
             if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function' || typeof MediaRecorder === 'undefined') {
                 throw new Error(t('msg_mic_unsupported', 'Η εγγραφή μικροφώνου δεν υποστηρίζεται ή έχει αποκλειστεί σε αυτόν τον περιηγητή.'));
@@ -1675,13 +1690,37 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
                 try { URL.revokeObjectURL(_recPreviewUrl); } catch (_) {}
                 _recPreviewUrl = '';
             }
-            const stream = await navigator.mediaDevices.getUserMedia({
+            _recRequesting = true;
+            setRecStateUi('requesting');
+
+            const micTimeoutMs = (typeof window.__mnotesMicTimeoutMs === 'number' && window.__mnotesMicTimeoutMs > 0)
+                ? window.__mnotesMicTimeoutMs
+                : 10000;
+            let timedOut = false;
+            const streamPromise = navigator.mediaDevices.getUserMedia({
                 audio: {
                     echoCancellation: false,
                     noiseSuppression: false,
                     autoGainControl: false
                 }
+            }).then((s) => {
+                if (timedOut && s && typeof s.getTracks === 'function') {
+                    s.getTracks().forEach(tr => { try { tr.stop(); } catch (_) {} });
+                }
+                return s;
             });
+            const timeoutPromise = new Promise((_, reject) => {
+                micTimer = setTimeout(() => {
+                    timedOut = true;
+                    const err = new Error('MIC_PERMISSION_TIMEOUT');
+                    err.name = 'MIC_PERMISSION_TIMEOUT';
+                    reject(err);
+                }, micTimeoutMs);
+            });
+            const stream = await Promise.race([streamPromise, timeoutPromise]);
+            clearTimeout(micTimer);
+            micTimer = null;
+            _recRequesting = false;
             _recStream = stream;
 
             const recOpts = (typeof MediaRecorder !== 'undefined' && typeof MediaRecorder.isTypeSupported === 'function' && !MediaRecorder.isTypeSupported('audio/webm'))
@@ -1771,12 +1810,27 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
                 if (timer) timer.textContent = formatMMSS(diff);
             }, 250);
         } catch (err) {
+            if (micTimer) { clearTimeout(micTimer); micTimer = null; }
+            _recRequesting = false;
             teardownRecordingHardware();
             if (timer) timer.textContent = '00:00';
             setRecStateUi('idle');
-            const detail = err && err.message ? err.message : (err ? String(err) : 'Permission denied');
-            const msg = t('msg_mic_error', "Microphone Error: ") + detail;
-            if (window.mDialog && typeof window.mDialog.alert === 'function') window.mDialog.alert({ message: msg, tone: 'error' });
+            const errName = (err && err.name) ? String(err.name) : '';
+            const errMsgRaw = (err && err.message) ? String(err.message) : '';
+            let msg;
+            if (errName === 'MIC_PERMISSION_TIMEOUT' || errMsgRaw === 'MIC_PERMISSION_TIMEOUT') {
+                msg = t('msg_mic_timeout', 'Έληξε ο χρόνος αναμονής για άδεια μικροφώνου. Έλεγξε τις ρυθμίσεις του browser και δοκίμασε ξανά.');
+            } else if (errName === 'NotAllowedError' || errName === 'PermissionDeniedError' || errName === 'SecurityError') {
+                msg = t('msg_mic_denied', 'Δεν δόθηκε άδεια για το μικρόφωνο.');
+            } else if (errName === 'NotFoundError' || errName === 'DevicesNotFoundError' || errName === 'OverconstrainedError') {
+                msg = t('msg_mic_not_found', 'Δεν βρέθηκε συνδεδεμένο μικρόφωνο.');
+            } else if (errName === 'NotReadableError' || errName === 'TrackStartError') {
+                msg = t('msg_mic_busy', 'Το μικρόφωνο χρησιμοποιείται από άλλη εφαρμογή.');
+            } else {
+                const detail = errMsgRaw || (err ? String(err) : 'Permission denied');
+                msg = t('msg_mic_error', 'Microphone Error: ') + detail;
+            }
+            if (window.mDialog && typeof window.mDialog.alert === 'function') window.mDialog.alert({ message: msg, tone: 'warning' });
             else if (typeof showToast === 'function') showToast(msg, 'error');
         }
     };
