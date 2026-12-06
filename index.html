@@ -311,10 +311,6 @@
                                         <label style="font-size: 0.8rem; color: var(--accent);"><i class="fas fa-guitar"></i> Capo Fret</label>
                                         <input type="number" id="inpCapo" class="inp" placeholder="π.χ. 2" data-i18n="idx_auto_119" min="0" max="12" style="width: 80px; margin: 0;" oninput="autoSaveDraft()">
                                     </div>
-                                    <label style="font-size: 0.85rem; display: flex; align-items: center; gap: 8px; cursor: pointer; color: #ddd; margin-top: 15px;">
-                                        <input type="checkbox" id="chkCapoPrint" onchange="autoSaveDraft()"> 
-                                        <span data-i18n="idx_auto_118">Εφαρμογή στην Εκτύπωση PDF</span>
-                                    </label>
                                 </div>
                                 <div class="input-group">
                                     <label
@@ -1029,22 +1025,6 @@
                                 </div>
                             </div>
                             <div id="failedSyncSection" style="display:none; border-top:1px solid rgba(255,80,80,0.35); padding-top:6px;"></div>
-                            <label class="setting-row setting-check-row">
-                                <span data-i18n="opt_print_lyrics">Εκτύπωση μόνο στίχων (PDF)</span>
-                                <input type="checkbox" id="setPrintLyricsOnly" class="settings-check">
-                            </label>
-                            <label class="setting-row setting-check-row">
-                                <span data-i18n="opt_pdf_toc">Πίνακας περιεχομένων στην εκτύπωση PDF</span>
-                                <input type="checkbox" id="pdfTableOfContents" class="settings-check" checked>
-                            </label>
-                            <label class="setting-row setting-check-row">
-                                <span data-i18n="opt_pdf_pages">Αρίθμηση σελίδων στην εκτύπωση PDF</span>
-                                <input type="checkbox" id="pdfPageNumbers" class="settings-check" checked>
-                            </label>
-                            <label class="setting-row setting-check-row">
-                                <span data-i18n="opt_pdf_cover">Δημιουργία εξωφύλλου στην εκτύπωση PDF</span>
-                                <input type="checkbox" id="pdfCoverPage" class="settings-check" checked>
-                            </label>
                         </div>
 
                         <!-- 7. Λογαριασμός & Εφαρμογή -->
@@ -1697,70 +1677,6 @@
         </div>
 
 
-        <div id="musicEditorModal" class="modal-overlay" style="display: none; z-index: 5500;">
-            <div class="modal-content"
-                style="max-width: 900px; width: 95%; height: 90vh; background: var(--bg-main); display: flex; flex-direction: column; padding: 0; overflow: hidden;">
-                <div class="modal-header"
-                    style="display:flex; justify-content:space-between; align-items:center; padding: 15px 20px; border-bottom:1px solid var(--border-color); background: var(--bg-panel);">
-                    <h3 style="margin:0;"><i class="fas fa-pen-fancy"></i> <span data-i18n="title_music_editor">Music
-                            Editor (ABC Notation)</span></h3>
-                    <div style="display: flex; gap: 10px;">
-                        <button onclick="exportMusicToPDF()" class="action-btn"
-                            style="background: var(--accent); color: #000; font-weight: bold; padding: 5px 15px;">
-                            <i class="fas fa-file-pdf"></i> Export PDF
-                        </button>
-                        <button class="close-btn modal-close" onclick="closeMusicEditor()"
-                            data-i18n-aria="btn_close" aria-label="Κλείσιμο">
-                            <i class="fas fa-times"></i>
-                        </button>
-                    </div>
-                </div>
-
-                <div class="modal-body" style="flex: 1; display: flex; overflow: hidden; padding: 0;">
-                    <!-- Left: Editor -->
-                    <div
-                        style="flex: 1; display: flex; flex-direction: column; border-right: 1px solid var(--border-color); background: #111;">
-                        <div
-                            style="padding: 10px; background: #222; font-size: 0.75rem; color: #888; display: flex; justify-content: space-between;">
-                            <span><span data-i18n="idx_auto_30">Γράψτε σε ABC Notation</span></span>
-                            <a href="https://abcnotation.com/examples" target="_blank"
-                                style="color: var(--accent); text-decoration: none;">Help & Examples</a>
-                        </div>
-                        <textarea id="abcInput"
-                            style="flex: 1; width: 100%; border: none; padding: 15px; background: transparent; color: #fff; font-family: monospace; font-size: 1rem; resize: none; outline: none;"
-                            placeholder="X:1\nT:Title\nK:C\nC D E F | G A B c |"></textarea>
-
-                        <!-- Quick Helpers -->
-                        <div style="padding: 10px; background: #222; display: flex; gap: 5px; flex-wrap: wrap;">
-                            <button onclick="insertAbc('C D E F | G A B c')" class="play-mini-btn"
-                                style="font-size: 0.7rem; padding: 2px 8px;">Scale</button>
-                            <button onclick="insertAbc('[CEG] [DFA] [EGB]')" class="play-mini-btn"
-                                style="font-size: 0.7rem; padding: 2px 8px;">Chords</button>
-                            <button onclick="insertAbc('L:1/8\nC2 D2 E2 F2')" class="play-mini-btn"
-                                style="font-size: 0.7rem; padding: 2px 8px;">1/8 Notes</button>
-                        </div>
-                    </div>
-
-                    <!-- Right: Preview -->
-                    <div id="abcPreviewContainer"
-                        style="flex: 1.2; background: #fff; overflow-y: auto; padding: 20px; position: relative;">
-                        <div id="abcPaper"></div>
-                    </div>
-                </div>
-
-                <div class="modal-footer"
-                    style="padding: 10px 20px; border-top: 1px solid var(--border-color); background: var(--bg-panel); display: flex; justify-content: space-between; align-items: center;">
-                    <div style="font-size: 0.75rem; color: var(--text-muted);">
-                        <i class="fas fa-info-circle"></i> <span data-i18n="idx_auto_29">Η παρτιτούρα ανανεώνεται αυτόματα καθώς πληκτρολογείτε.</span>
-                    </div>
-                    <button id="btnLinkMusicToSong" onclick="linkMusicToSong()" class="action-btn"
-                        style="background: #28a745; color: #fff; border: none; display: none;">
-                        <i class="fas fa-link"></i> <span data-i18n="idx_auto_28">Σύνδεση με το τραγούδι</span>
-                    </button>
-                </div>
-            </div>
-        </div>
-
         <!-- ΔΙΠΛΟΤΥΠΑ / DIFF MODAL (ΝΕΟ) -->
         <div id="diffModal" class="modal" style="display:none; z-index: 3000;">
             <div class="modal-content diff-modal-content">
@@ -1945,63 +1861,62 @@
 
 
         <script src="js/sortable.min.js"></script>
-        <script src="js/edition.js?v=2.8.22T.061226"></script>
-        <script src="js/config.js?v=2.8.22T.061226"></script>
+        <script src="js/edition.js?v=2.9.0T.061226"></script>
+        <script src="js/config.js?v=2.9.0T.061226"></script>
         <script src="js/supabase.min.js"></script>
         <script src="libs/jspdf.umd.min.js"></script>
         <script src="libs/pdf.min.js"></script>
         <script src="libs/abcjs-basic-min.js"></script>
         <link rel="stylesheet" href="libs/abcjs-audio.css">
-        <script src="js/data.js?v=2.8.22T.061226"></script>
-        <script src="js/translations.js?v=2.8.22T.061226"></script>
-        <script src="js/storage.js?v=2.8.22T.061226"></script>
+        <script src="js/data.js?v=2.9.0T.061226"></script>
+        <script src="js/translations.js?v=2.9.0T.061226"></script>
+        <script src="js/storage.js?v=2.9.0T.061226"></script>
 
 
-        <script src="js/sample-kit-data.js?v=2.8.22T.061226"></script>
-        <script src="js/universal-percussion-engine.js?v=2.8.22T.061226"></script>
-        <script src="js/custom-kits.js?v=2.8.22T.061226"></script>
-        <script src="js/drum-machine.js?v=2.8.22T.061226"></script>
-        <script src="js/mnotes-rhythm-runtime.js?v=2.8.22T.061226"></script>
+        <script src="js/sample-kit-data.js?v=2.9.0T.061226"></script>
+        <script src="js/universal-percussion-engine.js?v=2.9.0T.061226"></script>
+        <script src="js/custom-kits.js?v=2.9.0T.061226"></script>
+        <script src="js/drum-machine.js?v=2.9.0T.061226"></script>
+        <script src="js/mnotes-rhythm-runtime.js?v=2.9.0T.061226"></script>
 
-        <script src="js/modules/ui-dialogs.js?v=2.8.22T.061226"></script>
-        <script src="js/modules/song-compare.js?v=2.8.22T.061226"></script>
-        <script src="js/modules/utils.js?v=2.8.22T.061226"></script>
-        <script src="js/modules/setlist-manager.js?v=2.8.22T.061226"></script>
-        <script src="js/modules/assets.js?v=2.8.22T.061226"></script>
-        <script src="js/modules/played-set.js?v=2.8.22T.061226"></script>
-        <script src="js/modules/player.js?v=2.8.22T.061226"></script>
-        <script src="js/modules/editor.js?v=2.8.22T.061226"></script>
-        <script src="js/modules/library.js?v=2.8.22T.061226"></script>
-        <script src="js/modules/settings.js?v=2.8.22T.061226"></script>
-        <script src="js/modules/ui-utils.js?v=2.8.22T.061226"></script>
-        <script src="js/modules/rhythm.js?v=2.8.22T.061226"></script>
-        <script src="js/modules/theory.js?v=2.8.22T.061226"></script>
-        <script src="js/modules/visuals.js?v=2.8.22T.061226"></script>
-        <script src="js/modules/band.js?v=2.8.22T.061226"></script>
-        <script src="js/modules/export.js?v=2.8.22T.061226"></script>
+        <script src="js/modules/ui-dialogs.js?v=2.9.0T.061226"></script>
+        <script src="js/modules/song-compare.js?v=2.9.0T.061226"></script>
+        <script src="js/modules/utils.js?v=2.9.0T.061226"></script>
+        <script src="js/modules/setlist-manager.js?v=2.9.0T.061226"></script>
+        <script src="js/modules/assets.js?v=2.9.0T.061226"></script>
+        <script src="js/modules/played-set.js?v=2.9.0T.061226"></script>
+        <script src="js/modules/player.js?v=2.9.0T.061226"></script>
+        <script src="js/modules/editor.js?v=2.9.0T.061226"></script>
+        <script src="js/modules/library.js?v=2.9.0T.061226"></script>
+        <script src="js/modules/settings.js?v=2.9.0T.061226"></script>
+        <script src="js/modules/ui-utils.js?v=2.9.0T.061226"></script>
+        <script src="js/modules/rhythm.js?v=2.9.0T.061226"></script>
+        <script src="js/modules/theory.js?v=2.9.0T.061226"></script>
+        <script src="js/modules/visuals.js?v=2.9.0T.061226"></script>
+        <script src="js/modules/band.js?v=2.9.0T.061226"></script>
 
-        <script src="js/auth.js?v=2.8.22T.061226"></script>
-        <script src="js/basicmetronome.js?v=2.8.22T.061226"></script>
-        <script src="js/permissions.js?v=2.8.22T.061226"></script>
-        <script src="libs/fflate.min.js?v=2.8.22T.061226-eafdb7d"></script>
-        <script src="js/modules/package.js?v=2.8.22T.061226-eafdb7d"></script>
-        <script src="js/solo/local-storage-policy.js?v=2.8.22T.061226-eafdb7d"></script>
-        <script src="js/solo/local-assets.js?v=2.8.22T.061226-eafdb7d"></script>
-        <script src="js/solo/backup.js?v=2.8.22T.061226-eafdb7d"></script>
-        <script src="js/solo/messages.js?v=2.8.22T.061226-eafdb7d"></script>
-        <script src="js/solo/account.js?v=2.8.22T.061226-eafdb7d"></script>
-        <script src="js/logic.js?v=2.8.22T.061226"></script>
-        <script src="js/upload-manager.js?v=2.8.22T.061226"></script>
-        <script src="js/floating-tools.js?v=2.8.22T.061226"></script>
-        <script src="js/tuner.js?v=2.8.22T.061226"></script>
-        <script src="js/ui.js?v=2.8.22T.061226"></script>
-        <script src="js/release-notes.js?v=2.8.22T.061226"></script>
-        <script src="js/chord-player.js?v=2.8.22T.061226"></script>
-        <script src="js/chords.js?v=2.8.22T.061226"></script>
+        <script src="js/auth.js?v=2.9.0T.061226"></script>
+        <script src="js/basicmetronome.js?v=2.9.0T.061226"></script>
+        <script src="js/permissions.js?v=2.9.0T.061226"></script>
+        <script src="libs/fflate.min.js?v=2.9.0T.061226-f3a16bb"></script>
+        <script src="js/modules/package.js?v=2.9.0T.061226-f3a16bb"></script>
+        <script src="js/solo/local-storage-policy.js?v=2.9.0T.061226-f3a16bb"></script>
+        <script src="js/solo/local-assets.js?v=2.9.0T.061226-f3a16bb"></script>
+        <script src="js/solo/backup.js?v=2.9.0T.061226-f3a16bb"></script>
+        <script src="js/solo/messages.js?v=2.9.0T.061226-f3a16bb"></script>
+        <script src="js/solo/account.js?v=2.9.0T.061226-f3a16bb"></script>
+        <script src="js/logic.js?v=2.9.0T.061226"></script>
+        <script src="js/upload-manager.js?v=2.9.0T.061226"></script>
+        <script src="js/floating-tools.js?v=2.9.0T.061226"></script>
+        <script src="js/tuner.js?v=2.9.0T.061226"></script>
+        <script src="js/ui.js?v=2.9.0T.061226"></script>
+        <script src="js/release-notes.js?v=2.9.0T.061226"></script>
+        <script src="js/chord-player.js?v=2.9.0T.061226"></script>
+        <script src="js/chords.js?v=2.9.0T.061226"></script>
 
-        <script src="js/app.js?v=2.8.22T.061226"></script>
+        <script src="js/app.js?v=2.9.0T.061226"></script>
 
-<script type="module" src="js/chord-assistant.js?v=2.8.22T.061226"></script>
+<script type="module" src="js/chord-assistant.js?v=2.9.0T.061226"></script>
 
         <div id="swUpdateBar" style="display:none;">
             <span data-i18n="msg_sw_update_available">Νέα έκδοση διαθέσιμη</span>

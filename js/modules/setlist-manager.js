@@ -460,12 +460,6 @@ window.mNotes.ui.setlists = window.mNotes.ui.setlists || {};
                 action: () => { if (typeof window.generateSetlistInvite === 'function') window.generateSetlistInvite(); }
             },
             {
-                id: 'pdf',
-                icon: 'fas fa-file-pdf',
-                label: t('menu_setlist_pdf', 'Εξαγωγή PDF'),
-                action: () => { if (typeof printSetlistPDF === 'function') printSetlistPDF(); }
-            },
-            {
                 id: 'transfer',
                 icon: 'fas fa-paper-plane',
                 label: isBand

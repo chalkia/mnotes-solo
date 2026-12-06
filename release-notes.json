@@ -2,385 +2,77 @@
   "_comment": "Σημειώσεις έκδοσης, ΟΡΑΤΕΣ ΣΤΟΝ ΧΡΗΣΤΗ / User-facing Release Notes. Νεότερη έκδοση πρώτη / Newest first. type: new | fix | improved",
   "releases": [
     {
-      "version": "2.8.22",
+      "version": "2.9.0",
       "date": "2026-12-06",
       "title": {
-        "el": "Άμεση Ανανέωση Παρτιτούρων ABC & Ρυθμών",
-        "en": "Instant Refresh for ABC Scores & Rhythms"
+        "el": "Αρχεία Cloud στο mStudio, Band Sync με φίλτρα, Μεταφορά Λίστας & Σταθερότητα",
+        "en": "mStudio Cloud Files, Band Sync Filters, Setlist Transfer & Stability"
       },
       "title_solo": {
-        "el": "Εμφάνιση Παρτιτούρας ABC από Αντίγραφο Ασφαλείας",
-        "en": "ABC Score Display After Backup Restore"
-      },
-      "items": [
-        {
-          "type": "fix",
-          "editions": ["pro"],
-          "text": {
-            "el": "Όταν διορθώνεται μια παρτιτούρα ABC ή ένας ρυθμός (.mnr) στο ίδιο αρχείο, η Σκηνή, ο προεπισκοπητής, οι λήψεις και ο Service Worker φέρνουν πλέον άμεσα τη νέα εκδοχή χωρίς παλιά cache ενός έτους.",
-            "en": "When an ABC score or rhythm (.mnr) is updated in place, Stage, score viewers, downloads and the Service Worker now fetch the latest version immediately instead of serving stale cached copies."
-          }
-        },
-        {
-          "type": "fix",
-          "editions": ["solo"],
-          "text": {
-            "el": "Οι παρτιτούρες ABC (!score) που επαναφέρονται από αντίγραφο ασφαλείας (.mnotezip) εμφανίζουν πλέον κανονικά το πεντάγραμμο στη Σκηνή και στον προβολέα παρτιτούρας.",
-            "en": "ABC scores (!score) restored from a .mnotezip backup now render their staff properly on Stage and in the score viewer."
-          }
-        }
-      ]
-    },
-    {
-      "version": "2.8.21",
-      "date": "2026-12-06",
-      "title": {
-        "el": "Σταθερότητα Παραθύρων, Ήχου, Παρτιτούρας ABC & Διγλωσσίας",
-        "en": "Modal Stacking, Audio, ABC Score & Bilingual Stability"
-      },
-      "title_solo": {
-        "el": "Βελτιώσεις Παραθύρων, Εισαγωγής & Ήχου",
-        "en": "Dialog Stacking, Import & Audio Improvements"
-      },
-      "items": [
-        {
-          "type": "fix",
-          "editions": ["pro", "solo"],
-          "text": {
-            "el": "Όποιο παράθυρο επιβεβαίωσης ή εργαλείο ανοίγει τελευταίο εμφανίζεται πλέον πάντα μπροστά από τα υπόλοιπα, ενώ στην ηχογράφηση η αίτηση μικροφώνου δείχνει καθαρή κατάσταση αναμονής και σαφές μήνυμα αν δεν δοθεί άδεια ή λείπει μικρόφωνο.",
-            "en": "The most recently opened dialog or modal now always stays on top, and audio recording clearly indicates permission waiting and shows helpful messages on denial, missing mic, or timeout."
-          }
-        },
-        {
-          "type": "fix",
-          "editions": ["pro", "solo"],
-          "text": {
-            "el": "Στο Solo Free, το κουμπί «Εισαγωγή» ελέγχει το όριο 20 τραγουδιών πριν ανοίξει την επιλογή αρχείου/URL, και το «Τι νέο υπάρχει» προσαρμόζει τον τίτλο του ανά έκδοση.",
-            "en": "In Solo Free, Import now checks the 20-song limit before opening the URL/File chooser, and What's New adapts its release title per edition."
-          }
-        },
-        {
-          "type": "fix",
-          "editions": ["pro"],
-          "text": {
-            "el": "Διορθώθηκαν η εισαγωγή παρτιτούρας !score από το κουμπί Format, η διατήρηση οργάνου/Tab ABC στο mStudio μετά από ανανέωση, η αποσύνδεση αρχείων από τραγούδια, οι ενδείξεις & δικαιώματα κοινόχρηστων αρχείων μπάντας, το όνομα μπάντας στη γραμμή Σκηνής και η ζωντανή μετάφραση σε Dashboard & Διαχείριση Μπάντας.",
-            "en": "Fixed inserting !score directives via Format, preserving mStudio ABC instrument/Tab state across reload, unlinking files from songs, band attachment icons/permissions, Stage band bar tooltip, and live EN translation across Dashboard & Band Management."
-          }
-        },
-        {
-          "type": "improved",
-          "editions": ["pro"],
-          "text": {
-            "el": "Επέστρεψε το κουμπί και πλήκτρο Tap Tempo (T) στο Drum Machine, προστέθηκε καθοδήγηση για κόμμα στο Custom Tuning ABC και το πλήρες πακέτο .mnotezip προστατεύεται σε κινητό/tablet.",
-            "en": "Restored the Tap Tempo button and T shortcut in Drum Machine, added comma guidance for ABC custom tuning, and added mobile/tablet protection on full .mnotezip backup."
-          }
-        }
-      ]
-    },
-    {
-      "version": "2.8.20",
-      "date": "2026-12-06",
-      "title": {
-        "el": "Βελτιώσεις Σκηνής, Editor, Διγλωσσίας & mStudio",
-        "en": "Stage, Editor, Language & mStudio Improvements"
-      },
-      "title_solo": {
-        "el": "Βελτιώσεις Σκηνής, Editor & Διγλωσσίας",
-        "en": "Stage, Editor & Language Improvements"
-      },
-      "items": [
-        {
-          "type": "fix",
-          "editions": ["pro", "solo"],
-          "text": {
-            "el": "Στο Play mode προστέθηκε έξοδος με το πλήκτρο Esc (desktop), ενώ στο κινητό το μενού και οι κάτω μπάρες κλείνουν καθαρά μόλις μπαίνετε στην Επεξεργασία για να μην καλύπτουν το κουμπί Αποθήκευσης.",
-            "en": "Play mode can now be exited with the Esc key (desktop), and on mobile the side drawer and bottom bars stay out of the way when opening Edit so Save is never covered."
-          }
-        },
-        {
-          "type": "fix",
-          "editions": ["pro", "solo"],
-          "text": {
-            "el": "Ο Editor προειδοποιεί πλέον τόσο στο κουμπί Format όσο και πριν την Αποθήκευση όταν υπάρχει ανοιχτή αγκύλη ή ασύμμετρη σήμανση (π.χ. [F χωρίς ]), επιτρέποντας είτε διόρθωση είτε σκόπιμη αποθήκευση.",
-            "en": "The Editor now warns in both Format and Save when chords or markup are unbalanced (such as [F without ]), while still allowing intentional saves."
-          }
-        },
-        {
-          "type": "improved",
-          "editions": ["pro", "solo"],
-          "text": {
-            "el": "Η ζωντανή αλλαγή γλώσσας ενημερώνει άμεσα τον «Κάδο», το παράθυρο Μεταφοράς και το ανοιχτό τραγούδι χωρίς ανανέωση σελίδας.",
-            "en": "Switching language updates the Trash list, Transfer modal, and currently open song immediately without a page reload."
-          }
-        },
-        {
-          "type": "fix",
-          "editions": ["pro"],
-          "text": {
-            "el": "Διορθώθηκαν η επιστροφή από Μπάντα στα Προσωπικά, το toast σύνδεσης, η ανίχνευση ανοίγματος του mStudio, η προστασία της γραμμής Owner στα Μέλη, η εμφάνιση ημερομηνιών & «Αποθήκευση στη Βιβλιοθήκη» στο Band Sync και το μήνυμα μετακίνησης κοινόχρηστων αρχείων.",
-            "en": "Fixed switching back to Personal, login tier toast, mStudio launch detection, Owner row protection in Members, Band Sync comparison dates & Save to Library option, and shared-file move guidance."
-          }
-        }
-      ]
-    },
-    {
-      "version": "2.8.19",
-      "date": "2026-12-05",
-      "title": {
-        "el": "Διορθώσεις δοκιμαστικών, αναζήτησης στίχων, ABC Tab & ηχογράφησης",
-        "en": "Fixes for sample songs, lyrics search, ABC Tab & audio recording"
-      },
-      "items": [
-        {
-          "type": "fix",
-          "editions": ["pro", "solo"],
-          "text": {
-            "el": "Η φόρτωση δοκιμαστικών τραγουδιών λειτουργεί πλέον ελεύθερα για επισκέπτες και δωρεάν λογαριασμούς χωρίς να ανοίγει παράθυρο αναβάθμισης, και ανοίγει αμέσως το πρώτο τραγούδι.",
-            "en": "Loading sample songs now works freely for guests and free accounts without triggering the upgrade prompt, and opens the first song immediately."
-          }
-        },
-        {
-          "type": "fix",
-          "editions": ["pro", "solo"],
-          "text": {
-            "el": "Η αναζήτηση στη βιβλιοθήκη ψάχνει πλέον και μέσα στους στίχους κάθε τραγουδιού (ανεξάρτητα από τόνους, πεζά/κεφαλαία και ενδιάμεσες συγχορδίες).",
-            "en": "Library search now matches words inside song lyrics too (case-insensitive, accent-insensitive, and across inline chords)."
-          }
-        },
-        {
-          "type": "fix",
-          "editions": ["pro", "solo"],
-          "text": {
-            "el": "Η ηχογράφηση στο Audio Hub εμφανίζει καθαρό μήνυμα σε σφάλμα ή απουσία μικροφώνου και αποθηκεύει άμεσα χωρίς καθυστέρηση.",
-            "en": "Audio Hub recording now shows clear error feedback when microphone access fails or times out and saves immediately without stalling."
-          }
-        },
-        {
-          "type": "fix",
-          "editions": ["pro"],
-          "text": {
-            "el": "Στο mStudio διορθώθηκε η ενεργοποίηση Tab στο ABC Notation ώστε να διατηρείται πάντα η μπάρα Play/Pause/Tempo, καθώς και τα κουμπιά σύνδεσης κλώνων/Master στη Διάγνωση.",
-            "en": "In mStudio, toggling Tab in ABC Notation now keeps the Play/Pause/Tempo bar intact, and Clone/Master linking actions in Auditor work reliably."
-          }
-        }
-      ]
-    },
-    {
-      "version": "2.8.18",
-      "date": "2026-12-05",
-      "title": {
-        "el": "Νέα Διαχείριση Αρχείων Cloud στο mStudio (.zip, προεπισκόπηση & φίλτρα)",
-        "en": "Redesigned mStudio Cloud File Manager (.zip, preview & filters)"
+        "el": "Αναζήτηση Στίχων, Παρτιτούρες ABC & Βελτιώσεις Σκηνής",
+        "en": "Lyrics Search, ABC Scores & Stage Improvements"
       },
       "items": [
         {
           "type": "new",
-          "editions": ["pro"],
+          "editions": [
+            "pro"
+          ],
           "text": {
-            "el": "Νέα οθόνη Αρχείων Cloud στο mStudio με μπάρα διαθέσιμου χώρου, μέγεθος ανά αρχείο, έξυπνα φίλτρα (Θέση, Χρήση, Ιδιοκτησία, Ταξινόμηση) που απομνημονεύονται και προσαρμοσμένη προβολή για κινητό (400 px).",
-            "en": "New mStudio Cloud File Manager with live storage quota bar, per-file sizes, persistent filters (Location, Usage, Ownership, Sort), and dedicated mobile layout."
+            "el": "Νέα διαχείριση αρχείων cloud στο mStudio με μπάρα χώρου, έξυπνα φίλτρα, προεπισκόπηση, σύνδεση σε τραγούδια, μετακίνηση, μετονομασία, μαζικό .zip, πολλαπλό ανέβασμα (με συμπίεση εικόνων έως 1600 px) και ασφαλή διαγραφή ελεύθερων αρχείων.",
+            "en": "New mStudio cloud file manager with quota bar, persistent filters, preview, song linking, move, rename, bulk .zip download, multi-file upload (with 1600 px image compression), and safe delete for unlinked files."
           }
         },
         {
           "type": "new",
-          "editions": ["pro"],
+          "editions": [
+            "pro"
+          ],
           "text": {
-            "el": "Πλαϊνή προεπισκόπηση (εικόνες, PDF, ήχος, ABC, ρυθμοί) με ζωντανή λίστα τραγουδιών για άμεση σύνδεση/αποσύνδεση, πολλαπλό ανέβασμα με προορισμό πριν την αποστολή, μαζικό κατέβασμα σε .zip, μεταφορά Προσωπικά ↔ Μπάντα και μετονομασία με συγχρονισμό παρτιτουρών !score.",
-            "en": "Side preview (images, PDF, audio, ABC, rhythms) with inline song linking checklist, multi-file upload with pre-upload destination choice, bulk .zip download, Personal ↔ Band moves, and file renaming synced to !score directives."
-          }
-        },
-        {
-          "type": "improved",
-          "editions": ["pro"],
-          "text": {
-            "el": "Ασφαλέστερη διαγραφή: εντοπίζονται όλες οι συνδέσεις σε τραγούδια και παρτιτούρες !score, επιτρέπεται διαγραφή μόνο για ελεύθερα αρχεία και προσφέρεται καθοδηγούμενη αποσύνδεση από το «Πού χρησιμοποιείται».",
-            "en": "Safer file deletion: detects all song attachments, recordings, rhythms, overrides and !score references, allows deleting only unlinked files, and offers guided unlinking in \"Where it is used\"."
-          }
-        }
-      ]
-    },
-    {
-      "version": "2.8.17",
-      "date": "2026-12-03",
-      "title": {
-        "el": "Ενιαίο & οικονομικό ανέβασμα αρχείων (mNotes & mStudio)",
-        "en": "Unified, space-saving file uploads (mNotes & mStudio)"
-      },
-      "items": [
-        {
-          "type": "improved",
-          "editions": ["pro"],
-          "text": {
-            "el": "Οι φωτογραφίες παρτιτούρας συμπιέζονται πλέον με τον ίδιο τρόπο από το mNotes και το mStudio (έως 1600 px JPEG), εξοικονομώντας χώρο και δεδομένα, ενώ το mStudio δέχεται πλέον PDF (έως 10 MB), ήχο, παρτιτούρες .abc και ρυθμούς .mnr.",
-            "en": "Score photos are now compressed identically from mNotes and mStudio (up to 1600 px JPEG) to save storage and data, and mStudio now accepts PDFs (up to 10 MB), audio, .abc scores, and .mnr rhythms."
-          }
-        },
-        {
-          "type": "improved",
-          "editions": ["pro"],
-          "text": {
-            "el": "Πριν από κάθε ανέβασμα ελέγχεται ο συνολικός διαθέσιμος χώρος του λογαριασμού σας με καθαρά μηνύματα όταν δεν χωράει ή απορριφθεί από τον server, και οι διορθώσεις σε παρτιτούρες ABC ή ρυθμούς ανανεώνονται γρηγορότερα στις συσκευές.",
-            "en": "Your total remaining storage quota is now verified before every upload with clear messages for limits or rejections, and edits to existing ABC scores or rhythms refresh faster across devices."
-          }
-        },
-        {
-          "type": "fix",
-          "editions": ["pro"],
-          "text": {
-            "el": "Το Band Sync και η μεταφορά λίστας αναγνωρίζουν πλέον σωστά κοινά τραγούδια με ίδιο τίτλο όταν λείπει ο καλλιτέχνης από τη μία πλευρά.",
-            "en": "Band Sync and setlist transfer now properly match songs with the same title when the artist field is empty on one side."
-          }
-        }
-      ]
-    },
-    {
-      "version": "2.8.16",
-      "date": "2026-12-03",
-      "title": {
-        "el": "Αναβαθμισμένο Band Sync στο mStudio & έξυπνο φιλτράρισμα από μεταφορά λίστας",
-        "en": "Upgraded mStudio Band Sync & focused setlist conflict handoff"
-      },
-      "items": [
-        {
-          "type": "improved",
-          "editions": ["pro"],
-          "text": {
-            "el": "Το Band Sync στο mStudio συγκρίνει πλέον τα τραγούδια Προσωπικών ↔ Μπάντας με βάση τη μουσική ισοδυναμία (αγνοώντας τόνο, capo και markup), διατηρώντας σωστή ταύτιση με DNA, φίλτρα κατάστασης/μπάντας και ήρεμη εμφάνιση.",
-            "en": "Band Sync in mStudio now matches Personal ↔ Band songs accurately via DNA and compares musical content regardless of key, capo, or markup, with clean status chips and band filters."
+            "el": "Αναβαθμισμένο Band Sync με φίλτρα κατάστασης και μπάντας, έξυπνη σύγκριση τραγουδιών, αξιόπιστο άνοιγμα mStudio και μεταφορά λίστας με αυτόματη αντιγραφή τραγουδιών που λείπουν.",
+            "en": "Upgraded Band Sync with status and band filters, smart song comparison, reliable mStudio launch, and setlist transfer with one-click copying of missing songs."
           }
         },
         {
           "type": "new",
-          "editions": ["pro"],
+          "editions": [
+            "pro",
+            "solo"
+          ],
           "text": {
-            "el": "Όταν ανοίγετε το mStudio από σύγκρουση μεταφοράς λίστας, η Band Sync εστιάζει προσωρινά στα κοινά τραγούδια της συγκεκριμένης λίστας και πηγαίνει στο πρώτο μη συγχρονισμένο.",
-            "en": "When launching mStudio from a setlist transfer conflict, Band Sync temporarily focuses on shared songs from that setlist and scrolls to the first out-of-sync song."
-          }
-        },
-        {
-          "type": "fix",
-          "editions": ["pro"],
-          "text": {
-            "el": "Διορθώθηκαν τα κουμπιά αντιγραφής κλώνου και εισαγωγής στη σύγκριση Band Sync ώστε να διατηρούν τη σύνδεση με το τραγούδι της μπάντας.",
-            "en": "Fixed clone and import actions inside Band Sync comparison so they preserve proper pairing links to the band song."
-          }
-        }
-      ]
-    },
-    {
-      "version": "2.8.15",
-      "date": "2026-12-03",
-      "title": {
-        "el": "Πιο καθαρό μήνυμα ολοκλήρωσης στη μεταφορά λίστας",
-        "en": "Clearer completion message when transferring setlists"
-      },
-      "items": [
-        {
-          "type": "improved",
-          "editions": ["pro"],
-          "text": {
-            "el": "Μετά τη μεταφορά λίστας, η ειδοποίηση επιτυχίας αναφέρει καθαρά αν ολοκληρώθηκε απλώς η μεταφορά ή πόσα νέα τραγούδια αντιγράφηκαν (1 νέο τραγούδι / K νέα τραγούδια).",
-            "en": "After transferring a setlist, the success toast now clearly reports completion and only counts newly copied songs (1 new song / K new songs)."
-          }
-        }
-      ]
-    },
-    {
-      "version": "2.8.14",
-      "date": "2026-12-03",
-      "title": {
-        "el": "Σωστή εμφάνιση συγχορδιών Intro/Inter & αυτόματη μεταφορά τραγουδιών που λείπουν",
-        "en": "Consistent Intro/Inter chords & automatic copy of missing songs during setlist transfer"
-      },
-      "items": [
-        {
-          "type": "fix",
-          "text": {
-            "el": "Οι συγχορδίες σε Intro και Interlude (όπως !Dm! | !Am! ή !Dm!x2) εμφανίζονται πλέον καθαρά στη Σκηνή και στην εκτύπωση PDF χωρίς περισσευούμενα θαυμαστικά.",
-            "en": "Chords in Intro and Interlude (such as !Dm! | !Am! or !Dm!x2) now render cleanly on Stage and in PDF print without stray exclamation marks."
-          }
-        },
-        {
-          "type": "new",
-          "editions": ["pro"],
-          "text": {
-            "el": "Όταν μεταφέρετε μια λίστα και κάποια τραγούδια της δεν υπάρχουν ακόμα στον προορισμό, μπορείτε πλέον να τα αντιγράψετε όλα μαζί με ένα πάτημα (με ένδειξη προόδου, έλεγχο ορίων και ασφαλή διαχείριση αν κάτι αποτύχει).",
-            "en": "When transferring a setlist with songs not yet present at the destination, you can now copy all missing songs together in one confirmation with live progress, quota checks, and clear partial-failure reporting."
-          }
-        }
-      ]
-    },
-    {
-      "version": "2.8.13",
-      "date": "2026-12-02",
-      "title": {
-        "el": "Ευφυής σύγκριση τονικότητας στη μεταφορά λίστας & αξιόπιστο άνοιγμα mStudio",
-        "en": "Key-aware setlist transfer comparison & reliable mStudio launch"
-      },
-      "items": [
-        {
-          "type": "improved",
-          "editions": ["pro"],
-          "text": {
-            "el": "Κατά τη μεταφορά λίστας (Προσωπικά ↔ Μπάντα), τραγούδια που διαφέρουν μόνο στον τόνο, το καποτάστο, τις προσωπικές σημειώσεις ή τα συνημμένα θεωρούνται πλέον ίδια και μεταφέρονται χωρίς περιττές ειδοποιήσεις σύγκρουσης.",
-            "en": "When transferring a setlist between Personal and Band, songs that differ only in key, capo, notes, or attachments are now treated as matching and transfer smoothly without false conflict alerts."
-          }
-        },
-        {
-          "type": "fix",
-          "editions": ["pro"],
-          "text": {
-            "el": "Το κουμπί «Άνοιγμα στο mStudio» (καθώς και όλα τα κουμπιά ανοίγματος mStudio) ανοίγει απευθείας τη σύγκριση Μπάντας / Προσωπικών και, αν ο browser μπλοκάρει το νέο παράθυρο, σας προτείνει άνοιγμα στο ίδιο παράθυρο.",
-            "en": "The \"Open in mStudio\" button (and all mStudio launch buttons) now opens Band Sync directly and offers to open in the same window if the browser blocks pop-ups."
-          }
-        }
-      ]
-    },
-    {
-      "version": "2.8.12",
-      "date": "2026-12-02",
-      "title": {
-        "el": "Πλήρης αγγλική & ελληνική διγλωσσία σε όλη την εφαρμογή",
-        "en": "Complete English & Greek bilingual support across the app"
-      },
-      "items": [
-        {
-          "type": "improved",
-          "text": {
-            "el": "Όλα τα κουμπιά, μηνύματα, tooltips, ρυθμίσεις, ενότητες Βιβλιοθήκης/Σκηνής, ένθετο παράθυρο παρτιτουρών και διαχείριση αρχείων εμφανίζονται πλέον καθαρά στην επιλεγμένη γλώσσα (EL / EN) χωρίς ανάμεικτα ελληνικά και αγγλικά.",
-            "en": "All buttons, tooltips, dialogs, Settings, Library/Stage controls, floating score window, and file manager now display consistently in your selected language (EN / EL) without mixed text."
-          }
-        },
-        {
-          "type": "fix",
-          "text": {
-            "el": "Διορθώθηκε η εκκίνηση γλώσσας ώστε οι νέοι χρήστες να βλέπουν ενιαία γλώσσα από την πρώτη στιγμή, αντί για ανάμειξη ελληνικών και αγγλικών μηνυμάτων.",
-            "en": "Fixed initial language resolution so the entire interface starts in one consistent language instead of mixing Greek and English strings."
-          }
-        }
-      ]
-    },
-    {
-      "version": "2.8.11",
-      "date": "2026-12-02",
-      "title": {
-        "el": "Καθαρές συγκρούσεις μεταφοράς λίστας & αποθήκευση πλάτους στηλών",
-        "en": "Clear setlist transfer conflicts & saved desktop column widths"
-      },
-      "items": [
-        {
-          "type": "new",
-          "text": {
-            "el": "Τα πλάτη των στηλών στον υπολογιστή (Βιβλιοθήκη, Σκηνή, Εργαλεία) αποθηκεύονται πλέον αυτόματα κατά το σύρσιμο ή με τα βελάκια, επαναφέρονται με διπλό κλικ ή από τις Ρυθμίσεις («Επαναφορά πλάτους στηλών») και δεν χάνονται όταν αλλάζετε μπάντα.",
-            "en": "Desktop column widths (Library, Stage, Tools) now save automatically when dragged or adjusted with arrow keys, reset cleanly via double-click or Settings (Reset column widths), and persist when switching bands."
+            "el": "Αποθήκευση πλάτους στηλών στον υπολογιστή, αναζήτηση λέξεων και μέσα στους στίχους, σωστή εμφάνιση συγχορδιών Intro/Inter και έξοδος από Play mode με το πλήκτρο Esc.",
+            "en": "Saved desktop column widths, library search inside song lyrics, cleaner Intro/Inter chords on Stage, and Esc shortcut to exit Play mode."
           }
         },
         {
           "type": "improved",
-          "editions": ["pro"],
+          "editions": [
+            "pro",
+            "solo"
+          ],
           "text": {
-            "el": "Όταν η μεταφορά λίστας ανάμεσα σε Προσωπικά και Μπάντα εντοπίζει τραγούδια με διαφορές, εμφανίζεται καθαρό παράθυρο με τη λίστα των τίτλων και κουμπί «Άνοιγμα στο mStudio» που μένει ανοιχτό μέχρι να το κλείσετε (χωρίς μερική αλλαγή στη βάση), ενώ στις καθαρές μεταφορές φαίνεται και το πλήθος των τραγουδιών.",
-            "en": "When a setlist transfer between Personal and Band finds out-of-sync songs, a persistent dialog lists the conflicting titles with an Open in mStudio button and stays open until you dismiss it (making zero changes), while clean transfers now display the song count."
+            "el": "Ενισχυμένη ασφάλεια & σταθερότητα: κάθε παράθυρο επιβεβαίωσης μένει πάντα μπροστά, έλεγχος ανοιχτής αγκύλης στον Editor, αξιόπιστη ηχογράφηση, ελεύθερη φόρτωση δοκιμαστικών τραγουδιών και πλήρης διγλωσσία EL / EN.",
+            "en": "Stronger security and stability: latest dialogs always stay on top, Editor unbalanced-bracket warnings, reliable audio recording, free sample song loading, and full EL / EN translations."
+          }
+        },
+        {
+          "type": "fix",
+          "editions": [
+            "pro"
+          ],
+          "text": {
+            "el": "Άμεση ανανέωση διορθωμένων παρτιτουρών ABC και ρυθμών (.mnr) στη Σκηνή χωρίς παλιά cache, επιστροφή Tap Tempo (T) στο Drum Machine και προστασία αντιγράφου .mnotezip σε κινητό.",
+            "en": "Instant refresh of edited ABC scores and rhythms (.mnr) on Stage without stale cache, restored Tap Tempo (T) in Drum Machine, and mobile guard for full .mnotezip backup."
+          }
+        },
+        {
+          "type": "fix",
+          "editions": [
+            "solo"
+          ],
+          "text": {
+            "el": "Εμφάνιση πενταγράμμου ABC (!score) μετά από επαναφορά αντιγράφου .mnotezip, έλεγχος ορίου 20 τραγουδιών πριν την εισαγωγή και απλοποίηση χωρίς εκτύπωση PDF.",
+            "en": "Proper ABC staff rendering (!score) after restoring a .mnotezip backup, 20-song limit check before import, and simplified interface without PDF printing."
           }
         }
       ]
@@ -416,7 +108,9 @@
         },
         {
           "type": "new",
-          "editions": ["pro"],
+          "editions": [
+            "pro"
+          ],
           "text": {
             "el": "Νέο mStudio Hub με πίνακα ελέγχου, συμπαγή λίστα αρχείων cloud με φίλτρα, αντίστροφη σύνδεση αρχείου σε πολλά τραγούδια με ασφαλή διαγραφή και ρυθμούς 9/8 (18 βημάτων) χωρίς οριζόντια κύλιση.",
             "en": "New mStudio Hub with Dashboard, compact filtered cloud file list, multi-song reverse file linking with safe delete warnings, and full 18-step 9/8 rhythm view without horizontal scroll."
@@ -424,7 +118,9 @@
         },
         {
           "type": "new",
-          "editions": ["pro"],
+          "editions": [
+            "pro"
+          ],
           "text": {
             "el": "Συμπαγής ενότητα «Audio Hub / Ηχογραφήσεις» με ζωντανό μετρητή στάθμης, επιτόπου προεπισκόπηση/σύνδεση, γρήγορο σύνδεσμο ήχου και λίστα ηχογραφήσεων με μπάρα προόδου, μαζί με συμπαγείς ενότητες Ρυθμού & Παρτιτουρών.",
             "en": "Compact Audio Hub & Recordings tool with live input meter, instant preview/attach bar, quick audio link button, and track progress bar, alongside compact Rhythm & Scores tools."
@@ -439,7 +135,9 @@
         },
         {
           "type": "improved",
-          "editions": ["pro"],
+          "editions": [
+            "pro"
+          ],
           "text": {
             "el": "Καθαρή ενιαία μωβ ένδειξη μπάντας στη Βιβλιοθήκη και στην κεφαλίδα της Σκηνής σε όλα τα θέματα (αποκρύπτεται αυτόματα σε Play και πλήρη οθόνη), χωρίς να σκεπάζει το Intro.",
             "en": "Unified purple band indicator across Library and Stage header in all themes (auto-hidden in Play and fullscreen), keeping Intro clearly visible."
@@ -471,7 +169,9 @@
       "items": [
         {
           "type": "new",
-          "editions": ["pro"],
+          "editions": [
+            "pro"
+          ],
           "text": {
             "el": "Εναλλαγή προσωπικής και ομαδικών βιβλιοθηκών μπάντας από τη νέα πλευρική στήλη και κάψουλα βιβλιοθηκών.",
             "en": "Switch between your personal and band libraries from the new side rail and library switcher pill."
@@ -493,7 +193,9 @@
         },
         {
           "type": "new",
-          "editions": ["pro"],
+          "editions": [
+            "pro"
+          ],
           "text": {
             "el": "Παρτιτούρες μέσα στο τραγούδι (ABC) απευθείας ανάμεσα στους στίχους και άνοιγμα στη Σκηνή.",
             "en": "Inline ABC notation embedded directly inside song lyrics with instant Stage view."

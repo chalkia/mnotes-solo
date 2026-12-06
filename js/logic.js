@@ -1648,7 +1648,7 @@ async function saveSong(manualSongData = null) {
             notes: personalNotes,
             video: document.getElementById('inpVideo')?.value.trim() || "",
             capo: document.getElementById('inpCapo')?.value.trim() || "",
-            capo_print: document.getElementById('chkCapoPrint')?.checked || false,
+            capo_print: false,
             tags: tagsArray,
             recordings: existingSong ? (existingSong.recordings || []) : [],
             attachments: existingSong ? (existingSong.attachments || []) : [],

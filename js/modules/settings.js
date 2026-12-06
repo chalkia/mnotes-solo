@@ -49,7 +49,6 @@ window.mNotes.ui.settings = window.mNotes.ui.settings || {};
         const checkboxes = {
             'setWakeLock': userSettings.wakeLock,
             'setDisableSplit': !userSettings.disableSplit,
-            'setPrintLyricsOnly': userSettings.printLyricsOnly,
             'setShowScrollBtn': (typeof userSettings.showScrollBtn !== 'undefined') ? userSettings.showScrollBtn : true,
             'setAutoFitLyrics': userSettings.autoFitLyrics || false,
             'setSmartScrollOnPlay': (typeof userSettings.smartScrollOnPlay !== 'undefined') ? userSettings.smartScrollOnPlay : true,
@@ -58,9 +57,6 @@ window.mNotes.ui.settings = window.mNotes.ui.settings || {};
             'setForceMobile': userSettings.forceMobile || false,
             'setHideIntroInter': userSettings.hideIntroInter || false,
             'inpPermanentDeviceLock': userSettings.permanentDeviceLock || false,
-            'pdfTableOfContents': (typeof userSettings.pdfTableOfContents !== 'undefined') ? userSettings.pdfTableOfContents : true,
-            'pdfPageNumbers': (typeof userSettings.pdfPageNumbers !== 'undefined') ? userSettings.pdfPageNumbers : true,
-            'pdfCoverPage': (typeof userSettings.pdfCoverPage !== 'undefined') ? userSettings.pdfCoverPage : true,
             'setShowChords': (typeof userSettings.showChords !== 'undefined') ? userSettings.showChords : true
         };
 
@@ -193,13 +189,9 @@ window.mNotes.ui.settings = window.mNotes.ui.settings || {};
     settingsMod.save = async function() {
         userSettings.wakeLock = document.getElementById('setWakeLock')?.checked || false;
         userSettings.disableSplit = !(document.getElementById('setDisableSplit')?.checked ?? true);
-        userSettings.printLyricsOnly = document.getElementById('setPrintLyricsOnly')?.checked || false;
         userSettings.accidentalMode = document.getElementById('setAccidentalMode')?.value || 'scale';
         userSettings.forceMobile = document.getElementById('setForceMobile')?.checked || false;
         userSettings.hideIntroInter = document.getElementById('setHideIntroInter')?.checked || false;
-        userSettings.pdfTableOfContents = document.getElementById('pdfTableOfContents')?.checked ?? true;
-        userSettings.pdfPageNumbers = document.getElementById('pdfPageNumbers')?.checked ?? true;
-        userSettings.pdfCoverPage = document.getElementById('pdfCoverPage')?.checked ?? true;
         userSettings.showChords = document.getElementById('setShowChords')?.checked ?? true;
         
         const btnChk = document.getElementById('setShowScrollBtn');

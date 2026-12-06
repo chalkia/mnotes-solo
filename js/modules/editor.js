@@ -145,7 +145,6 @@ window.mNotes.ui.editor = window.mNotes.ui.editor || {};
                 editor.updateIntroInterVisibility(draft || s);
                 document.getElementById('inpPersonalNotes').value = draft ? draft.notes : (s.notes || ""); 
                 document.getElementById('inpCapo').value = draft ? (draft.capo || "") : (s.capo || "");
-                document.getElementById('chkCapoPrint').checked = draft ? !!draft.capo_print : !!s.capo_print;
 
                 editor.tags = draft ? (draft.tags || []) : (Array.isArray(s.tags) ? s.tags : []);
                 editor.renderTags();
@@ -248,8 +247,6 @@ window.mNotes.ui.editor = window.mNotes.ui.editor || {};
         // Καθάρισμα του backdrop συγχορδιών — αλλιώς ο χρήστης βλέπει το παλιό τραγούδι.
         if (typeof window.updateHighlights === 'function') window.updateHighlights();
         editor.updateIntroInterVisibility();
-        const chkCapo = document.getElementById('chkCapoPrint');
-        if (chkCapo) chkCapo.checked = false;
         editor.tags = []; 
         editor.renderTags(); 
         
@@ -362,7 +359,7 @@ window.mNotes.ui.editor = window.mNotes.ui.editor || {};
             inter: document.getElementById('inpInter')?.value || "",
             notes: document.getElementById('inpPersonalNotes')?.value || "",
             capo: document.getElementById('inpCapo')?.value || "",
-            capo_print: document.getElementById('chkCapoPrint')?.checked || false
+            capo_print: false
         };
         
         localStorage.setItem('mnotes_draft_' + currentSongId, JSON.stringify(draft));
