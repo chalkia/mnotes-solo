@@ -1,5 +1,14 @@
 import Oracle from './chord-oracle.js';
 
+function escapeHtml(str) {
+    return String(str == null ? '' : str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
 const chordRxStr = "([A-G][b#]?[a-zA-Z0-9#\\/+-]*|[a-g][b#]?)(?![a-z])";
 const bracketRx = new RegExp(`\\[(${chordRxStr})\\]`, 'g');
 const bangRx = new RegExp(`!(${chordRxStr})`, 'g');
@@ -119,7 +128,7 @@ window.ChordAssistant = ChordAssistant;
 
 window.runLibraryDiagnosis = async function() {
     let libToScan = [];
-    if (typeof library !== 'undefined') libToScan = library; // index.html
+    if (typeof library !== 'undefined' && Array.isArray(library) && library.length > 0) libToScan = library; // index.html
     else if (typeof window.auditorGlobalData !== 'undefined' && window.auditorGlobalData.personalSongs && window.auditorGlobalData.personalSongs.length > 0) libToScan = [...(window.auditorGlobalData.personalSongs || []), ...(window.auditorGlobalData.bandSongs || [])];
     else if (typeof window.mNotesLibrary !== 'undefined') libToScan = window.mNotesLibrary; // mstudio might use this
     else if (typeof dbLibrary !== 'undefined') libToScan = dbLibrary; // another common name
@@ -169,7 +178,7 @@ window.runLibraryDiagnosis = async function() {
         
         let statsHtml = '<strong>Συχνότητες Δρόμων:</strong><br>';
         const sortedModes = Object.entries(res.modeStats).sort((a,b) => b[1] - a[1]);
-        statsHtml += sortedModes.map(e => `<span>${e[0]}: ${e[1]}</span>`).join(', ');
+        statsHtml += sortedModes.map(e => `<span>${escapeHtml(e[0])}: ${escapeHtml(e[1])}</span>`).join(', ');
         document.getElementById('diagnosisStats').innerHTML = statsHtml;
 
         const warnUl = document.getElementById('diagnosisWarnings');
@@ -181,7 +190,7 @@ window.runLibraryDiagnosis = async function() {
             li.style.background = 'var(--input-bg)'; li.style.borderLeft = '4px solid var(--danger)';
             li.style.borderRadius = '4px';
             li.style.cursor = 'pointer';
-            li.innerHTML = `<strong>${w.song.title}</strong> (Δηλώνει: ${w.declaredKey||'-'})<br><span style="font-size:0.85em; color:var(--danger);">${w.warning}</span>`;
+            li.innerHTML = `<strong>${escapeHtml(w.song.title)}</strong> (Δηλώνει: ${escapeHtml(w.declaredKey || '-')})<br><span style="font-size:0.85em; color:var(--danger);">${escapeHtml(w.warning)}</span>`;
             li.onclick = () => {
                 document.getElementById('diagnosisModal').style.display = 'none';
                 if(typeof loadSong === 'function') loadSong(w.song.id);
@@ -199,7 +208,7 @@ window.runLibraryDiagnosis = async function() {
             li.style.background = 'var(--input-bg)'; li.style.borderLeft = '4px solid #ff9800';
             li.style.borderRadius = '4px';
             li.style.cursor = 'pointer';
-            li.innerHTML = `<strong>${w.song.title}</strong><br><span style="font-size:0.85em;">Βεβαιότητα: ${(w.confidence * 100).toFixed(1)}% (${w.detectedMode})</span>`;
+            li.innerHTML = `<strong>${escapeHtml(w.song.title)}</strong><br><span style="font-size:0.85em;">Βεβαιότητα: ${(w.confidence * 100).toFixed(1)}% (${escapeHtml(w.detectedMode)})</span>`;
             li.onclick = () => {
                 document.getElementById('diagnosisModal').style.display = 'none';
                 if(typeof loadSong === 'function') loadSong(w.song.id);

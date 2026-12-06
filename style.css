@@ -10630,6 +10630,12 @@ body.mobile-layout-active #toolsBottomTimingWrap {
     display: none !important;
 }
 
+/* Κρύβουμε το drawer handle & mobile bottom bar στον Editor ώστε να μην καλύπτουν Save / περιεχόμενο (407) */
+body.editor-active #drawerHandle,
+body.editor-active .mobile-nav {
+    display: none !important;
+}
+
 
 
 

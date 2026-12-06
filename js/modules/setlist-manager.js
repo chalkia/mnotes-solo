@@ -383,19 +383,20 @@ window.mNotes.ui.setlists = window.mNotes.ui.setlists || {};
         var currentSetlistName = logic.getActiveName();
         Object.keys(allSetlists).forEach(name => {
             const opt = document.createElement('option'); opt.value = name;
-            let icon = (currentGroupId !== 'personal') ? '👥' : '📝';
-            if (name === "🗑️ Κάδος") icon = '🗑️';
+            const isTrashEntry = (name === "🗑️ Κάδος");
+            let icon = isTrashEntry ? '🗑️' : ((currentGroupId !== 'personal') ? '👥' : '📝');
             // Χωρίς πλήθος δίπλα στο όνομα. Το πλήθος υπάρχει ήδη στην κορυφή,
             // και τα δύο νούμερα μετρούσαν ΔΙΑΦΟΡΕΤΙΚΑ πράγματα: εδώ τα ωμά
             // αναγνωριστικά της λίστας, εκεί όσα τραγούδια πραγματικά
             // εμφανίζονται. Όταν η λίστα κρατούσε αναγνωριστικό τραγουδιού που
             // δεν υπάρχει πια, τα δύο διαφωνούσαν — και το «λάθος» ήταν εδώ.
-            opt.innerText = name === "🗑️ Κάδος" ? name : `${icon} ${name}`;
+            opt.innerText = isTrashEntry ? ('🗑️ ' + t('lbl_trash_name', 'Trash')) : `${icon} ${name}`;
             if(name === currentSetlistName) opt.selected = true;
             sel.appendChild(opt);
         });
         if (!currentSetlistName) sel.selectedIndex = -1;
-        sel.title = currentSetlistName || '';
+        const activeIsTrash = (currentSetlistName === "🗑️ Κάδος");
+        sel.title = activeIsTrash ? ('🗑️ ' + t('lbl_trash_name', 'Trash')) : (currentSetlistName || '');
         ui.updateButtons();
 
         const btnEmptyTrash = document.getElementById('btnEmptyTrash');

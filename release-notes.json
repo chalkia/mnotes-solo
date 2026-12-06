@@ -2,6 +2,48 @@
   "_comment": "Σημειώσεις έκδοσης, ΟΡΑΤΕΣ ΣΤΟΝ ΧΡΗΣΤΗ / User-facing Release Notes. Νεότερη έκδοση πρώτη / Newest first. type: new | fix | improved",
   "releases": [
     {
+      "version": "2.8.20",
+      "date": "2026-12-06",
+      "title": {
+        "el": "Βελτιώσεις Σκηνής, Editor, Διγλωσσίας & mStudio",
+        "en": "Stage, Editor, Language & mStudio Improvements"
+      },
+      "items": [
+        {
+          "type": "fix",
+          "editions": ["pro", "solo"],
+          "text": {
+            "el": "Στο Play mode προστέθηκε έξοδος με το πλήκτρο Esc (desktop), ενώ στο κινητό το μενού και οι κάτω μπάρες κλείνουν καθαρά μόλις μπαίνετε στην Επεξεργασία για να μην καλύπτουν το κουμπί Αποθήκευσης.",
+            "en": "Play mode can now be exited with the Esc key (desktop), and on mobile the side drawer and bottom bars stay out of the way when opening Edit so Save is never covered."
+          }
+        },
+        {
+          "type": "fix",
+          "editions": ["pro", "solo"],
+          "text": {
+            "el": "Ο Editor προειδοποιεί πλέον τόσο στο κουμπί Format όσο και πριν την Αποθήκευση όταν υπάρχει ανοιχτή αγκύλη ή ασύμμετρη σήμανση (π.χ. [F χωρίς ]), επιτρέποντας είτε διόρθωση είτε σκόπιμη αποθήκευση.",
+            "en": "The Editor now warns in both Format and Save when chords or markup are unbalanced (such as [F without ]), while still allowing intentional saves."
+          }
+        },
+        {
+          "type": "improved",
+          "editions": ["pro", "solo"],
+          "text": {
+            "el": "Η ζωντανή αλλαγή γλώσσας ενημερώνει άμεσα τον «Κάδο», το παράθυρο Μεταφοράς και το ανοιχτό τραγούδι χωρίς ανανέωση σελίδας.",
+            "en": "Switching language updates the Trash list, Transfer modal, and currently open song immediately without a page reload."
+          }
+        },
+        {
+          "type": "fix",
+          "editions": ["pro"],
+          "text": {
+            "el": "Διορθώθηκαν η επιστροφή από Μπάντα στα Προσωπικά, το toast σύνδεσης, η ανίχνευση ανοίγματος του mStudio, η προστασία της γραμμής Owner στα Μέλη, η εμφάνιση ημερομηνιών & «Αποθήκευση στη Βιβλιοθήκη» στο Band Sync και το μήνυμα μετακίνησης κοινόχρηστων αρχείων.",
+            "en": "Fixed switching back to Personal, login tier toast, mStudio launch detection, Owner row protection in Members, Band Sync comparison dates & Save to Library option, and shared-file move guidance."
+          }
+        }
+      ]
+    },
+    {
       "version": "2.8.19",
       "date": "2026-12-05",
       "title": {

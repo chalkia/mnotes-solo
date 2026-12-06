@@ -1461,7 +1461,12 @@ const TRANSLATIONS = {
         msg_mic_unsupported: "Microphone recording is not supported or is blocked in this browser.",
         msg_rec_empty: "No audio was captured. Check your microphone and try again.",
         msg_rec_save_timeout: "Saving the recording timed out. Please check your connection and try again.",
-        msg_rec_db_save_err: "Could not link the recording to the song: {err}"
+        msg_rec_db_save_err: "Could not link the recording to the song: {err}",
+        studio_err_owner_protected: "Action not allowed on the band Owner.",
+        lbl_trash_name: "Trash",
+        lbl_transfer_lib_prefix: "Library: ",
+        lbl_transfer_members_prefix: "Members: ",
+        msg_confirm_save_unbalanced_markup: "⚠️ Unbalanced markup detected ({open} unclosed, {extra} extra closers, e.g. [ without ]).\n\nContinue saving anyway?"
     },
 
     el: {
@@ -2909,7 +2914,12 @@ const TRANSLATIONS = {
         msg_mic_unsupported: "Η εγγραφή μικροφώνου δεν υποστηρίζεται ή έχει αποκλειστεί σε αυτόν τον περιηγητή.",
         msg_rec_empty: "Δεν καταγράφηκε ήχος. Έλεγξε το μικρόφωνο και δοκίμασε ξανά.",
         msg_rec_save_timeout: "Η αποθήκευση της εγγραφής καθυστέρησε υπερβολικά. Έλεγξε τη σύνδεση και δοκίμασε ξανά.",
-        msg_rec_db_save_err: "Αποτυχία σύνδεσης της ηχογράφησης στο τραγούδι: {err}"
+        msg_rec_db_save_err: "Αποτυχία σύνδεσης της ηχογράφησης στο τραγούδι: {err}",
+        studio_err_owner_protected: "Δεν επιτρέπεται ενέργεια στον Owner της μπάντας.",
+        lbl_trash_name: "Κάδος",
+        lbl_transfer_lib_prefix: "Βιβλιοθήκη: ",
+        lbl_transfer_members_prefix: "Μέλη: ",
+        msg_confirm_save_unbalanced_markup: "⚠️ Εντοπίστηκε ασύμμετρη σήμανση ({open} ανοιχτά, {extra} περίσσια κλεισίματα — π.χ. [ χωρίς ]).\n\nΘέλετε να συνεχίσετε την αποθήκευση;"
     }
 };
 

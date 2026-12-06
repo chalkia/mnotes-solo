@@ -129,7 +129,7 @@
         overlay.id = 'soloMessagesModal';
         overlay.className = 'modal-overlay';
         overlay.style.display = 'none';
-        overlay.style.zIndex = '2400';
+        overlay.style.zIndex = '3500';
         overlay.innerHTML =
             '<div class="modal-box" style="max-width:520px; width:92vw; max-height:85dvh; display:flex; flex-direction:column; padding:0; overflow:hidden;">' +
                 '<div style="display:flex; align-items:center; justify-content:space-between; padding:14px 18px; border-bottom:1px solid var(--border-color);">' +

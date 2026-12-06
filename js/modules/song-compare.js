@@ -361,11 +361,17 @@
         return matchSongPairWithMeta(sourceSong, candidates).match;
     }
 
+    function resolveSongTimestamp(song) {
+        if (!song || typeof song !== 'object') return NaN;
+        var raw = song.updated_at || song.updatedAt || song.created_at || '';
+        return Date.parse(raw);
+    }
+
     /**
      * Classifies a single (bandSong, band) entry against personalSongs:
      * - 'band_only'   if matchSongPair returns null
      * - 'synced'      if match found and songContentEquivalent(bandSong, match) is true
-     * - 'out_of_sync' otherwise, with age ('newer' | 'older' | null) from updated_at
+     * - 'out_of_sync' otherwise, with age ('newer' | 'older' | null) from updated_at (or fallback updatedAt / created_at)
      */
     function classifyBandSyncItem(bandSong, personalSongs) {
         var found = matchSongPairWithMeta(bandSong, personalSongs);
@@ -375,8 +381,8 @@
         if (songContentEquivalent(bandSong, found.match)) {
             return { status: 'synced', match: found.match, matchedBy: found.matchedBy, age: null };
         }
-        var bandTs = Date.parse((bandSong && bandSong.updated_at) || '');
-        var persTs = Date.parse((found.match && found.match.updated_at) || '');
+        var bandTs = resolveSongTimestamp(bandSong);
+        var persTs = resolveSongTimestamp(found.match);
         var age = null;
         if (Number.isFinite(bandTs) && Number.isFinite(persTs) && bandTs !== persTs) {
             age = bandTs > persTs ? 'newer' : 'older';

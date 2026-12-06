@@ -53,7 +53,7 @@ window.openMStudioSafe = function(opts) {
 
     console.log("🚀 [mStudio] Launching Workspace:", url);
     const w = window.open(url, '_blank');
-    if (!w || w.closed) {
+    const showPopupBlockedDialog = () => {
         const titleTxt = typeof t === 'function' ? t('ttl_popup_blocked', 'Αποκλεισμός αναδυόμενου') : 'Αποκλεισμός αναδυόμενου';
         const msgTxt = typeof t === 'function'
             ? t('msg_popup_blocked_mstudio', 'Το πρόγραμμα περιήγησης μπλόκαρε το νέο παράθυρο. Άνοιγμα του mStudio σε αυτό το παράθυρο;')
@@ -79,6 +79,19 @@ window.openMStudioSafe = function(opts) {
         } else if (typeof window.confirm === 'function' && window.confirm(msgTxt)) {
             openHere();
         }
+    };
+
+    if (!w) {
+        showPopupBlockedDialog();
+        return null;
+    }
+
+    if (w.closed) {
+        setTimeout(() => {
+            if (w.closed && document.hasFocus() && document.visibilityState === 'visible') {
+                showPopupBlockedDialog();
+            }
+        }, 150);
         return null;
     }
 
@@ -275,15 +288,18 @@ function showTransferModal() {
     } else {
         // Αν είμαστε στα Προσωπικά, έχει νόημα η αποστολή σε μπάντες
         if (typeof myGroups !== 'undefined' && myGroups) {
+            const unknownBandLbl = (typeof t === 'function') ? t('lbl_unknown_band', 'Άγνωστη Μπάντα') : 'Άγνωστη Μπάντα';
+            const libPrefix = (typeof t === 'function') ? t('lbl_transfer_lib_prefix', 'Βιβλιοθήκη: ') : 'Βιβλιοθήκη: ';
+            const membersPrefix = (typeof t === 'function') ? t('lbl_transfer_members_prefix', 'Μέλη: ') : 'Μέλη: ';
             myGroups.forEach(g => {
-                const bandName = g.groups?.name || 'Άγνωστη Μπάντα';
+                const bandName = g.groups?.name || unknownBandLbl;
                 const role = g.role;
                 
                 // Αν είμαι admin/owner/maestro -> μπορώ να το μεταφέρω στην κοινόχρηστη βιβλιοθήκη της μπάντας
                 if (['admin', 'owner', 'maestro'].includes(role)) {
                     destinations.push({
                         id: g.group_id,
-                        name: `Βιβλιοθήκη: ${bandName}`,
+                        name: `${libPrefix}${bandName}`,
                         icon: 'fa-users',
                         action: 'transfer_band'
                     });
@@ -292,7 +308,7 @@ function showTransferModal() {
                 // Ανεξαρτήτως ρόλου -> μπορώ να στείλω πρόταση (proposal) στα μέλη της μπάντας
                 destinations.push({
                     id: g.group_id,
-                    name: `Μέλη: ${bandName}`,
+                    name: `${membersPrefix}${bandName}`,
                     icon: 'fa-envelope',
                     action: 'propose_members'
                 });
@@ -305,11 +321,13 @@ function showTransferModal() {
         return;
     }
 
+    const toPrefix = (typeof t === 'function') ? t('btn_to', 'Προς:') : 'Προς:';
+    const escDest = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     let optionsHtml = destinations.map(dest => 
         `<button onclick="if(typeof transferSong==='function') transferSong('${dest.id}', '${dest.action}'); document.body.removeChild(this.closest('.modal-overlay'));" 
                  style="display:flex; align-items:center; gap:12px; width:100%; margin-bottom:12px; padding:14px; background:var(--accent); color:#000; font-weight:bold; border:none; border-radius:10px; cursor:pointer; font-size:1rem; transition: transform 0.1s;"
                  onmouseover="this.style.transform='scale(1.02)'" onmouseout="this.style.transform='scale(1)'">
-            <i class="fas ${dest.icon}" style="width:20px;"></i> <span>Προς: ${dest.name}</span>
+            <i class="fas ${dest.icon}" style="width:20px;"></i> <span>${escDest(toPrefix)} ${escDest(dest.name)}</span>
         </button>`
     ).join('');
 

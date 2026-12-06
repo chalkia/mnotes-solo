@@ -1586,6 +1586,16 @@ window.mNotes.ui.utils = window.mNotes.ui.utils || {};
         }, armMs);
     };
 
+    if (typeof document !== 'undefined' && !window.__playModeEscBound) {
+        window.__playModeEscBound = true;
+        document.addEventListener('keydown', function(e) {
+            if (e && e.key === 'Escape' && document.body && document.body.classList.contains('play-mode')) {
+                e.preventDefault();
+                utilsMod.exitPlayMode();
+            }
+        });
+    }
+
     window.toggleAutoScroll = utilsMod.toggleAutoScroll;
     window.stopAutoScroll = utilsMod.stopAutoScroll;
     window.startScrollNow = utilsMod.startScrollNow;

@@ -321,7 +321,8 @@ async function initUserData() {
 
         if (typeof showToast === 'function') {
             const tierLabel = TIER_CONFIG[userProfile.subscription_tier]?.label || "User";
-            showToast(t('msg_login_success', `Σύνδεση ως ${tierLabel} ✅`));
+            const rawLoginMsg = t('msg_login_success', `Σύνδεση ως {tier} ✅`);
+            showToast(String(rawLoginMsg).replace('{tier}', tierLabel));
         }
 
         const { data: groups, error: gError } = await supabaseClient
@@ -616,7 +617,12 @@ async function loadContextData(options = {}) {
         return;
     }
     isSyncing = true;
-    console.log(`🔍 [SYNC] Εκκίνηση Delta Sync για Context: ${currentGroupId}`);
+    // Κλειδώνουμε το context κατά την εκκίνηση της ασύγχρονης ροής (αποφυγή race group_id=eq.personal)
+    const ctxGroupId = currentGroupId || 'personal';
+    const dbCtxGroupId = (typeof window.normalizeDbGroupId === 'function')
+        ? window.normalizeDbGroupId(ctxGroupId)
+        : (ctxGroupId === 'personal' ? null : ctxGroupId);
+    console.log(`🔍 [SYNC] Εκκίνηση Delta Sync για Context: ${ctxGroupId}`);
     const listEl = document.getElementById('songList');
 
     const shouldShowSyncToast = (typeof options === 'object' && options !== null && options.showToast !== undefined)
@@ -632,7 +638,7 @@ async function loadContextData(options = {}) {
         // ==========================================================
         // 🚀 [ΝΕΟ] ΜΗΧΑΝΙΣΜΟΣ ΥΙΟΘΕΣΙΑΣ "ΟΡΦΑΝΩΝ" (GUEST) ΤΡΑΓΟΥΔΙΩΝ
         // ==========================================================
-        if (typeof currentUser !== 'undefined' && currentUser && currentGroupId === 'personal' && navigator.onLine
+        if (typeof currentUser !== 'undefined' && currentUser && ctxGroupId === 'personal' && navigator.onLine
             && typeof canUserPerform === 'function' && canUserPerform('USE_SUPABASE')) {
             let tempLocalRaw = localStorage.getItem('mnotes_data');
             if (tempLocalRaw) {
@@ -672,8 +678,8 @@ async function loadContextData(options = {}) {
 
         let currentLibrary = [];
         let allLocalSongs = [];  // 🛡️ ΑΦΙΛΤΡΑΡΙΣΤΟ σύνολο - η πηγή αλήθειας για το localStorage
-        let storageKey = currentGroupId === 'personal' ? 'mnotes_data' : `mnotes_band_${currentGroupId}`;
-        let syncTimeKey = `mnotes_last_sync_${currentGroupId}`;
+        let storageKey = ctxGroupId === 'personal' ? 'mnotes_data' : `mnotes_band_${ctxGroupId}`;
+        let syncTimeKey = `mnotes_last_sync_${ctxGroupId}`;
 
         const localDataRaw = localStorage.getItem(storageKey);
         if (localDataRaw) {
@@ -709,10 +715,10 @@ async function loadContextData(options = {}) {
                                                    .or('is_deleted.is.null,is_deleted.eq.false'); // Ασφαλής καταμέτρηση μόνο ενεργών!
                     
                     countQuery = (typeof window.applyLibraryScope === 'function')
-                        ? window.applyLibraryScope(countQuery, currentGroupId, currentUser.id)
-                        : ((currentGroupId === 'personal')
+                        ? window.applyLibraryScope(countQuery, ctxGroupId, currentUser.id)
+                        : ((dbCtxGroupId === null)
                             ? countQuery.is('group_id', null).eq('user_id', currentUser.id)
-                            : countQuery.eq('group_id', currentGroupId));
+                            : countQuery.eq('group_id', dbCtxGroupId));
                     
                     const { count, error: countErr } = await countQuery;
                     if (!countErr && count !== null) {
@@ -740,7 +746,7 @@ async function loadContextData(options = {}) {
             const lastSyncISO = localStorage.getItem(syncTimeKey) || null;
             const syncAttemptTime = new Date().toISOString();
 
-            if (currentGroupId === 'personal') {
+            if (dbCtxGroupId === null) {
                 const cloudDeltas = await fetchPrivateSongs(lastSyncISO);
 
                 if (cloudDeltas.length > 0) {
@@ -766,13 +772,16 @@ async function loadContextData(options = {}) {
                 }
 
             } else {
-                const cloudDeltas = await fetchBandSongs(currentGroupId, lastSyncISO);
+                const cloudDeltas = await fetchBandSongs(dbCtxGroupId, lastSyncISO);
 
-                const { data: overrides } = await supabaseClient
+                let ovQuery = supabaseClient
                     .from('personal_overrides')
                     .select('*')
-                    .eq('user_id', currentUser.id)
-                    .eq('group_id', currentGroupId);
+                    .eq('user_id', currentUser.id);
+                ovQuery = (typeof window.applyLibraryScope === 'function')
+                    ? window.applyLibraryScope(ovQuery, dbCtxGroupId, currentUser.id)
+                    : ovQuery.eq('group_id', dbCtxGroupId);
+                const { data: overrides } = await ovQuery;
 
                 if (cloudDeltas.length > 0) {
                     console.log(`🔄 [SYNC] Βρέθηκαν ${cloudDeltas.length} αλλαγές στη Μπάντα.`);
@@ -859,7 +868,7 @@ async function loadContextData(options = {}) {
                                                 existingClone.interlude  = cloudSong.interlude;
                                                 existingClone.updated_at = new Date().toISOString();
                                                 existingClone._diverged_bands = (existingClone._diverged_bands || [])
-                                                    .filter(g => g !== currentGroupId);
+                                                    .filter(g => g !== ctxGroupId);
                                                 personalDataChanged = true;
                                                 if (navigator.onLine && typeof supabaseClient !== 'undefined') {
                                                     await supabaseClient.from('songs')
@@ -872,13 +881,13 @@ async function loadContextData(options = {}) {
                                             } else {
                                                 // ΑΠΟΡΡΙΨΗ: badge + εγγραφή diverged_at
                                                 if (!existingClone._diverged_bands) existingClone._diverged_bands = [];
-                                                if (!existingClone._diverged_bands.includes(currentGroupId))
-                                                    existingClone._diverged_bands.push(currentGroupId);
+                                                if (!existingClone._diverged_bands.includes(ctxGroupId))
+                                                    existingClone._diverged_bands.push(ctxGroupId);
                                                 if (navigator.onLine && typeof supabaseClient !== 'undefined') {
                                                     await supabaseClient.from('personal_overrides').upsert({
                                                         user_id:     currentUser.id,
                                                         song_id:     cloudSong.id,
-                                                        group_id:    currentGroupId,
+                                                        group_id:    dbCtxGroupId,
                                                         diverged_at: new Date().toISOString()
                                                     }, { onConflict: 'user_id, song_id, group_id' });
                                                 }
@@ -928,7 +937,7 @@ async function loadContextData(options = {}) {
 
         // 🏷️ DIVERGED BADGE: Φόρτωση απορρίψεων από personal_overrides (για personal context)
         // Ώστε το badge ⚠️ να εμφανίζεται ακόμα κι αν ο χρήστης δεν έχει επισκεφτεί μπάντα
-        if (currentGroupId === 'personal' && currentUser && navigator.onLine && typeof supabaseClient !== 'undefined') {
+        if (ctxGroupId === 'personal' && currentUser && navigator.onLine && typeof supabaseClient !== 'undefined') {
             try {
                 const { data: divergedRows } = await supabaseClient
                     .from('personal_overrides')
@@ -957,7 +966,7 @@ async function loadContextData(options = {}) {
         // 🌟 ΥΒΡΙΔΙΚΗ ΠΡΟΒΟΛΗ (HYBRID VIEW): Αν είμαστε σε μπάντα, προσθέτουμε και τους
 
         // αυστηρά προσωπικούς κλώνους που ανήκουν στα τραγούδια αυτής της μπάντας.
-        if (currentGroupId !== 'personal') {
+        if (dbCtxGroupId !== null) {
             try {
                 const personalDataRaw = localStorage.getItem('mnotes_data');
                 if (personalDataRaw) {
@@ -985,9 +994,9 @@ async function loadContextData(options = {}) {
         // 🛡️ ROOT CAUSE FIX: Αποθηκεύουμε ΠΑΝΤΑ το αφιλτράριστο σύνολο.
         // Το φιλτράρισμα για την οθόνη γίνεται ΜΟΝΟ στο renderSidebar (library.js).
         // Ποτέ ξανά δεν κόβουμε δεδομένα κατά την αποθήκευση!
-        const libraryToSave = currentGroupId === 'personal'
+        const libraryToSave = dbCtxGroupId === null
             ? allLocalSongs
-            : allLocalSongs.filter(s => s.group_id === currentGroupId);
+            : allLocalSongs.filter(s => s.group_id === dbCtxGroupId);
 
         safeSetLocal(storageKey, JSON.stringify(libraryToSave));
 
@@ -2693,7 +2702,8 @@ async function transferSong(targetContext, action, opts = {}) {
             transferred_at: new Date().toISOString()
         },
         is_clone: false,
-        is_deleted: false
+        is_deleted: false,
+        updated_at: new Date().toISOString()
     };
 
     try {
@@ -2959,7 +2969,10 @@ async function applySimulation() {
    ========================================= */
 
 async function promoteItem(songId, itemType, itemObjStr) {
-    if (!songId || !currentUser || currentGroupId === 'personal') return;
+    const dbGroupId = (typeof window.normalizeDbGroupId === 'function')
+        ? window.normalizeDbGroupId(typeof currentGroupId !== 'undefined' ? currentGroupId : 'personal')
+        : ((typeof currentGroupId !== 'undefined' && currentGroupId !== 'personal') ? currentGroupId : null);
+    if (!songId || !currentUser || dbGroupId === null) return;
 
     const itemObj = JSON.parse(decodeURIComponent(itemObjStr));
     const isGod = roleCan('PROMOTE_BAND_ITEM');
@@ -2981,13 +2994,15 @@ async function promoteItem(songId, itemType, itemObjStr) {
                 await supabaseClient.from('songs').update({ [itemType]: globalItems }).eq('id', songId);
             }
 
-            const { data: myOverride } = await supabaseClient
+            let ovQuery = supabaseClient
                 .from('personal_overrides')
                 .select(`id, ${itemType}`)
                 .eq('user_id', currentUser.id)
-                .eq('song_id', songId)
-                .eq('group_id', currentGroupId)
-                .maybeSingle();
+                .eq('song_id', songId);
+            ovQuery = (typeof window.applyLibraryScope === 'function')
+                ? window.applyLibraryScope(ovQuery, dbGroupId, currentUser.id)
+                : ovQuery.eq('group_id', dbGroupId);
+            const { data: myOverride } = await ovQuery.maybeSingle();
 
             if (myOverride && myOverride[itemType]) {
                 let personalItems = myOverride[itemType].filter(i => i.id !== itemObj.id);

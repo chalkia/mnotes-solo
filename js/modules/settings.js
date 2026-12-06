@@ -303,7 +303,15 @@ window.mNotes.ui.settings = window.mNotes.ui.settings || {};
         settingsMod.applyTranslations(); 
         if (typeof renderSidebar === 'function') renderSidebar(); 
         if (typeof populateTags === 'function') populateTags(); 
-        if(currentSongId && String(currentSongId).includes('demo')) loadSong(currentSongId); 
+        if (typeof updateSetlistDropdown === 'function') updateSetlistDropdown();
+        if (typeof updateBandHubUI === 'function') updateBandHubUI();
+        if (typeof syncWorkspaceChrome === 'function') syncWorkspaceChrome();
+        if (typeof applyEditorPlaceholders === 'function') applyEditorPlaceholders();
+        if (typeof updateEditorFormatButtonState === 'function') updateEditorFormatButtonState();
+        if (typeof window.syncDrawerControlsState === 'function') window.syncDrawerControlsState();
+        if (typeof currentSongId !== 'undefined' && currentSongId && typeof loadSong === 'function') {
+            loadSong(currentSongId);
+        }
     };
 
     settingsMod.applyTranslations = function() {

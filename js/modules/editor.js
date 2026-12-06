@@ -61,6 +61,7 @@ window.mNotes.ui.editor = window.mNotes.ui.editor || {};
         
         document.getElementById('view-player').classList.remove('active-view'); 
         document.getElementById('view-editor').classList.add('active-view');
+        document.body.classList.add('editor-active');
         if (typeof FloatingTools !== 'undefined' && typeof FloatingTools.closeAll === 'function') {
             FloatingTools.closeAll();
         }
@@ -69,9 +70,11 @@ window.mNotes.ui.editor = window.mNotes.ui.editor || {};
         }
         const rightDrawer = document.getElementById('rightDrawer');
         if (rightDrawer && rightDrawer.classList.contains('open')) {
-            if (typeof toggleRightDrawer === 'function') toggleRightDrawer();
+            if (typeof toggleRightDrawer === 'function') toggleRightDrawer(false);
             rightDrawer.classList.remove('open');
         }
+        const drawerBackdrop = document.getElementById('drawerBackdrop');
+        if (drawerBackdrop) drawerBackdrop.classList.remove('is-open');
         if (typeof isMobileView === 'function' && isMobileView() && typeof switchMobileTab === 'function') {
             switchMobileTab('stage');
         }
@@ -180,6 +183,7 @@ window.mNotes.ui.editor = window.mNotes.ui.editor || {};
         // Always switch views
         document.getElementById('view-editor').classList.remove('active-view'); 
         document.getElementById('view-player').classList.add('active-view'); 
+        document.body.classList.remove('editor-active');
         if (typeof isMobileView === 'function' && isMobileView() && typeof switchMobileTab === 'function') {
             switchMobileTab('stage');
         }
@@ -255,6 +259,7 @@ window.mNotes.ui.editor = window.mNotes.ui.editor || {};
         
         document.getElementById('view-player').classList.remove('active-view'); 
         document.getElementById('view-editor').classList.add('active-view');
+        document.body.classList.add('editor-active');
         if (typeof FloatingTools !== 'undefined' && typeof FloatingTools.closeAll === 'function') {
             FloatingTools.closeAll();
         }
@@ -263,9 +268,11 @@ window.mNotes.ui.editor = window.mNotes.ui.editor || {};
         }
         const rightDrawer = document.getElementById('rightDrawer');
         if (rightDrawer && rightDrawer.classList.contains('open')) {
-            if (typeof toggleRightDrawer === 'function') toggleRightDrawer();
+            if (typeof toggleRightDrawer === 'function') toggleRightDrawer(false);
             rightDrawer.classList.remove('open');
         }
+        const drawerBackdrop = document.getElementById('drawerBackdrop');
+        if (drawerBackdrop) drawerBackdrop.classList.remove('is-open');
         if (typeof isMobileView === 'function' && isMobileView() && typeof switchMobileTab === 'function') {
             switchMobileTab('stage');
         } 
@@ -286,6 +293,23 @@ window.mNotes.ui.editor = window.mNotes.ui.editor || {};
         let bodyArea = document.getElementById('inpBody'); 
         if (bodyArea) bodyArea.value = editor.fixTrailingChords(bodyArea.value); 
         
+        if (bodyArea && typeof window.validateMarkupBalance === 'function') {
+            const bal = window.validateMarkupBalance(bodyArea.value);
+            if (!bal.ok) {
+                const openCnt = (bal.open ? bal.open.length : 0) + (bal.unclosedBrackets ? bal.unclosedBrackets.length : 0);
+                const extraCnt = (bal.extraClosers ? bal.extraClosers.length : 0) + (bal.extraBrackets ? bal.extraBrackets.length : 0);
+                const warnTxt = (typeof t === 'function'
+                    ? t('msg_confirm_save_unbalanced_markup', '⚠️ Εντοπίστηκε ασύμμετρη σήμανση ({open} ανοιχτά, {extra} περίσσια κλεισίματα — π.χ. [ χωρίς ]).\n\nΘέλετε να συνεχίσετε την αποθήκευση;')
+                    : '⚠️ Εντοπίστηκε ασύμμετρη σήμανση ({open} ανοιχτά, {extra} περίσσια κλεισίματα — π.χ. [ χωρίς ]).\n\nΘέλετε να συνεχίσετε την αποθήκευση;')
+                    .replace('{open}', String(openCnt))
+                    .replace('{extra}', String(extraCnt));
+                const proceed = (typeof mConfirm === 'function')
+                    ? await mConfirm(warnTxt)
+                    : (typeof confirm === 'function' ? confirm(warnTxt) : true);
+                if (!proceed) return;
+            }
+        }
+
         let oldId = currentSongId; 
 
         if (typeof saveSong !== 'function') return;
@@ -536,7 +560,11 @@ window.mNotes.ui.editor = window.mNotes.ui.editor || {};
             editor.tags.forEach(tag => {
                 const chip = document.createElement('span');
                 chip.className = 'tag-chip';
-                chip.innerHTML = `${tag} <i class="fas fa-times" onclick="removeTag('${tag}')"></i>`;
+                chip.appendChild(document.createTextNode(String(tag) + ' '));
+                const removeIcon = document.createElement('i');
+                removeIcon.className = 'fas fa-times';
+                removeIcon.addEventListener('click', () => editor.removeTag(tag));
+                chip.appendChild(removeIcon);
                 container.appendChild(chip);
             });
         }
@@ -586,12 +614,14 @@ window.mNotes.ui.editor = window.mNotes.ui.editor || {};
         }
     };
 
-    // --- Markup Balance Validator (§Σ2) ---
+    // --- Markup Balance Validator (§Σ2 + [ / ] brackets 415) ---
     window.validateMarkupBalance = function(body) {
-        if (!body) return { ok: true, open: [], extraClosers: [] };
+        if (!body) return { ok: true, open: [], extraClosers: [], unclosedBrackets: [], extraBrackets: [] };
         const lines = body.split('\n');
         let stack = [];
         let extraClosers = [];
+        let unclosedBrackets = [];
+        let extraBrackets = [];
 
         lines.forEach((lineText, lineIdx) => {
             const lineNum = lineIdx + 1;
@@ -611,12 +641,36 @@ window.mNotes.ui.editor = window.mNotes.ui.editor || {};
                     stack.push({ tag: tagType, line: lineNum, token: token });
                 }
             }
+
+            // Έλεγχος ισορροπίας αγκυλών [ ... ] εκτός ChordPro directives { ... } και inline tags
+            const bracketLine = workLine.replace(/\{[^\n{}]*\}/g, '');
+            let openBracketCol = -1;
+            for (let c = 0; c < bracketLine.length; c++) {
+                const ch = bracketLine[c];
+                if (ch === '[') {
+                    if (openBracketCol !== -1) {
+                        unclosedBrackets.push({ line: lineNum, token: '[' });
+                    }
+                    openBracketCol = c;
+                } else if (ch === ']') {
+                    if (openBracketCol !== -1) {
+                        openBracketCol = -1;
+                    } else {
+                        extraBrackets.push({ line: lineNum, token: ']' });
+                    }
+                }
+            }
+            if (openBracketCol !== -1) {
+                unclosedBrackets.push({ line: lineNum, token: '[' });
+            }
         });
 
         return {
-            ok: stack.length === 0 && extraClosers.length === 0,
+            ok: stack.length === 0 && extraClosers.length === 0 && unclosedBrackets.length === 0 && extraBrackets.length === 0,
             open: stack,
-            extraClosers: extraClosers
+            extraClosers: extraClosers,
+            unclosedBrackets: unclosedBrackets,
+            extraBrackets: extraBrackets
         };
     };
 
@@ -671,9 +725,11 @@ window.mNotes.ui.editor = window.mNotes.ui.editor || {};
         }
 
         if (!fullBalance.ok) {
+            const openCnt = (fullBalance.open ? fullBalance.open.length : 0) + (fullBalance.unclosedBrackets ? fullBalance.unclosedBrackets.length : 0);
+            const extraCnt = (fullBalance.extraClosers ? fullBalance.extraClosers.length : 0) + (fullBalance.extraBrackets ? fullBalance.extraBrackets.length : 0);
             btn.title = t('ttl_unbalanced_tags', 'Προσοχή: Ασύμμετρη σήμανση ({open} ανοιχτά, {extra} περίσσια !/)')
-                .replace('{open}', fullBalance.open.length)
-                .replace('{extra}', fullBalance.extraClosers.length);
+                .replace('{open}', String(openCnt))
+                .replace('{extra}', String(extraCnt));
             btn.style.border = '1px solid #f59e0b';
         } else {
             btn.title = t('ttl_editor_format', 'Μορφοποίηση (Format)');
