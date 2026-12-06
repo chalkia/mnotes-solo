@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mnotes-solo-v2.8.21T.061226-ee077b1';
+const CACHE_NAME = 'mnotes-solo-v2.8.22T.061226-eafdb7d';
 
 /* ΚΡΙΣΙΜΑ: χωρίς αυτά το mNotes δεν ανοίγει offline.
    Αν έστω ένα αποτύχει, η εγκατάσταση του SW ΑΠΟΤΥΓΧΑΝΕΙ και ο browser
@@ -108,12 +108,60 @@ self.addEventListener('install', (event) => {
     })());
 });
 
+function isSupabaseEditableAsset(urlStr) {
+    try {
+        const u = new URL(urlStr);
+        if (!u.hostname.endsWith('supabase.co')) return false;
+        if (!u.pathname.includes('/storage/v1/object/')) return false;
+        return /\.(?:abc|mnr|mnrythm)$/i.test(u.pathname);
+    } catch (_) {
+        return false;
+    }
+}
+
+function stripEditableCacheBust(urlStr) {
+    return String(urlStr || '')
+        .replace(/([?&])_cb=\d+(&|$)/, (_m, sep, tail) => (sep === '?' && tail ? '?' : (tail ? sep : '')))
+        .replace(/[?&]$/, '');
+}
+
 self.addEventListener('fetch', (event) => {
     const req = event.request;
 
     if (req.method !== 'GET') return;
 
     const url = req.url;
+
+    // Επεξεργάσιμα αρχεία (ABC / ρυθμοί) από Supabase Storage:
+    // ΠΑΝΤΑ network-first (με HTTP revalidation) και fallback στην cache για offline.
+    if (isSupabaseEditableAsset(url)) {
+        event.respondWith((async () => {
+            const cacheKey = stripEditableCacheBust(url);
+            const cache = await caches.open(CACHE_NAME);
+            try {
+                let netReq = req;
+                if (req.cache !== 'no-cache' && req.cache !== 'no-store' && req.cache !== 'reload') {
+                    try {
+                        netReq = new Request(req, { cache: 'no-cache' });
+                    } catch (_) {
+                        netReq = new Request(req.url, { cache: 'no-cache' });
+                    }
+                }
+                const res = await fetch(netReq);
+                if (res && res.ok) {
+                    cache.put(cacheKey, res.clone()).catch(() => {});
+                }
+                return res;
+            } catch (_) {
+                const cached = await cache.match(cacheKey, { ignoreSearch: true })
+                    || await caches.match(req, { ignoreSearch: true });
+                if (cached) return cached;
+                return new Response('Offline', { status: 503, statusText: 'Offline' });
+            }
+        })());
+        return;
+    }
+
     if (url.includes('supabase.co') || url.includes('google')) return;
     if (NETWORK_ONLY.some(p => url.includes(p))) return;
 

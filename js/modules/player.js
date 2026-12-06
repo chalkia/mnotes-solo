@@ -980,6 +980,16 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
     };
 
     const _inlineAbcTextCache = {};
+    player.clearInlineAbcCache = function(url) {
+        if (url) {
+            delete _inlineAbcTextCache[url];
+            return;
+        }
+        Object.keys(_inlineAbcTextCache).forEach(k => {
+            delete _inlineAbcTextCache[k];
+        });
+    };
+    window.clearInlineAbcCache = player.clearInlineAbcCache;
     function paintInlineAbc(paper, el, container, abcText, vt) {
         if (!paper || !document.body.contains(paper)) return;
         if (typeof ABCJS === 'undefined') {
@@ -1080,7 +1090,7 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
                         if (txt) { _inlineAbcTextCache[url] = txt; renderCurrent(txt); }
                     }).catch(() => {});
                 } else {
-                    fetch(url).then(r => {
+                    fetch(url, { cache: 'no-cache' }).then(r => {
                         if (!r.ok) throw new Error('HTTP ' + r.status);
                         return r.text();
                     }).then(txt => {

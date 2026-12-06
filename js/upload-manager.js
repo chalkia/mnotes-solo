@@ -6,7 +6,7 @@
  *  - Ρητό contentType συμβατό με τη λίστα του bucket (audio_files / user_assets)
  *  - Όρια μεγέθους εισόδου & συμπίεση εικόνων (1600 px, JPEG 0.80)
  *  - Έλεγχο συνολικού χώρου χρήστη (fetchUserStorageBytes + getUserLimits)
- *  - cacheControl '31536000' για νέα αρχεία & '60' για αρχεία που διορθώνονται (ABC / ρυθμοί)
+ *  - cacheControl '31536000' για σταθερά αρχεία & '60' για αρχεία που διορθώνονται (ABC / ρυθμοί)
  */
 (function (root) {
     'use strict';
@@ -89,7 +89,7 @@
                 defaultContentType: 'text/plain',
                 maxInputBytes: 5 * MB,
                 compress: false,
-                cacheControl: DEFAULT_CACHE_CONTROL,
+                cacheControl: EDITABLE_CACHE_CONTROL,
                 editableCacheControl: EDITABLE_CACHE_CONTROL,
                 dbFileType: 'score'
             },
@@ -100,7 +100,7 @@
                 defaultContentType: 'application/json',
                 maxInputBytes: 5 * MB,
                 compress: false,
-                cacheControl: DEFAULT_CACHE_CONTROL,
+                cacheControl: EDITABLE_CACHE_CONTROL,
                 editableCacheControl: EDITABLE_CACHE_CONTROL,
                 dbFileType: 'rhythm'
             }
@@ -642,13 +642,14 @@
             || buildUniqueStorageFilename(displayName, finalExt);
         const storagePath = `${userId}/${storageFilename}`;
 
-        // 6. Upload στο bucket audio_files/<user_id>/ με ρητό contentType και cacheControl '31536000'
+        // 6. Upload στο bucket audio_files/<user_id>/ με ρητό contentType και cacheControl πολιτικής
+        const uploadCacheControl = policy.cacheControl || DEFAULT_CACHE_CONTROL;
         if (typeof opts.onProgress === 'function') opts.onProgress(20);
         const uploaded = await uploadPreparedPayload({
             storagePath,
             body: uploadBody,
             contentType,
-            cacheControl: DEFAULT_CACHE_CONTROL,
+            cacheControl: uploadCacheControl,
             upsert: false
         }, opts);
         if (typeof opts.onProgress === 'function') opts.onProgress(70);
@@ -690,7 +691,7 @@
             kind,
             fileType: dbFileType,
             contentType,
-            cacheControl: DEFAULT_CACHE_CONTROL,
+            cacheControl: uploadCacheControl,
             size: uploaded.size,
             customName: displayName,
             songId: opts.songId || null,

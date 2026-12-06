@@ -481,8 +481,11 @@
                         const rawBytes = fileByPath.get(pkgPath);
                         const meta = metaByPath.get(pkgPath) || metaByOrigUrl.get(att.url) || {};
                         const newId = `att_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-                        const mime = meta.mime_type || att.mime || pkg.deduceMimeType(pkgPath);
-                        const ext = mime === 'application/pdf' ? 'pdf' : 'jpg';
+                        const extFromPath = (pkgPath.match(/\.([a-z0-9]{1,8})$/i) || [])[1]?.toLowerCase() || '';
+                        const extFromName = (String(meta.name || att.name || '').match(/\.([a-z0-9]{1,8})$/i) || [])[1]?.toLowerCase() || '';
+                        const isAbc = extFromPath === 'abc' || extFromName === 'abc' || meta.file_type === 'score' || att.category === 'score' || /abc/i.test(String(meta.mime_type || att.mime || ''));
+                        const mime = meta.mime_type || att.mime || (isAbc ? 'text/plain' : pkg.deduceMimeType(pkgPath));
+                        const ext = mime === 'application/pdf' ? 'pdf' : (isAbc ? 'abc' : (extFromPath || 'jpg'));
                         const blobObj = (typeof Blob !== 'undefined')
                             ? new Blob([rawBytes], { type: mime })
                             : rawBytes;
@@ -500,9 +503,17 @@
                         savedPathToLocalId.set(pkgPath, newId);
                         attachmentsSaved++;
                     }
+                    const oldAssetId = att.asset_id ? String(att.asset_id) : '';
                     const mappedId = savedPathToLocalId.get(pkgPath);
                     att.asset_id = mappedId;
                     att.url = `local://asset/${mappedId}`;
+                    if ((pkgPath.toLowerCase().endsWith('.abc') || /\.abc$/i.test(String(att.name || ''))) && !att.category) {
+                        att.category = 'score';
+                    }
+                    if (oldAssetId && oldAssetId !== mappedId && typeof s.body === 'string' && s.body.includes('@' + oldAssetId)) {
+                        const escapedOld = oldAssetId.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                        s.body = s.body.replace(new RegExp(`(!score\\s+[^\\n]*?)@${escapedOld}(\\s*!/)`, 'gi'), `$1@${mappedId}$2`);
+                    }
                     delete att.package_path;
                 }
             }

@@ -634,7 +634,7 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
         let currentBpm = (txtBpm && parseInt(txtBpm.value, 10)) || 100;
         if (type === 'rhythm' && url && !String(url).startsWith('local://')) {
             try {
-                const res = await fetch(url);
+                const res = await fetch(url, { cache: 'no-cache' });
                 if (res.ok) {
                     const data = await res.json();
                     const fileBpm = parseInt(data?.metadata?.defaultBpm, 10);
@@ -799,7 +799,8 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
         showToast(t('msg_download_started', "Η λήψη ξεκίνησε... / Downloading..."), "info");
 
         try {
-            const response = await fetch(fileUrl);
+            const isEditableDownload = /\.(?:abc|mnr|mnrythm)(?:$|\?)/i.test(fileUrl) || /\.(?:abc|mnr|mnrythm)$/i.test(fileName || '');
+            const response = await fetch(fileUrl, isEditableDownload ? { cache: 'no-cache' } : undefined);
             if (!response.ok) throw new Error("Αποτυχία δικτύου κατά τη λήψη.");
             
             const blob = await response.blob();

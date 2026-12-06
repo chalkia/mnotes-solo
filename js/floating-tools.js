@@ -299,7 +299,7 @@ const FloatingTools = {
             ? Promise.resolve(inlineContent)
             : (inst.url && inst.url.startsWith('local://') && typeof window.soloGetLocalAssetText === 'function')
                 ? window.soloGetLocalAssetText(inst.url)
-                : fetch(inst.url).then(res => {
+                : fetch(inst.url, { cache: 'no-cache' }).then(res => {
                     if (!res.ok) throw new Error('HTTP ' + res.status);
                     return res.text();
                 });

@@ -2,6 +2,36 @@
   "_comment": "Σημειώσεις έκδοσης, ΟΡΑΤΕΣ ΣΤΟΝ ΧΡΗΣΤΗ / User-facing Release Notes. Νεότερη έκδοση πρώτη / Newest first. type: new | fix | improved",
   "releases": [
     {
+      "version": "2.8.22",
+      "date": "2026-12-06",
+      "title": {
+        "el": "Άμεση Ανανέωση Παρτιτούρων ABC & Ρυθμών",
+        "en": "Instant Refresh for ABC Scores & Rhythms"
+      },
+      "title_solo": {
+        "el": "Εμφάνιση Παρτιτούρας ABC από Αντίγραφο Ασφαλείας",
+        "en": "ABC Score Display After Backup Restore"
+      },
+      "items": [
+        {
+          "type": "fix",
+          "editions": ["pro"],
+          "text": {
+            "el": "Όταν διορθώνεται μια παρτιτούρα ABC ή ένας ρυθμός (.mnr) στο ίδιο αρχείο, η Σκηνή, ο προεπισκοπητής, οι λήψεις και ο Service Worker φέρνουν πλέον άμεσα τη νέα εκδοχή χωρίς παλιά cache ενός έτους.",
+            "en": "When an ABC score or rhythm (.mnr) is updated in place, Stage, score viewers, downloads and the Service Worker now fetch the latest version immediately instead of serving stale cached copies."
+          }
+        },
+        {
+          "type": "fix",
+          "editions": ["solo"],
+          "text": {
+            "el": "Οι παρτιτούρες ABC (!score) που επαναφέρονται από αντίγραφο ασφαλείας (.mnotezip) εμφανίζουν πλέον κανονικά το πεντάγραμμο στη Σκηνή και στον προβολέα παρτιτούρας.",
+            "en": "ABC scores (!score) restored from a .mnotezip backup now render their staff properly on Stage and in the score viewer."
+          }
+        }
+      ]
+    },
+    {
       "version": "2.8.21",
       "date": "2026-12-06",
       "title": {

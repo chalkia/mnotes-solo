@@ -377,7 +377,7 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
                 ? Promise.resolve(probe.content)
                 : (url && String(url).startsWith('local://') && typeof window.soloGetLocalAssetText === 'function')
                     ? window.soloGetLocalAssetText(url)
-                    : fetch(url).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); });
+                    : fetch(url, { cache: 'no-cache' }).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); });
             loadAbc.then(abcText => {
                 visualsMod._abcSource = abcText;
                 visualsMod._layoutAndRenderAbc(abcText, 0);

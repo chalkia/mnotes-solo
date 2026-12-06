@@ -480,7 +480,7 @@ window.mNotes.ui.rhythm = window.mNotes.ui.rhythm || {};
             if (typeof window.beforeFetchRhythmUrl === 'function' && window.beforeFetchRhythmUrl(url) === false) {
                 return;
             }
-            const response = await fetch(url);
+            const response = await fetch(url, { cache: 'no-cache' });
             if (!response.ok) throw new Error("Fetch failed");
             const rhythmData = await response.json();
 

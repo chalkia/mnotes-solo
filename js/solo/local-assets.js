@@ -514,6 +514,55 @@
         };
     }
 
+    async function readRecordArrayBuffer(record) {
+        const data = record && record.blob;
+        if (!data) return null;
+        if (typeof data.arrayBuffer === 'function') {
+            return data.arrayBuffer();
+        }
+        if (data instanceof ArrayBuffer) {
+            return data;
+        }
+        if (ArrayBuffer.isView(data)) {
+            return data.buffer.slice(data.byteOffset, data.byteOffset + data.byteLength);
+        }
+        if (typeof data === 'string' && typeof TextEncoder !== 'undefined') {
+            return new TextEncoder().encode(data).buffer;
+        }
+        return null;
+    }
+
+    async function soloGetLocalAssetArrayBuffer(url) {
+        if (!isLocalAssetUrl(url)) return null;
+        const id = extractAssetId(url);
+        if (!id) return null;
+        const record = await getDb().get(id);
+        if (!record || !record.blob) return null;
+        return readRecordArrayBuffer(record);
+    }
+
+    async function soloGetLocalAssetText(url) {
+        if (!isLocalAssetUrl(url)) return '';
+        const id = extractAssetId(url);
+        if (!id) return '';
+        const record = await getDb().get(id);
+        if (!record || !record.blob) return '';
+        const data = record.blob;
+        if (typeof data === 'string') return data;
+        if (typeof data.text === 'function') {
+            return data.text();
+        }
+        const buf = await readRecordArrayBuffer(record);
+        if (!buf) return '';
+        if (typeof TextDecoder !== 'undefined') {
+            return new TextDecoder('utf-8').decode(buf);
+        }
+        if (typeof Buffer !== 'undefined') {
+            return Buffer.from(buf).toString('utf8');
+        }
+        return '';
+    }
+
     // --- UI Hooks for js/modules/assets.js & js/modules/settings.js ---
 
     function soloOpenAssetManager(type) {
@@ -795,6 +844,8 @@
         soloPruneOrphanAssets,
         beforeOpenAttachmentUrl,
         resolveAttachmentUrl,
+        soloGetLocalAssetArrayBuffer,
+        soloGetLocalAssetText,
         soloOpenAssetManager,
         soloLoadUserAssets,
         soloHandleUpload,
@@ -807,6 +858,8 @@
     root.SoloLocalAssets = api;
     root.beforeOpenAttachmentUrl = beforeOpenAttachmentUrl;
     root.resolveAttachmentUrl = resolveAttachmentUrl;
+    root.soloGetLocalAssetArrayBuffer = soloGetLocalAssetArrayBuffer;
+    root.soloGetLocalAssetText = soloGetLocalAssetText;
     root.soloOpenAssetManager = soloOpenAssetManager;
     root.soloLoadUserAssets = soloLoadUserAssets;
     root.soloHandleUpload = soloHandleUpload;

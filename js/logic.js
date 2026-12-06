@@ -1004,6 +1004,11 @@ async function loadContextData(options = {}) {
         window.library = currentLibrary; // Όμως η μνήμη της εφαρμογής θα έχει το Hybrid Array για το UI!
         library = window.library;
 
+        // Καθαρισμός cache κειμένου inline !score (ABC) ώστε τυχόν αλλαγές μετά από sync να φέρουν τη νέα εκδοχή
+        if (typeof window.clearInlineAbcCache === 'function') {
+            window.clearInlineAbcCache();
+        }
+
         if (typeof applySortAndRender === 'function') {
             applySortAndRender();
         } else if (typeof renderSidebar === 'function') {
