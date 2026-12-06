@@ -545,6 +545,9 @@ window.mNotes.ui.settings = window.mNotes.ui.settings || {};
         userSettings.scoreOpenMode = (mode === 'half') ? 'half' : 'full';
         safeSetLocal('mnotes_settings', JSON.stringify(userSettings));
         settingsMod.syncScoreSettingsUI();
+        if (window.mNotes?.ui?.visuals && typeof window.mNotes.ui.visuals.syncHalfModeUI === 'function') {
+            window.mNotes.ui.visuals.syncHalfModeUI();
+        }
     };
 
     settingsMod.syncKeyBadgeActionUI = function() {

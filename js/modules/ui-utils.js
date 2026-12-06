@@ -1161,9 +1161,12 @@ window.mNotes.ui.utils = window.mNotes.ui.utils || {};
 
         document.addEventListener('keydown', function(e) {
             if (e.key === 'Escape' && window.isVisualLayerOpen && typeof window.closeVisualLayer === 'function') {
-                e.preventDefault();
-                window.closeVisualLayer();
-                return;
+                const topDialog = document.querySelector('#mDialogOverlay.is-open, .modal-overlay[style*="flex"]');
+                if (!topDialog) {
+                    e.preventDefault();
+                    window.closeVisualLayer();
+                    return;
+                }
             }
 
             // Settings modal pedal tester

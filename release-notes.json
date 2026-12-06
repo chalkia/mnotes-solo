@@ -9,8 +9,8 @@
         "en": "mStudio Cloud Files, Band Sync Filters, Setlist Transfer & Stability"
       },
       "title_solo": {
-        "el": "Αναζήτηση Στίχων, Παρτιτούρες ABC & Βελτιώσεις Σκηνής",
-        "en": "Lyrics Search, ABC Scores & Stage Improvements"
+        "el": "Καλώς ήρθες στο mNotes Solo",
+        "en": "Welcome to mNotes Solo"
       },
       "items": [
         {
@@ -36,8 +36,7 @@
         {
           "type": "new",
           "editions": [
-            "pro",
-            "solo"
+            "pro"
           ],
           "text": {
             "el": "Αποθήκευση πλάτους στηλών στον υπολογιστή, αναζήτηση λέξεων και μέσα στους στίχους, σωστή εμφάνιση συγχορδιών Intro/Inter και έξοδος από Play mode με το πλήκτρο Esc.",
@@ -47,8 +46,7 @@
         {
           "type": "improved",
           "editions": [
-            "pro",
-            "solo"
+            "pro"
           ],
           "text": {
             "el": "Ενισχυμένη ασφάλεια & σταθερότητα: κάθε παράθυρο επιβεβαίωσης μένει πάντα μπροστά, έλεγχος ανοιχτής αγκύλης στον Editor, αξιόπιστη ηχογράφηση, ελεύθερη φόρτωση δοκιμαστικών τραγουδιών και πλήρης διγλωσσία EL / EN.",
@@ -66,13 +64,43 @@
           }
         },
         {
-          "type": "fix",
+          "type": "new",
           "editions": [
             "solo"
           ],
           "text": {
-            "el": "Εμφάνιση πενταγράμμου ABC (!score) μετά από επαναφορά αντιγράφου .mnotezip, έλεγχος ορίου 20 τραγουδιών πριν την εισαγωγή και απλοποίηση χωρίς εκτύπωση PDF.",
-            "en": "Proper ABC staff rendering (!score) after restoring a .mnotezip backup, 20-song limit check before import, and simplified interface without PDF printing."
+            "el": "Βιβλιοθήκη & Λίστες (Setlists): γράψε τραγούδια με συγχορδίες, αναζήτησε σε τίτλους ή στίχους και οργάνωσε τις λίστες σου.",
+            "en": "Library & Setlists: organize your songs with chords, search titles or lyrics, and build setlists for every gig."
+          }
+        },
+        {
+          "type": "new",
+          "editions": [
+            "solo"
+          ],
+          "text": {
+            "el": "Σκηνή & Transpose / Capo: καθαρή προβολή στίχων, γρήγορο transpose και capo, αυτόματη κύλιση, παρτιτούρες ABC/PDF και λειτουργία Play (Esc).",
+            "en": "Stage & Transpose / Capo: clear lyric view, instant transpose and capo, auto-scroll, ABC/PDF score viewer, and Play mode (Esc)."
+          }
+        },
+        {
+          "type": "new",
+          "editions": [
+            "solo"
+          ],
+          "text": {
+            "el": "Μετρονόμος, Ρυθμοί & Κουρδιστήρι: έτοιμοι ελληνικοί ρυθμοί, μετρονόμος και χρωματικό κουρδιστήρι πάντα πρόχειρα, χωρίς σύνδεση.",
+            "en": "Metronome, Rhythms & Tuner: built-in Greek rhythm patterns, metronome, and chromatic tuner ready offline."
+          }
+        },
+        {
+          "type": "improved",
+          "editions": [
+            "solo"
+          ],
+          "text": {
+            "el": "Αντίγραφο στη συσκευή: όλα τα τραγούδια, παρτιτούρες και ρυθμοί μένουν στη συσκευή σου με εύκολη εξαγωγή και επαναφορά (.mnotezip).",
+            "en": "Device Backup: all your songs, scores, and rhythms stay on your device with easy .mnotezip export and restore."
           }
         }
       ]

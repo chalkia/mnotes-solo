@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mnotes-solo-v2.9.0T.061226-f3a16bb';
+const CACHE_NAME = 'mnotes-solo-v2.9.0T.061226-ae84316';
 
 /* ΚΡΙΣΙΜΑ: χωρίς αυτά το mNotes δεν ανοίγει offline.
    Αν έστω ένα αποτύχει, η εγκατάσταση του SW ΑΠΟΤΥΓΧΑΝΕΙ και ο browser
@@ -70,7 +70,6 @@ const OPTIONAL_ASSETS = [
     'release-notes.json',
     'icon-192solo.png',
     'icon-512solo.png',
-    'libs/jspdf.umd.min.js',
     'libs/pdf.min.js',
     'libs/pdf.worker.min.js',
     'libs/abcjs-basic-min.js',

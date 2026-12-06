@@ -13,31 +13,96 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
     let lastTouchTs = 0;
 
     visualsMod._savedScrollTop = 0;
+    visualsMod._activeDocName = '';
     visualsMod.currentAbcPage = 1;
     visualsMod.abcTotalPages = 0;
     visualsMod._abcSource = null;
 
-    visualsMod.openLayer = function(contentHtml) {
+    visualsMod._clearBodyOverlays = function() {
+        const body = document.getElementById('visualLayerBody');
+        if (body) {
+            body.querySelectorAll('.stage-visual-overlay-ctl').forEach(el => el.remove());
+        }
+    };
+
+    visualsMod.syncHalfModeUI = function(skipRelayout) {
+        const layer = document.getElementById('stageVisualLayer');
+        const viewPlayer = document.getElementById('view-player');
+        const btnHalf = document.getElementById('btnVisualHalfToggle');
+        const lblHalf = document.getElementById('btnVisualHalfLabel');
+        const isHalf = (typeof userSettings !== 'undefined' && userSettings && userSettings.scoreOpenMode === 'half');
+
+        if (layer && window.isVisualLayerOpen) {
+            layer.classList.toggle('half-screen', isHalf);
+        }
+        if (viewPlayer && window.isVisualLayerOpen) {
+            viewPlayer.classList.toggle('score-half-open', isHalf);
+        }
+        if (btnHalf) {
+            btnHalf.setAttribute('aria-pressed', isHalf ? 'true' : 'false');
+            const fullLbl = typeof t === 'function' ? t('opt_score_full', 'Πλήρης οθόνη') : 'Πλήρης οθόνη';
+            const halfLbl = typeof t === 'function' ? t('opt_score_half', 'Μισή οθόνη') : 'Μισή οθόνη';
+            const nextTitle = isHalf ? fullLbl : halfLbl;
+            btnHalf.setAttribute('title', nextTitle);
+            if (lblHalf) lblHalf.textContent = nextTitle;
+        }
+        if (!skipRelayout && window.isVisualLayerOpen) {
+            requestAnimationFrame(() => visualsMod.relayoutActiveVisual());
+        }
+    };
+
+    visualsMod.toggleHalfMode = function() {
+        const curHalf = (typeof userSettings !== 'undefined' && userSettings && userSettings.scoreOpenMode === 'half');
+        const nextMode = curHalf ? 'full' : 'half';
+        if (typeof window.setScoreOpenMode === 'function') {
+            window.setScoreOpenMode(nextMode);
+        } else if (typeof userSettings !== 'undefined' && userSettings) {
+            userSettings.scoreOpenMode = nextMode;
+            visualsMod.syncHalfModeUI();
+        }
+    };
+
+    visualsMod.relayoutActiveVisual = function() {
+        if (!window.isVisualLayerOpen) return;
+        if (visualsMod._abcSource && document.getElementById('stage-abc-pages')) {
+            const keepPage = visualsMod.currentAbcPage || 1;
+            visualsMod._layoutAndRenderAbc(visualsMod._abcSource, 0);
+            if (keepPage > 1) {
+                visualsMod.renderAbcPage(Math.min(keepPage, visualsMod.abcTotalPages || 1));
+            }
+        } else if (visualsMod.currentPdfObj && document.getElementById('stage-pdf-canvas')) {
+            visualsMod.renderPdfPage();
+        }
+    };
+
+    visualsMod.openLayer = function(contentHtml, titleText) {
+        const sc = document.getElementById('scroll-container');
+        if (sc && !window.isVisualLayerOpen) {
+            visualsMod._savedScrollTop = sc.scrollTop || 0;
+        }
+
         if (typeof isMobileView === 'function' && isMobileView() && typeof window.switchMobileTab === 'function') {
             window.switchMobileTab('stage');
         } else if (typeof window.switchView === 'function') {
             window.switchView('stage');
         }
 
-        const sc = document.getElementById('scroll-container');
-        if (sc && !window.isVisualLayerOpen) {
-            visualsMod._savedScrollTop = sc.scrollTop || 0;
-        }
-        
         const layer = document.getElementById('stageVisualLayer');
         const content = document.getElementById('visualLayerContent');
         const viewPlayer = document.getElementById('view-player');
         if (!layer || !content) return;
 
+        visualsMod._clearBodyOverlays();
+        if (typeof titleText === 'string') visualsMod._activeDocName = titleText;
+        const titleEl = document.getElementById('stageVisualTitle');
+        if (titleEl) {
+            titleEl.textContent = String(titleText || visualsMod._activeDocName || '').replace(/\.abc$/i, '');
+        }
+
         const isHalf = (typeof userSettings !== 'undefined' && userSettings && userSettings.scoreOpenMode === 'half');
         layer.classList.toggle('half-screen', isHalf);
         if (viewPlayer) viewPlayer.classList.toggle('score-half-open', isHalf);
-        
+
         content.innerHTML = contentHtml;
 
         if (typeof isMobileView === 'function' && isMobileView()) {
@@ -55,6 +120,7 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
             }
         });
         window.isVisualLayerOpen = true;
+        visualsMod.syncHalfModeUI(true);
     };
 
     visualsMod.activeDocUrl = null;
@@ -71,7 +137,9 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
 
     visualsMod.closeLayer = function() {
         zoomStep = 0;   // επόμενη εικόνα ξεκάζει πάντα στο 100%
+        visualsMod._clearBodyOverlays();
         visualsMod.setActiveDocUrl(null);
+        visualsMod._activeDocName = '';
         visualsMod.currentAbcPage = 1;
         visualsMod.abcTotalPages = 0;
         visualsMod._abcSource = null;
@@ -91,9 +159,13 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
         if (content) content.innerHTML = '';
         if (viewPlayer) viewPlayer.classList.remove('score-half-open');
         window.isVisualLayerOpen = false;
+        const savedTop = visualsMod._savedScrollTop;
         const sc = document.getElementById('scroll-container');
-        if (sc && typeof visualsMod._savedScrollTop === 'number') {
-            sc.scrollTop = visualsMod._savedScrollTop;
+        if (sc && typeof savedTop === 'number') {
+            sc.scrollTop = savedTop;
+            requestAnimationFrame(() => {
+                if (!window.isVisualLayerOpen && sc) sc.scrollTop = savedTop;
+            });
         }
         // Επανέφερε όσα .floating-window είχαν κρυφτεί προσωρινά κατά τη μεγιστοποίηση (αν είμαστε ακόμα στη Σκηνή)
         const ed = document.getElementById('view-editor');
@@ -102,8 +174,9 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
             delete fw.dataset.hiddenByVisualLayer;
             if (!isEd) {
                 fw.style.display = 'flex';
-                if (typeof FloatingTools !== 'undefined' && typeof FloatingTools.refreshContent === 'function') {
-                    FloatingTools.refreshContent(fw.id);
+                if (typeof FloatingTools !== 'undefined') {
+                    if (typeof FloatingTools.bringToFront === 'function') FloatingTools.bringToFront(fw.id);
+                    if (typeof FloatingTools.refreshContent === 'function') FloatingTools.refreshContent(fw.id);
                 }
             }
         });
@@ -154,7 +227,7 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
 
     function renderImageInLayer(url, name, activeUrl) {
         zoomStep = 0;
-        visualsMod.openLayer(`<img id="stageSheetImage" src="${url}" style="width:100%; max-width:100%; height:auto; display:block; border-radius:4px; box-shadow:0 0 30px rgba(0,0,0,0.5);" alt="${name}">`);
+        visualsMod.openLayer(`<img id="stageSheetImage" src="${url}" style="width:100%; max-width:100%; height:auto; display:block; border-radius:4px; box-shadow:0 0 30px rgba(0,0,0,0.5);" alt="${name}">`, name);
         visualsMod.setActiveDocUrl(activeUrl || url);
     }
 
@@ -353,6 +426,37 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
         visualsMod.renderAbcPage(visualsMod.currentAbcPage - 1);
     };
 
+    visualsMod._mountBodyPager = function(prefix, prevFnName, nextFnName) {
+        const body = document.getElementById('visualLayerBody');
+        if (!body) return;
+        const left = document.createElement('div');
+        const right = document.createElement('div');
+        const btn = document.createElement('button');
+        if (prefix === 'abc') {
+            left.id = 'abc-tap-left';
+            right.id = 'abc-tap-right';
+            btn.id = 'abc-page-info';
+        } else {
+            left.id = 'pdf-tap-left';
+            right.id = 'pdf-tap-right';
+            btn.id = 'pdf-page-info';
+        }
+        left.className = 'stage-visual-tap-zone left stage-visual-overlay-ctl';
+        left.setAttribute('onclick', `${prevFnName}()`);
+
+        right.className = 'stage-visual-tap-zone right stage-visual-overlay-ctl';
+        right.setAttribute('onclick', `${nextFnName}()`);
+
+        btn.type = 'button';
+        btn.className = 'stage-score-page-info stage-visual-overlay-ctl';
+        btn.setAttribute('onclick', `${nextFnName}()`);
+        btn.textContent = '1 / 1';
+
+        body.appendChild(left);
+        body.appendChild(right);
+        body.appendChild(btn);
+    };
+
     visualsMod.showScore = function(url, name, attObj) {
         if (typeof window.beforeOpenAttachmentUrl === 'function' && !window.beforeOpenAttachmentUrl(url, name)) {
             return;
@@ -366,11 +470,9 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
             visualsMod.openLayer(`
                 <div id="stage-abc-paper">
                     <div id="stage-abc-pages"></div>
-                    <div id="abc-tap-left" style="position:fixed; left:0; top:60px; width:16%; height:calc(100% - 100px); cursor:pointer; z-index:5515;" onclick="window.prevScorePage()"></div>
-                    <div id="abc-tap-right" style="position:fixed; right:0; top:60px; width:16%; height:calc(100% - 100px); cursor:pointer; z-index:5515;" onclick="window.nextScorePage()"></div>
-                    <div id="abc-page-info" class="stage-score-page-info">1 / 1</div>
                 </div>
-            `);
+            `, name || 'ABC');
+            visualsMod._mountBodyPager('abc', 'window.prevScorePage', 'window.nextScorePage');
             visualsMod.setActiveDocUrl(url);
 
             const loadAbc = (probe.content)
@@ -408,7 +510,7 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
                     <i class="fas fa-download" aria-hidden="true"></i> <span>${safeDl}</span>
                 </button>
             </div>
-        `);
+        `, name || 'File');
         visualsMod.setActiveDocUrl(url);
         const btn = document.getElementById('btnStageUnsupportedDl');
         if (btn) {
@@ -483,11 +585,9 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
         visualsMod.openLayer(`
             <div id="stage-pdf-container" style="position:relative; width:100%; min-height:100%; display:flex; justify-content:center; align-items:flex-start;">
                 <canvas id="stage-pdf-canvas" style="width:100%; max-width:100%; height:auto; display:block; border-radius:4px; box-shadow:0 0 30px rgba(0,0,0,0.5);"></canvas>
-                <div id="pdf-tap-left" style="position:fixed; left:0; top:60px; width:20%; height:calc(100% - 100px); cursor:pointer; z-index:115;" onclick="window.prevPdfPage()"></div>
-                <div id="pdf-tap-right" style="position:fixed; right:0; top:60px; width:20%; height:calc(100% - 100px); cursor:pointer; z-index:115;" onclick="window.nextPdfPage()"></div>
-                <div id="pdf-page-info" style="position:fixed; bottom:12px; left:50%; transform:translateX(-50%); background:rgba(0,0,0,0.75); color:#fff; padding:5px 15px; border-radius:15px; font-size:0.85rem; font-weight:bold; z-index:115; pointer-events:none;"></div>
             </div>
-        `);
+        `, name || 'PDF');
+        visualsMod._mountBodyPager('pdf', 'window.prevPdfPage', 'window.nextPdfPage');
         visualsMod.setActiveDocUrl(activeUrl || url);
 
         const pdfCanvas = document.getElementById('stage-pdf-canvas');
@@ -788,6 +888,7 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
     // --- Aliases ---
     window.openVisualLayer = visualsMod.openLayer;
     window.closeVisualLayer = visualsMod.closeLayer;
+    window.toggleScoreHalfMode = visualsMod.toggleHalfMode;
     window.showImageInLayer = visualsMod.showImage;
     window.showScoreInLayer = visualsMod.showScore;
     window.nextScorePage = visualsMod.nextScorePage;

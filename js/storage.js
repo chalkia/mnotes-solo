@@ -1016,7 +1016,40 @@ window.resolveTabTuning = function (instrument, customTuningStr) {
     const presets = window.MNOTES_TAB_PRESETS || {};
     if (instrument === 'custom') {
         const custom = String(customTuningStr || '').trim().split(/\s+/).filter(Boolean);
-        return custom.length ? custom : (presets.custom ? presets.custom.tuning : ['E,', 'A,', 'D', 'G', 'B', 'e']);
+        if (!custom.length) {
+            return presets.custom ? presets.custom.tuning : ['E,', 'A,', 'D', 'G', 'B', 'e'];
+        }
+        // Αν δεν υπάρχουν ρητοί δείκτες οκτάβας (, ή ') και είναι γράμματα από χαμηλή προς ψηλή (π.χ. "E A D G B e"),
+        // κρατάμε την ανιούσα σειρά οκτάβας (διότι στο ABC η οκτάβα αλλάζει στο C, όχι στο A).
+        if (custom.length >= 2 && !custom.some(tok => /[,']/.test(tok)) && custom.every(tok => /^[_^=]*[A-Ga-g]$/.test(tok))) {
+            const scale = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+            const accVal = (acc) => acc === '^' ? 1 : (acc === '^^' ? 2 : (acc === '_' ? -1 : (acc === '__' ? -2 : 0)));
+            const toMidi = (tok) => {
+                const m = tok.match(/^([_^=]*)([A-Ga-g])$/);
+                const base = 48 + scale[m[2].toUpperCase()] + accVal(m[1]);
+                return (m[2] === m[2].toLowerCase()) ? (base + 12) : base;
+            };
+            const toAbc = (tok, midiTarget) => {
+                const m = tok.match(/^([_^=]*)([A-Ga-g])$/);
+                const baseC4 = 48 + scale[m[2].toUpperCase()] + accVal(m[1]);
+                const octShift = Math.round((midiTarget - baseC4) / 12);
+                const ch = m[2].toUpperCase();
+                if (octShift >= 1) {
+                    return m[1] + ch.toLowerCase() + "'".repeat(octShift - 1);
+                }
+                return m[1] + ch + ','.repeat(-octShift);
+            };
+            let prev = toMidi(custom[0]);
+            const normalized = [custom[0]];
+            for (let i = 1; i < custom.length; i++) {
+                let m = toMidi(custom[i]);
+                while (m <= prev) m += 12;
+                normalized.push(toAbc(custom[i], m));
+                prev = m;
+            }
+            return normalized;
+        }
+        return custom;
     }
     return presets[instrument] ? presets[instrument].tuning : null;
 };

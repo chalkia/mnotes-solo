@@ -523,8 +523,8 @@ const FloatingTools = {
         const kind = inst ? inst.kind : this._detectKind(url, null, title);
         const attObj = inst ? inst.attObj : null;
 
-        this.close(viewerId);
-
+        // ΜΗΝ κλείνεις οριστικά το αιωρούμενο παράθυρο: η openLayer() το κρύβει προσωρινά
+        // (data-hidden-by-visual-layer="1") ώστε με Esc/Κλείσιμο να επανέρχεται σωστά.
         if (kind === 'abc' && typeof window.showScoreInLayer === 'function') {
             window.showScoreInLayer(url, title, attObj || { url, name: title, category: 'score' });
         } else if (kind === 'image' && typeof window.showImageInLayer === 'function') {

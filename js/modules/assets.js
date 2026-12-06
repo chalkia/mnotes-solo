@@ -1906,7 +1906,7 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
             ? t('msg_save_rec_local', 'Αποθήκευση ηχογράφησης στο "{title}" στη συσκευή;').replace('{title}', s.title)
             : t('msg_save_rec_cloud', 'Save to "{title}" in Cloud?').replace('{title}', s.title);
         const okSave = window.mDialog && typeof window.mDialog.confirm === 'function'
-            ? await window.mDialog.confirm({ title: trAsset('btn_link_rec', 'Σύνδεση στο τραγούδι'), message: msgConfirm })
+            ? await window.mDialog.confirm({ title: trAsset('btn_link_rec', 'Σύνδεση'), message: msgConfirm })
             : confirm(msgConfirm);
         if (!okSave) return;
 

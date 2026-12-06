@@ -76,6 +76,15 @@
         return song;
     };
 
+    function isEnglishLang() {
+        try {
+            if (typeof global.getAppLang === 'function') return global.getAppLang() === 'en';
+            return typeof localStorage !== 'undefined' && localStorage.getItem('mnotes_lang') === 'en';
+        } catch (_) {
+            return false;
+        }
+    }
+
     // ── Άγκιστρο 3: Ειδοποίηση 15/20 & Modal/Μήνυμα ορίου 20/20 ───────────────
     global.onSongCountChanged = function (count) {
         if (typeof global.SoloBackup !== 'undefined' && typeof global.SoloBackup.recordBackupChange === 'function') {
@@ -85,19 +94,22 @@
         if (maxSongs === 20 && count === 15 && !warned15ThisSession) {
             warned15ThisSession = true;
             if (typeof global.showToast === 'function') {
-                global.showToast(
-                    'Έχεις 15 από τα 20 δωρεάν τραγούδια. Με το mNotes Solo (3,99 € εφάπαξ) ξεκλειδώνεις 999 τραγούδια.',
-                    'info'
-                );
+                const msg15 = isEnglishLang()
+                    ? 'You have 15 of 20 free songs. Upgrade to mNotes Solo (€3.99 one-time) to unlock 999 songs.'
+                    : 'Έχεις 15 από τα 20 δωρεάν τραγούδια. Με το mNotes Solo (3,99 € εφάπαξ) ξεκλειδώνεις 999 τραγούδια.';
+                global.showToast(msg15, 'info');
             }
         }
     };
 
     global.onSongLimitReached = function (reason, info) {
         const opts = info || {};
+        const isEn = isEnglishLang();
         const maxSongs = typeof opts.maxSongs === 'number' ? opts.maxSongs : getMaxSongsLimit();
         if (reason === 'import_overflow' && typeof opts.needed === 'number') {
-            const msg = `Το αρχείο περιέχει ${opts.needed} νέα τραγούδια, αλλά στη βιβλιοθήκη σου χωράνε ακόμα ${opts.available} (όριο: ${maxSongs}). Δεν εισήχθη κανένα τραγούδι.`;
+            const msg = isEn
+                ? `The file contains ${opts.needed} new songs, but your library has room for ${opts.available} more (limit: ${maxSongs}). No songs were imported.`
+                : `Το αρχείο περιέχει ${opts.needed} νέα τραγούδια, αλλά στη βιβλιοθήκη σου χωράνε ακόμα ${opts.available} (όριο: ${maxSongs}). Δεν εισήχθη κανένα τραγούδι.`;
             if (typeof global.mAlert === 'function') {
                 global.mAlert(msg);
             } else if (typeof global.showToast === 'function') {
@@ -113,22 +125,28 @@
             modal.id = 'soloLimitModal';
             modal.className = 'modal-overlay';
             modal.style.cssText = 'display:none; z-index:4500;';
-            modal.innerHTML = `
-                <div class="modal-content" style="max-width:420px; text-align:center;">
-                    <h3 style="margin-top:0; color:var(--accent);">Έφτασες το όριο των ${maxSongs} τραγουδιών</h3>
-                    <p style="line-height:1.5; color:var(--text-main);">
-                        Η δωρεάν έκδοση του mNotes Solo περιλαμβάνει έως 20 τραγούδια.
-                        Αναβάθμισε σε mNotes Solo (3,99 € εφάπαξ) για έως 999 τραγούδια και αντίγραφο ασφαλείας σε Google Drive / Dropbox.
-                        Τα τραγούδια σου εξάγονται πάντα ελεύθερα.
-                    </p>
-                    <div style="display:flex; gap:10px; justify-content:center; margin-top:20px; flex-wrap:wrap;">
-                        <button type="button" class="modal-btn accent" onclick="if(typeof exportJSON==='function') exportJSON();">Εξαγωγή αντιγράφου</button>
-                        <button type="button" class="modal-btn" onclick="document.getElementById('soloLimitModal').style.display='none';">Κλείσιμο</button>
-                    </div>
-                </div>
-            `;
             document.body.appendChild(modal);
         }
+        const heading = isEn
+            ? `You reached the ${maxSongs}-song limit`
+            : `Έφτασες το όριο των ${maxSongs} τραγουδιών`;
+        const bodyText = isEn
+            ? 'The free edition of mNotes Solo includes up to 20 songs. Upgrade to mNotes Solo (€3.99 one-time) for up to 999 songs. Your songs can always be exported freely.'
+            : 'Η δωρεάν έκδοση του mNotes Solo περιλαμβάνει έως 20 τραγούδια. Αναβάθμισε σε mNotes Solo (3,99 € εφάπαξ) για έως 999 τραγούδια. Τα τραγούδια σου εξάγονται πάντα ελεύθερα.';
+        const exportBtnLbl = isEn ? 'Export backup' : 'Εξαγωγή αντιγράφου';
+        const closeBtnLbl = isEn ? 'Close' : 'Κλείσιμο';
+        modal.innerHTML = `
+            <div class="modal-content" style="max-width:420px; text-align:center;">
+                <h3 style="margin-top:0; color:var(--accent);">${heading}</h3>
+                <p style="line-height:1.5; color:var(--text-main);">
+                    ${bodyText}
+                </p>
+                <div style="display:flex; gap:10px; justify-content:center; margin-top:20px; flex-wrap:wrap;">
+                    <button type="button" class="modal-btn accent" onclick="if(typeof exportJSON==='function') exportJSON();">${exportBtnLbl}</button>
+                    <button type="button" class="modal-btn" onclick="document.getElementById('soloLimitModal').style.display='none';">${closeBtnLbl}</button>
+                </div>
+            </div>
+        `;
         modal.style.display = 'flex';
     };
 

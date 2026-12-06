@@ -488,6 +488,20 @@ function canUserPerform(action, currentCount = 0) {
  */
 function promptUpgrade(featureName) {
     if (typeof document === 'undefined') return;
+    if (currentEdition() === 'solo') {
+        const isEn = (typeof window !== 'undefined' && typeof window.getAppLang === 'function')
+            ? window.getAppLang() === 'en'
+            : (typeof currentLang !== 'undefined' && currentLang === 'en');
+        const msg = isEn
+            ? `The feature "${featureName}" is only available in mNotes Pro (mnotes.gr).`
+            : `Η λειτουργία «${featureName}» διατίθεται μόνο στο mNotes Pro (mnotes.gr).`;
+        if (typeof window !== 'undefined' && window.mDialog && typeof window.mDialog.alert === 'function') {
+            window.mDialog.alert(msg);
+        } else if (typeof showToast === 'function') {
+            showToast(msg, 'info');
+        }
+        return;
+    }
     const alertDiv = document.getElementById('pricingBlockAlert');
     const alertText = document.getElementById('pricingBlockAlertText');
     const pricingModal = document.getElementById('pricingModal');

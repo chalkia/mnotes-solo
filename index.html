@@ -191,12 +191,24 @@
                 </button>
 
                 <!-- Stage Visual Layer (Over the Stage content) -->
-                <div id="stageVisualLayer" class="stage-visual-layer" style="display:none; background:rgba(0,0,0,0.95); z-index:1500; align-items:center; justify-content:center; flex-direction:column; padding:15px; border-top:1px solid var(--border-color); box-shadow: inset 0 10px 20px rgba(0,0,0,0.5);">
-                    <div style="position:absolute; top:10px; right:15px; display:flex; gap:10px; z-index:110;">
-                        <button onclick="closeVisualLayer()" class="icon-btn ghost" style="width:44px; height:44px; border-radius:50%; background:rgba(0,0,0,0.65); color:#fff; font-size:1.5rem; display:inline-flex; align-items:center; justify-content:center;" title="Κλείσιμο" data-i18n-title="idx_auto_126"><i class="fas fa-times-circle"></i></button>
+                <div id="stageVisualLayer" class="stage-visual-layer" style="display:none; background:rgba(0,0,0,0.95); z-index:1500; align-items:stretch; justify-content:flex-start; flex-direction:column; padding:0; border-top:1px solid var(--border-color); box-shadow: inset 0 10px 20px rgba(0,0,0,0.5);">
+                    <div id="stageVisualBar" class="stage-visual-bar">
+                        <span id="stageVisualTitle" class="stage-visual-title"></span>
+                        <div class="stage-visual-actions">
+                            <button type="button" id="btnVisualHalfToggle" class="stage-visual-btn" onclick="toggleScoreHalfMode()" title="Μισή οθόνη" data-i18n-title="opt_score_half" aria-pressed="false">
+                                <i class="fas fa-columns" aria-hidden="true"></i>
+                                <span id="btnVisualHalfLabel" data-i18n="opt_score_half">Μισή οθόνη</span>
+                            </button>
+                            <button type="button" id="btnVisualClose" class="stage-visual-btn stage-visual-close" onclick="closeVisualLayer()" title="Κλείσιμο" data-i18n-title="idx_auto_126" aria-label="Κλείσιμο" data-i18n-aria="btn_close">
+                                <i class="fas fa-times" aria-hidden="true"></i>
+                                <span data-i18n="btn_close">Κλείσιμο</span>
+                            </button>
+                        </div>
                     </div>
-                    <div id="visualLayerContent" style="width:100%; height:100%; display:flex; align-items:flex-start; justify-content:flex-start; overflow:auto;">
-                        <!-- Image or ABC content here -->
+                    <div id="visualLayerBody" class="stage-visual-body">
+                        <div id="visualLayerContent" style="width:100%; height:100%; display:flex; align-items:flex-start; justify-content:flex-start; overflow:auto; padding:12px; box-sizing:border-box;">
+                            <!-- Image or ABC content here -->
+                        </div>
                     </div>
                 </div>
 
@@ -443,8 +455,8 @@
                                 <span id="postRecDur">00:00</span>
                             </button>
                             <button id="btnLinkRec" type="button" onclick="uploadAndLinkCurrent()"
-                                title="Σύνδεση στο τραγούδι" aria-label="Σύνδεση στο τραγούδι" data-i18n-title="btn_link_rec" data-i18n-aria="btn_link_rec">
-                                <span data-i18n="btn_link_rec">✓ Σύνδεση στο τραγούδι</span>
+                                title="Σύνδεση" aria-label="Σύνδεση" data-i18n-title="btn_link_rec" data-i18n-aria="btn_link_rec">
+                                <span data-i18n="btn_link_rec">✓ Σύνδεση</span>
                             </button>
                             <button id="btnDiscardRec" type="button" class="btn-secondary btn-secondary-danger" onclick="discardCurrentRecording()"
                                 title="Απόρριψη" aria-label="Απόρριψη" data-i18n-title="btn_discard_rec" data-i18n-aria="btn_discard_rec">
@@ -1864,7 +1876,6 @@
         <script src="js/edition.js?v=2.9.0T.061226"></script>
         <script src="js/config.js?v=2.9.0T.061226"></script>
         <script src="js/supabase.min.js"></script>
-        <script src="libs/jspdf.umd.min.js"></script>
         <script src="libs/pdf.min.js"></script>
         <script src="libs/abcjs-basic-min.js"></script>
         <link rel="stylesheet" href="libs/abcjs-audio.css">
@@ -1898,13 +1909,13 @@
         <script src="js/auth.js?v=2.9.0T.061226"></script>
         <script src="js/basicmetronome.js?v=2.9.0T.061226"></script>
         <script src="js/permissions.js?v=2.9.0T.061226"></script>
-        <script src="libs/fflate.min.js?v=2.9.0T.061226-f3a16bb"></script>
-        <script src="js/modules/package.js?v=2.9.0T.061226-f3a16bb"></script>
-        <script src="js/solo/local-storage-policy.js?v=2.9.0T.061226-f3a16bb"></script>
-        <script src="js/solo/local-assets.js?v=2.9.0T.061226-f3a16bb"></script>
-        <script src="js/solo/backup.js?v=2.9.0T.061226-f3a16bb"></script>
-        <script src="js/solo/messages.js?v=2.9.0T.061226-f3a16bb"></script>
-        <script src="js/solo/account.js?v=2.9.0T.061226-f3a16bb"></script>
+        <script src="libs/fflate.min.js?v=2.9.0T.061226-ae84316"></script>
+        <script src="js/modules/package.js?v=2.9.0T.061226-ae84316"></script>
+        <script src="js/solo/local-storage-policy.js?v=2.9.0T.061226-ae84316"></script>
+        <script src="js/solo/local-assets.js?v=2.9.0T.061226-ae84316"></script>
+        <script src="js/solo/backup.js?v=2.9.0T.061226-ae84316"></script>
+        <script src="js/solo/messages.js?v=2.9.0T.061226-ae84316"></script>
+        <script src="js/solo/account.js?v=2.9.0T.061226-ae84316"></script>
         <script src="js/logic.js?v=2.9.0T.061226"></script>
         <script src="js/upload-manager.js?v=2.9.0T.061226"></script>
         <script src="js/floating-tools.js?v=2.9.0T.061226"></script>
