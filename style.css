@@ -6571,6 +6571,7 @@ body.play-mode #compactBarTwinWarn {
 
 /* === 2.8.8T Floating Window & Visuals Layer Polish (Themes, ABC/PDF, Z-Index) === */
 .floating-window {
+    box-sizing: border-box;
     background: var(--bg-panel);
     color: var(--text-main);
     border: 1.5px solid var(--accent);

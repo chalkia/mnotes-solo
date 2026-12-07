@@ -68,13 +68,17 @@ window.mNotes.ui.editor = window.mNotes.ui.editor || {};
         if (window.isVisualLayerOpen && typeof window.closeVisualLayer === 'function') {
             window.closeVisualLayer();
         }
-        const rightDrawer = document.getElementById('rightDrawer');
-        if (rightDrawer && rightDrawer.classList.contains('open')) {
-            if (typeof toggleRightDrawer === 'function') toggleRightDrawer(false);
-            rightDrawer.classList.remove('open');
+        if (typeof window.closeRightDrawer === 'function') {
+            window.closeRightDrawer();
+        } else {
+            const rightDrawer = document.getElementById('rightDrawer');
+            if (rightDrawer && rightDrawer.classList.contains('open')) {
+                if (typeof toggleRightDrawer === 'function') toggleRightDrawer(false);
+                rightDrawer.classList.remove('open');
+            }
+            const drawerBackdrop = document.getElementById('drawerBackdrop');
+            if (drawerBackdrop) drawerBackdrop.classList.remove('is-open');
         }
-        const drawerBackdrop = document.getElementById('drawerBackdrop');
-        if (drawerBackdrop) drawerBackdrop.classList.remove('is-open');
         if (typeof isMobileView === 'function' && isMobileView() && typeof switchMobileTab === 'function') {
             switchMobileTab('stage');
         }
@@ -263,13 +267,17 @@ window.mNotes.ui.editor = window.mNotes.ui.editor || {};
         if (window.isVisualLayerOpen && typeof window.closeVisualLayer === 'function') {
             window.closeVisualLayer();
         }
-        const rightDrawer = document.getElementById('rightDrawer');
-        if (rightDrawer && rightDrawer.classList.contains('open')) {
-            if (typeof toggleRightDrawer === 'function') toggleRightDrawer(false);
-            rightDrawer.classList.remove('open');
+        if (typeof window.closeRightDrawer === 'function') {
+            window.closeRightDrawer();
+        } else {
+            const rightDrawer = document.getElementById('rightDrawer');
+            if (rightDrawer && rightDrawer.classList.contains('open')) {
+                if (typeof toggleRightDrawer === 'function') toggleRightDrawer(false);
+                rightDrawer.classList.remove('open');
+            }
+            const drawerBackdrop = document.getElementById('drawerBackdrop');
+            if (drawerBackdrop) drawerBackdrop.classList.remove('is-open');
         }
-        const drawerBackdrop = document.getElementById('drawerBackdrop');
-        if (drawerBackdrop) drawerBackdrop.classList.remove('is-open');
         if (typeof isMobileView === 'function' && isMobileView() && typeof switchMobileTab === 'function') {
             switchMobileTab('stage');
         } 

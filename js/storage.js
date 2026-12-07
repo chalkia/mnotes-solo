@@ -696,11 +696,15 @@ async function importJSON(input) {
 
             try {
                 imported = JSON.parse(rawContent);
-                if (imported && (imported.app_version || imported.songs || Array.isArray(imported))) {
-                    if (imported.app_version && imported.songs) {
+                if (imported && typeof imported === 'object' && (Array.isArray(imported.songs) || Array.isArray(imported) || imported.app_version || imported.title || imported.body)) {
+                    if (Array.isArray(imported.songs)) {
                         importedSongs = imported.songs;
+                    } else if (Array.isArray(imported)) {
+                        importedSongs = imported;
+                    } else if (imported.title || imported.body) {
+                        importedSongs = [imported];
                     } else {
-                        importedSongs = Array.isArray(imported) ? imported : [imported];
+                        importedSongs = [];
                     }
                 } else {
                     isChordPro = true;

@@ -389,8 +389,14 @@ window.mNotes.ui.settings = window.mNotes.ui.settings || {};
 
         if (isMobileView()) {
             document.body.classList.add('mobile-layout-active');
-            const d = document.getElementById('rightDrawer');
-            if (d) d.classList.remove('open');
+            if (typeof window.closeRightDrawer === 'function') {
+                window.closeRightDrawer();
+            } else {
+                const d = document.getElementById('rightDrawer');
+                const bd = document.getElementById('drawerBackdrop');
+                if (d) d.classList.remove('open');
+                if (bd) bd.classList.remove('is-open');
+            }
 
             const activeCol = document.querySelector('.col-nav.mobile-view-active, .col-stage.mobile-view-active, .col-tools.mobile-view-active');
             if (!activeCol) {

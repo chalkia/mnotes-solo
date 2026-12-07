@@ -188,15 +188,17 @@ const FloatingTools = {
         viewer.dataset.url = String(url || '');
 
         const isMob = typeof window.isMobileView === 'function' && window.isMobileView();
-        const winW = Math.max(280, window.innerWidth || 1024);
-        const winH = Math.max(360, window.innerHeight || 720);
+        const winW = Math.max(240, window.innerWidth || document.documentElement?.clientWidth || 1024);
+        const winH = Math.max(240, window.innerHeight || document.documentElement?.clientHeight || 720);
         const cascade = Math.max(0, Number(opts && opts.cascadeIndex) || 0);
-        const defW = isMob ? Math.min(340, winW - 20) : Math.min(460, Math.floor(winW * 0.44));
-        const defH = isMob ? Math.min(420, Math.floor(winH * 0.62)) : Math.min(540, Math.floor(winH * 0.68));
-        const baseLeft = isMob ? Math.max(10, Math.floor((winW - defW) / 2)) : Math.min(winW - defW - 20, Math.floor(winW * 0.08) + cascade * 28);
-        const baseTop = Math.min(winH - defH - 20, (isMob ? 56 : Math.floor(winH * 0.10)) + cascade * 28);
+        const defW = isMob ? Math.min(340, winW - 16) : Math.min(460, Math.min(winW - 16, Math.floor(winW * 0.44)));
+        const defH = isMob ? Math.min(420, Math.min(winH - 24, Math.floor(winH * 0.62))) : Math.min(540, Math.min(winH - 24, Math.floor(winH * 0.68)));
+        const baseLeft = isMob
+            ? Math.max(8, Math.floor((winW - defW) / 2))
+            : Math.max(8, Math.min(winW - defW - 8, Math.floor(winW * 0.08) + cascade * 28));
+        const baseTop = Math.max(8, Math.min(winH - defH - 8, (isMob ? Math.min(56, Math.max(8, winH - defH - 8)) : Math.floor(winH * 0.10)) + cascade * 28));
 
-        viewer.style.cssText = `position:fixed; top:${Math.max(10, baseTop)}px; left:${Math.max(10, baseLeft)}px; width:${defW}px; height:${defH}px; max-width:calc(100vw - 16px); max-height:calc(100dvh - 24px); z-index:501; display:flex; flex-direction:column; overflow:hidden; resize:both;`;
+        viewer.style.cssText = `position:fixed; top:${baseTop}px; left:${baseLeft}px; width:${defW}px; height:${defH}px; max-width:calc(100vw - 16px); max-height:calc(100dvh - 24px); z-index:501; display:flex; flex-direction:column; overflow:hidden; resize:both; box-sizing:border-box;`;
 
         // Έλεγχος Stage Visibility για κινητά (όχι αν άνοιξε ρητά ο χρήστης από Tools -> Stage/Tools)
         if (isMob && !(opts && opts.userInitiated)) {
@@ -257,6 +259,7 @@ const FloatingTools = {
         if (url) {
             this.applySavedLayout(viewerId, url);
         }
+        this.clampToViewport(viewerId);
 
         // ResizeObserver: αποθήκευση layout ΚΑΙ νέο render αν άλλαξε το πλάτος
         const instance = this.instances[viewerId];
@@ -495,12 +498,13 @@ const FloatingTools = {
         if (instance.isMinimized) {
             body.style.display = 'none';
             viewer.style.height = 'auto';
-            viewer.style.width = '250px';
+            const vw = Math.max(240, window.innerWidth || document.documentElement?.clientWidth || 1024);
+            viewer.style.width = Math.min(250, Math.max(200, vw - 16)) + 'px';
         } else {
             body.style.display = 'flex';
             const saved = localStorage.getItem('mnotes_viewer_layouts');
             let restored = false;
-            if (saved) {
+            if (saved && viewer.dataset.url) {
                 try {
                     const layout = JSON.parse(saved)[viewer.dataset.url];
                     if (layout && layout.width) { viewer.style.width = layout.width; restored = true; }
@@ -508,9 +512,17 @@ const FloatingTools = {
                 } catch (_) {}
             }
             if (!restored) {
-                viewer.style.width = '450px';
-                viewer.style.height = '520px';
+                const isMob = typeof window.isMobileView === 'function' && window.isMobileView();
+                const vw = Math.max(240, window.innerWidth || document.documentElement?.clientWidth || 1024);
+                const vh = Math.max(240, window.innerHeight || document.documentElement?.clientHeight || 720);
+                const defW = isMob ? Math.min(340, vw - 16) : Math.min(450, vw - 16);
+                const defH = isMob ? Math.min(420, Math.min(vh - 24, Math.floor(vh * 0.62))) : Math.min(520, vh - 24);
+                viewer.style.width = defW + 'px';
+                viewer.style.height = defH + 'px';
             }
+        }
+        this.clampToViewport(viewerId);
+        if (!instance.isMinimized) {
             requestAnimationFrame(() => this.refreshContent(viewerId));
         }
         this.saveLayout(viewerId);
@@ -566,8 +578,14 @@ const FloatingTools = {
             pos2 = pos4 - clientY;
             pos3 = clientX;
             pos4 = clientY;
-            el.style.top = Math.max(0, el.offsetTop - pos2) + 'px';
-            el.style.left = Math.max(0, el.offsetLeft - pos1) + 'px';
+            const vw = Math.max(240, window.innerWidth || document.documentElement?.clientWidth || 1024);
+            const vh = Math.max(240, window.innerHeight || document.documentElement?.clientHeight || 720);
+            const curW = el.offsetWidth || 240;
+            const curH = el.offsetHeight || 48;
+            const maxLeft = Math.max(8, vw - curW - 8);
+            const maxTop = Math.max(8, vh - curH - 8);
+            el.style.top = Math.max(8, Math.min(maxTop, el.offsetTop - pos2)) + 'px';
+            el.style.left = Math.max(8, Math.min(maxLeft, el.offsetLeft - pos1)) + 'px';
         }
 
         function closeDragElement() {
@@ -575,6 +593,7 @@ const FloatingTools = {
             document.onmousemove = null;
             document.ontouchend = null;
             document.ontouchmove = null;
+            FloatingTools.clampToViewport(viewerId);
             FloatingTools.saveLayout(viewerId);
         }
     },
@@ -595,14 +614,19 @@ const FloatingTools = {
         function Resize(e) {
             const clientX = e.clientX || (e.touches ? e.touches[0].clientX : 0);
             const clientY = e.clientY || (e.touches ? e.touches[0].clientY : 0);
-            el.style.width = Math.max(240, (clientX - el.offsetLeft)) + 'px';
-            el.style.height = Math.max(180, (clientY - el.offsetTop)) + 'px';
+            const vw = Math.max(240, window.innerWidth || document.documentElement?.clientWidth || 1024);
+            const vh = Math.max(240, window.innerHeight || document.documentElement?.clientHeight || 720);
+            const maxW = Math.max(220, vw - el.offsetLeft - 8);
+            const maxH = Math.max(150, vh - el.offsetTop - 8);
+            el.style.width = Math.min(maxW, Math.max(220, (clientX - el.offsetLeft))) + 'px';
+            el.style.height = Math.min(maxH, Math.max(160, (clientY - el.offsetTop))) + 'px';
         }
         function stopResize() {
             window.removeEventListener('mousemove', Resize, false);
             window.removeEventListener('mouseup', stopResize, false);
             window.removeEventListener('touchmove', Resize, false);
             window.removeEventListener('touchend', stopResize, false);
+            FloatingTools.clampToViewport(viewerId);
             FloatingTools.saveLayout(viewerId);
             FloatingTools.refreshContent(viewerId);
         }
@@ -637,6 +661,60 @@ const FloatingTools = {
         safeSetLocal(storageKey, JSON.stringify(allLayouts));
     },
 
+    clampToViewport: function(viewerId) {
+        const instance = this.instances[viewerId];
+        if (!instance || !instance.el) return null;
+        const el = instance.el;
+        const margin = 8;
+        const vw = Math.max(240, window.innerWidth || document.documentElement?.clientWidth || 1024);
+        const vh = Math.max(240, window.innerHeight || document.documentElement?.clientHeight || 720);
+        const maxW = Math.max(200, vw - margin * 2);
+        const maxH = Math.max(150, vh - 24);
+
+        let curW, curH;
+        if (instance.isMinimized) {
+            curW = Math.min(250, maxW);
+            el.style.width = curW + 'px';
+            el.style.height = 'auto';
+            curH = Math.max(40, el.offsetHeight || 48);
+        } else {
+            const rawW = parseInt(el.style.width, 10) || Math.round(el.getBoundingClientRect().width) || Math.min(340, maxW);
+            const rawH = parseInt(el.style.height, 10) || Math.round(el.getBoundingClientRect().height) || Math.min(420, maxH);
+            curW = Math.max(Math.min(220, maxW), Math.min(maxW, rawW));
+            curH = Math.max(Math.min(160, maxH), Math.min(maxH, rawH));
+            el.style.width = curW + 'px';
+            el.style.height = curH + 'px';
+        }
+
+        const parsedL = parseInt(el.style.left, 10);
+        const rawL = Number.isFinite(parsedL) ? parsedL : Math.round(el.getBoundingClientRect().left || margin);
+        const parsedT = parseInt(el.style.top, 10);
+        const rawT = Number.isFinite(parsedT) ? parsedT : Math.round(el.getBoundingClientRect().top || margin);
+        const maxLeft = Math.max(margin, vw - curW - margin);
+        const maxTop = Math.max(margin, vh - curH - margin);
+        const clampedL = Math.max(margin, Math.min(maxLeft, rawL));
+        const clampedT = Math.max(margin, Math.min(maxTop, rawT));
+        el.style.left = clampedL + 'px';
+        el.style.top = clampedT + 'px';
+        return { left: clampedL, top: clampedT, width: curW, height: curH };
+    },
+
+    clampAllToViewport: function() {
+        Object.keys(this.instances || {}).forEach(id => {
+            const inst = this.instances[id];
+            if (!inst || !inst.el || !document.body.contains(inst.el)) return;
+            this.clampToViewport(id);
+            if (!inst.isMinimized && inst.el.style.display !== 'none') {
+                const curW = Math.round(inst.el.getBoundingClientRect().width || 0);
+                if (curW >= 140 && Math.abs(curW - (inst.lastWidth || 0)) > 10) {
+                    inst.lastWidth = curW;
+                    clearTimeout(inst._resizeTimer);
+                    inst._resizeTimer = setTimeout(() => this.refreshContent(id), 80);
+                }
+            }
+        });
+    },
+
     applySavedLayout: function(viewerId, url) {
         const saved = localStorage.getItem('mnotes_viewer_layouts');
         if (!saved) return;
@@ -649,43 +727,42 @@ const FloatingTools = {
         if (!instance) return;
         const el = instance.el;
 
-        const vw = Math.max(280, window.innerWidth || 1024);
-        const vh = Math.max(360, window.innerHeight || 720);
+        const vw = Math.max(240, window.innerWidth || document.documentElement?.clientWidth || 1024);
+        const vh = Math.max(240, window.innerHeight || document.documentElement?.clientHeight || 720);
 
         instance.isMinimized = !!layout.isMinimized;
         if (!instance.isMinimized) {
             const parsedW = parseInt(layout.width, 10);
             const parsedH = parseInt(layout.height, 10);
             const clampedW = (Number.isFinite(parsedW) && parsedW > 0) ? Math.min(vw - 16, Math.max(220, parsedW)) : Math.min(450, vw - 16);
-            const clampedH = (Number.isFinite(parsedH) && parsedH > 0) ? Math.min(vh - 24, Math.max(180, parsedH)) : Math.min(540, vh - 24);
+            const clampedH = (Number.isFinite(parsedH) && parsedH > 0) ? Math.min(vh - 24, Math.max(160, parsedH)) : Math.min(540, vh - 24);
             el.style.width = clampedW + 'px';
             el.style.height = clampedH + 'px';
-            if (layout.left) {
-                const parsedL = parseInt(layout.left, 10);
-                if (Number.isFinite(parsedL)) {
-                    el.style.left = Math.max(8, Math.min(Math.max(8, vw - clampedW - 8), parsedL)) + 'px';
-                }
-            }
-            if (layout.top) {
-                const parsedT = parseInt(layout.top, 10);
-                if (Number.isFinite(parsedT)) {
-                    el.style.top = Math.max(8, Math.min(Math.max(8, vh - clampedH - 8), parsedT)) + 'px';
-                }
-            }
         } else {
             document.getElementById(`${viewerId}-body`).style.display = 'none';
             el.style.height = 'auto';
-            el.style.width = Math.min(250, vw - 16) + 'px';
-            if (layout.left) {
-                const parsedL = parseInt(layout.left, 10);
-                if (Number.isFinite(parsedL)) {
-                    el.style.left = Math.max(8, Math.min(Math.max(8, vw - 258), parsedL)) + 'px';
-                }
-            }
-            if (layout.top) el.style.top = layout.top;
+            el.style.width = Math.min(250, Math.max(200, vw - 16)) + 'px';
         }
+        if (layout.left) {
+            const parsedL = parseInt(layout.left, 10);
+            if (Number.isFinite(parsedL)) el.style.left = parsedL + 'px';
+        }
+        if (layout.top) {
+            const parsedT = parseInt(layout.top, 10);
+            if (Number.isFinite(parsedT)) el.style.top = parsedT + 'px';
+        }
+        this.clampToViewport(viewerId);
     }
 };
+
+if (typeof window !== 'undefined' && !window._floatingToolsResizeBound) {
+    window._floatingToolsResizeBound = true;
+    window.addEventListener('resize', () => {
+        if (typeof FloatingTools !== 'undefined' && typeof FloatingTools.clampAllToViewport === 'function') {
+            FloatingTools.clampAllToViewport();
+        }
+    });
+}
 
 // 7. Γέφυρα Αυτόματης Φόρτωσης (Ανοίγει τα attachments ενός τραγουδιού στη Σκηνή Desktop)
 async function autoLoadAttachmentsForSong(song) {

@@ -587,11 +587,20 @@ window.mNotes.ui.utils = window.mNotes.ui.utils || {};
         if (typeof window.syncDrawerControlsState === 'function') window.syncDrawerControlsState();
     };
 
-    utilsMod.closeRightDrawerIfOpen = function() {
+    utilsMod.closeRightDrawer = function() {
         const d = document.getElementById('rightDrawer');
-        if (d && d.classList.contains('open')) {
-            utilsMod.toggleRightDrawer(false);
+        const bd = document.getElementById('drawerBackdrop');
+        const wasOpen = !!(d && d.classList.contains('open'));
+        if (d) d.classList.remove('open');
+        if (bd) bd.classList.remove('is-open');
+        document.removeEventListener('click', utilsMod.closeDrawerOutside);
+        if (wasOpen && window.mNotes?.ui?.assets?.stopActiveRecordingAndTeardown) {
+            window.mNotes.ui.assets.stopActiveRecordingAndTeardown(false);
         }
+    };
+
+    utilsMod.closeRightDrawerIfOpen = function() {
+        utilsMod.closeRightDrawer();
     };
 
     utilsMod.openTunerBigFromDrawer = function() {
@@ -605,17 +614,16 @@ window.mNotes.ui.utils = window.mNotes.ui.utils || {};
         if (typeof forceState !== 'boolean' && (utilsMod.isDraggingHandle || utilsMod.justDraggedHandle)) return;
         const d = document.getElementById('rightDrawer'); if(!d) return;
         const bd = document.getElementById('drawerBackdrop');
+        if (forceState === false) {
+            utilsMod.closeRightDrawer();
+            return;
+        }
         const isOpen = d.classList.contains('open');
         const targetOpen = (typeof forceState === 'boolean') ? forceState : !isOpen;
         if (targetOpen === isOpen) return;
 
         if (!targetOpen) {
-            d.classList.remove('open');
-            if (bd) bd.classList.remove('is-open');
-            document.removeEventListener('click', utilsMod.closeDrawerOutside);
-            if (window.mNotes?.ui?.assets?.stopActiveRecordingAndTeardown) {
-                window.mNotes.ui.assets.stopActiveRecordingAndTeardown(false);
-            }
+            utilsMod.closeRightDrawer();
         } else {
             utilsMod.syncDrawerAccordionToCurrentView();
             if (typeof window.syncDrawerControlsState === 'function') window.syncDrawerControlsState();
@@ -1317,15 +1325,17 @@ window.mNotes.ui.utils = window.mNotes.ui.utils || {};
             if (isCurrentlyMobile !== isNowMobile) {
                 isCurrentlyMobile = isNowMobile; 
                 if (isNowMobile) {
-                    const d = document.getElementById('rightDrawer');
-                    if (d) d.classList.remove('open');
+                    utilsMod.closeRightDrawer();
                     document.querySelectorAll('.col-nav, .col-tools').forEach(el => el.classList.remove('mobile-view-active'));
                     const colStage = document.querySelector('.col-stage');
                     if (colStage) colStage.classList.add('mobile-view-active');
                 } else {
+                    utilsMod.closeRightDrawer();
                     document.querySelectorAll('.col-nav, .col-tools, .col-stage').forEach(el => el.classList.remove('mobile-view-active'));
                     if (typeof toViewer === 'function') toViewer(true);
                 }
+            } else {
+                utilsMod.closeRightDrawer();
             }
         });
     };
@@ -1491,6 +1501,7 @@ window.mNotes.ui.utils = window.mNotes.ui.utils || {};
     window.setupGestures = utilsMod.setupGestures;
     window.switchMobileTab = utilsMod.switchMobileTab;
     window.toggleRightDrawer = utilsMod.toggleRightDrawer;
+    window.closeRightDrawer = utilsMod.closeRightDrawer;
     window.closeRightDrawerIfOpen = utilsMod.closeRightDrawerIfOpen;
     window.toggleDrawerAccordion = utilsMod.toggleDrawerAccordion;
     window.switchDrawerSectionNav = utilsMod.switchDrawerSectionNav;
@@ -1537,8 +1548,7 @@ window.mNotes.ui.utils = window.mNotes.ui.utils || {};
         window.isPlayModeActive = true;
         utilsMod.playStartTime = performance.now();
 
-        const drawer = document.getElementById('rightDrawer');
-        if (drawer) drawer.classList.remove('open');
+        utilsMod.closeRightDrawer();
 
         const playIcon = document.getElementById('stagePlayIcon');
         if (playIcon) playIcon.className = 'fas fa-stop';
