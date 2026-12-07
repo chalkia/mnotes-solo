@@ -127,12 +127,15 @@
             modal.style.cssText = 'display:none; z-index:4500;';
             document.body.appendChild(modal);
         }
-        const heading = isEn
-            ? `You reached the ${maxSongs}-song limit`
-            : `Έφτασες το όριο των ${maxSongs} τραγουδιών`;
+        const isPrint = reason === 'print';
+        const heading = isPrint
+            ? (isEn ? 'PDF printing is included in the full edition' : 'Η εκτύπωση PDF περιλαμβάνεται στην πλήρη έκδοση')
+            : (isEn
+                ? `You reached the ${maxSongs}-song limit`
+                : `Έφτασες το όριο των ${maxSongs} τραγουδιών`);
         const bodyText = isEn
-            ? 'The free edition of mNotes Solo includes up to 20 songs. Upgrade to mNotes Solo (€3.99 one-time) for up to 999 songs. Your songs can always be exported freely.'
-            : 'Η δωρεάν έκδοση του mNotes Solo περιλαμβάνει έως 20 τραγούδια. Αναβάθμισε σε mNotes Solo (3,99 € εφάπαξ) για έως 999 τραγούδια. Τα τραγούδια σου εξάγονται πάντα ελεύθερα.';
+            ? 'The free edition of mNotes Solo includes up to 20 songs. Upgrade to mNotes Solo (€3.99 one-time) for up to 999 songs and PDF printing. Your songs can always be exported freely.'
+            : 'Η δωρεάν έκδοση του mNotes Solo περιλαμβάνει έως 20 τραγούδια. Αναβάθμισε σε mNotes Solo (3,99 € εφάπαξ) για έως 999 τραγούδια και εκτύπωση PDF. Τα τραγούδια σου εξάγονται πάντα ελεύθερα.';
         const exportBtnLbl = isEn ? 'Export backup' : 'Εξαγωγή αντιγράφου';
         const closeBtnLbl = isEn ? 'Close' : 'Κλείσιμο';
         modal.innerHTML = `
@@ -430,6 +433,17 @@
                 const k = el.getAttribute('data-i18n');
                 if (k) el.textContent = global.t(k, el.textContent);
             });
+        }
+        const countEl = document.getElementById('songCount');
+        if (countEl) {
+            if (typeof global.renderSidebar === 'function') {
+                global.renderSidebar();
+            } else if (Array.isArray(global.visiblePlaylist)) {
+                countEl.innerText = global.formatEditionSongCount(global.visiblePlaylist.length);
+            }
+        }
+        if (global.PlayedSet && typeof global.PlayedSet.paintCounters === 'function') {
+            global.PlayedSet.paintCounters();
         }
     };
 

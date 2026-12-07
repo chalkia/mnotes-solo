@@ -325,6 +325,36 @@ window.resolveImportedSongIdentities = function (songs, ctx) {
     return resolved;
 };
 
+window.findImportTargetIndex = function (songsList, candidateSong, opts) {
+    const list = Array.isArray(songsList) ? songsList : [];
+    const o = opts || {};
+    const target = candidateSong || {};
+    const isBand = !!o.isBandContext && !!o.groupId && o.groupId !== 'personal';
+    const userId = o.userId || null;
+
+    const inScope = (x) => {
+        if (!x || typeof x !== 'object' || x.is_deleted) return false;
+        if (isBand) return x.group_id === o.groupId;
+        return window.isPersonalOwnedSong(x, userId);
+    };
+
+    if (target.id) {
+        const idxById = list.findIndex(x => inScope(x) && x.id === target.id);
+        if (idxById !== -1) return { idx: idxById, matchType: 'id' };
+    }
+
+    const safeTitle = (target.title || "").toLowerCase().trim();
+    const safeArtist = (target.artist || "").toLowerCase().trim();
+    const idxByContent = list.findIndex(x =>
+        inScope(x) &&
+        (x.title || "").toLowerCase().trim() === safeTitle &&
+        (x.artist || "").toLowerCase().trim() === safeArtist
+    );
+    if (idxByContent !== -1) return { idx: idxByContent, matchType: 'content' };
+
+    return { idx: -1, matchType: null };
+};
+
 window.fetchPersonalOwnedIdsForImport = async function (candidateIds) {
     const ids = Array.from(new Set((candidateIds || []).map(id => id ? String(id) : '').filter(id => id && !id.startsWith('demo'))));
     const userId = (typeof currentUser !== 'undefined' && currentUser) ? currentUser.id : null;
@@ -439,8 +469,11 @@ window.uploadImportedSongsBatch = async function (batchCloudPayloads, batchOffli
             return { ok: false, queued: true, error: cloudErr };
         }
     }
-    if (Array.isArray(batchOfflineQueue) && batchOfflineQueue.length > 0 && typeof addToSyncQueue === 'function') {
-        batchOfflineQueue.forEach(payload => addToSyncQueue('SAVE_SONG', payload));
+    if (Array.isArray(batchOfflineQueue) && batchOfflineQueue.length > 0) {
+        if (typeof addToSyncQueue === 'function') {
+            batchOfflineQueue.forEach(payload => addToSyncQueue('SAVE_SONG', payload));
+        }
+        return { ok: false, queued: true, queuedOffline: true, error: { message: 'Offline sync queue' } };
     }
     return { ok: true };
 };
@@ -793,13 +826,15 @@ async function importJSON(input) {
                 safeSong.attachments = [];
                 safeSong.recordings = [];
 
-                const idxById = library.findIndex(x => x.id === safeSong.id);
-                const safeTitle = (safeSong.title || "").toLowerCase().trim();
-                const safeArtist = (safeSong.artist || "").toLowerCase().trim();
-                const idxByContent = library.findIndex(x => 
-                    (x.title || "").toLowerCase().trim() === safeTitle && 
-                    (x.artist || "").toLowerCase().trim() === safeArtist
-                );
+                const currentUid = (typeof currentUser !== 'undefined' && currentUser) ? currentUser.id : null;
+                const targetBandContext = isBandContext && !!safeSong.group_id;
+                const match = window.findImportTargetIndex(library, safeSong, {
+                    isBandContext: targetBandContext,
+                    groupId: targetBandContext ? currentGroupId : null,
+                    userId: currentUid
+                });
+                const idxById = match.matchType === 'id' ? match.idx : -1;
+                const idxByContent = match.matchType === 'content' ? match.idx : -1;
 
                 let needsCloudSync = false;
 
@@ -1117,6 +1152,7 @@ if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
         isPersonalOwnedSong: window.isPersonalOwnedSong,
         resolveImportedSongIdentities: window.resolveImportedSongIdentities,
+        findImportTargetIndex: window.findImportTargetIndex,
         migrateOldDemoSongs: window.migrateOldDemoSongs,
         MNOTES_TAB_PRESETS: window.MNOTES_TAB_PRESETS,
         resolveTabTuning: window.resolveTabTuning,

@@ -1,0 +1,238 @@
+/* mNotes Print Stylesheet */
+
+/* Base Styles */
+body {
+    font-family: Arial, Helvetica, sans-serif;
+    background-color: #ffffff;
+    color: #000000;
+    margin: 0;
+    padding: 0;
+}
+
+/* Page break and container styling */
+.song-page {
+    position: relative;
+    background-color: #ffffff;
+    padding: 40px;
+    margin: 0 auto 40px auto;
+    max-width: 800px;
+    box-sizing: border-box;
+    border-bottom: 1px solid #ddd;
+}
+
+/* Remove margin and border when printing, enforce page break */
+@media print {
+    body {
+        margin: 0;
+        padding: 0;
+    }
+    .song-page {
+        padding: 20px 0;
+        margin: 0;
+        max-width: none;
+        border-bottom: none;
+    }
+    .page-break {
+        page-break-after: always;
+        break-after: page;
+    }
+    /* Enforce background colors to print if enabled in browser */
+    * {
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+    }
+}
+
+/* Cover Page Styling */
+.cover-page {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 100vh;
+    padding: 60px 40px;
+    box-sizing: border-box;
+    text-align: center;
+    background-color: #ffffff;
+    position: relative;
+    margin: 0 auto 40px auto;
+    max-width: 800px;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.05);
+    border-bottom: 1px solid #ddd;
+}
+
+@media print {
+    .cover-page {
+        height: 100vh;
+        min-height: 100vh;
+        margin: 0;
+        padding: 60px 0;
+        box-shadow: none;
+        border-bottom: none;
+        max-width: none;
+        page-break-after: always;
+        break-after: page;
+    }
+}
+
+.cover-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    flex: 1;
+}
+
+.cover-logo {
+    height: 120px;
+    width: auto;
+    margin-bottom: 40px;
+}
+
+.cover-title {
+    font-size: 38px;
+    font-weight: bold;
+    color: #111;
+    margin: 0 0 10px 0;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+}
+
+.cover-divider {
+    width: 80px;
+    height: 4px;
+    background-color: #c2410c; /* Warm orange accent */
+    margin: 20px 0;
+}
+
+.cover-subtitle {
+    font-size: 18px;
+    color: #666;
+    margin: 0;
+}
+
+.cover-footer {
+    margin-top: auto;
+    width: 100%;
+}
+
+.cover-date {
+    font-size: 14px;
+    color: #888;
+    margin: 0;
+}
+
+/* Headings */
+.song-page h1 {
+    font-size: 26px;
+    margin: 0 0 4px 0;
+    font-weight: bold;
+    color: #000;
+}
+
+.song-page h2 {
+    font-size: 16px;
+    margin: 0 0 12px 0;
+    font-weight: normal;
+    color: #444;
+}
+
+.logo {
+    position: absolute;
+    top: 40px;
+    right: 40px;
+    height: 40px;
+    width: auto;
+}
+
+@media print {
+    .logo {
+        top: 20px;
+        right: 0;
+    }
+}
+
+/* Metadata & Intro */
+.meta-container {
+    font-size: 13px;
+    color: #333;
+    margin-bottom: 12px;
+}
+
+.intro-section {
+    background-color: #f7f7f7;
+    border-left: 3px solid #666;
+    padding: 8px 12px;
+    margin-bottom: 16px;
+    font-size: 13px;
+}
+
+.intro-line {
+    margin-bottom: 4px;
+}
+
+.inline-chord {
+    font-weight: bold;
+    color: #c2410c; /* nice rust/orange color */
+    margin-right: 4px;
+    font-family: monospace;
+}
+
+/* Content & Lyrics Layout */
+.content {
+    margin-top: 15px;
+}
+
+.print-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    margin-bottom: 4px;
+    line-height: 1.1;
+    min-height: 1.2em;
+}
+
+.print-row.empty-row {
+    height: 1.2em;
+}
+
+.token {
+    display: flex;
+    flex-direction: column;
+    margin-right: 2px;
+    align-items: flex-start;
+}
+
+.token-group {
+    display: inline-flex;
+    flex-wrap: nowrap;
+    align-items: flex-end;
+}
+
+.chord {
+    font-family: monospace;
+    font-weight: bold;
+    font-size: 13px;
+    color: #c2410c; /* Warm orange/brown */
+    line-height: 1.0;
+    min-height: 1em;
+    padding-bottom: 2px;
+}
+
+.chord.empty {
+    visibility: hidden;
+}
+
+.lyric {
+    font-size: 15px;
+    color: #000000;
+    line-height: 1.0;
+    white-space: pre;
+}
+
+.lyric-only {
+    font-size: 15px;
+    color: #000000;
+    line-height: 1.2;
+    white-space: pre;
+}

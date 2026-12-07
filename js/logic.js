@@ -1235,15 +1235,22 @@ window.processImportedData = async function (data) {
 
         // 🚀 ΔΙΟΡΘΩΣΗ: Αν είμαστε σε Personal Context, καθαρίζουμε το group_id 
         // για να μην "χαθούν" τα τραγούδια σε παλιές μπάντες που υπήρχαν στο export.
-        if (currentGroupId === 'personal') {
-            cleanSong.group_id = null;
-        }
+        const uid = (typeof currentUser !== 'undefined' && currentUser) ? currentUser.id : null;
+        cleanSong.group_id = null;
+        cleanSong.is_deleted = false;
+        if (uid) cleanSong.user_id = uid;
 
-        const existingIndex = window.library.findIndex(s => s.id === cleanSong.id);
+        const match = (typeof window.findImportTargetIndex === 'function')
+            ? window.findImportTargetIndex(window.library, cleanSong, { isBandContext: false, groupId: null, userId: uid })
+            : { idx: window.library.findIndex(s => s && !s.is_deleted && !s.group_id && s.id === cleanSong.id), matchType: 'id' };
+        const existingIndex = match.idx;
         let needsSync = false;
 
         if (existingIndex !== -1) {
             const existingSong = window.library[existingIndex];
+            if (match.matchType === 'content' && existingSong && existingSong.id) {
+                cleanSong.id = existingSong.id;
+            }
             const importedTime = new Date(cleanSong.updated_at || 0).getTime();
             const localTime = new Date(existingSong.updated_at || 0).getTime();
 

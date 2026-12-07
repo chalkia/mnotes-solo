@@ -460,6 +460,13 @@ window.mNotes.ui.setlists = window.mNotes.ui.setlists || {};
                 action: () => { if (typeof window.generateSetlistInvite === 'function') window.generateSetlistInvite(); }
             },
             {
+                id: 'pdf',
+                icon: 'fas fa-file-pdf',
+                label: t('menu_setlist_pdf', 'Εξαγωγή PDF'),
+                locked: (typeof currentEdition === 'function' && currentEdition() === 'solo' && typeof canUserPerform === 'function' && !canUserPerform('PRINT')),
+                action: () => { if (typeof printSetlistPDF === 'function') printSetlistPDF(); }
+            },
+            {
                 id: 'transfer',
                 icon: 'fas fa-paper-plane',
                 label: isBand
@@ -503,7 +510,8 @@ window.mNotes.ui.setlists = window.mNotes.ui.setlists || {};
             btn.type = 'button';
             btn.className = 'setlist-menu-item'
                 + (item.danger ? ' is-danger' : '')
-                + (item.disabled ? ' is-disabled' : '');
+                + (item.disabled ? ' is-disabled' : '')
+                + (item.locked ? ' is-locked' : '');
             btn.setAttribute('role', 'menuitem');
             btn.dataset.menuAction = item.id;
             if (item.disabled) {
@@ -517,6 +525,13 @@ window.mNotes.ui.setlists = window.mNotes.ui.setlists || {};
             labelEl.textContent = item.label;
             btn.appendChild(iconEl);
             btn.appendChild(labelEl);
+            if (item.locked) {
+                const lockEl = document.createElement('i');
+                lockEl.className = 'fas fa-lock setlist-menu-lock';
+                lockEl.setAttribute('aria-hidden', 'true');
+                lockEl.style.cssText = 'margin-left:auto; opacity:0.75; font-size:0.8em;';
+                btn.appendChild(lockEl);
+            }
 
             btn.addEventListener('click', (ev) => {
                 ev.stopPropagation();

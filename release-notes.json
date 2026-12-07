@@ -102,6 +102,16 @@
             "el": "Αντίγραφο στη συσκευή: όλα τα τραγούδια, παρτιτούρες και ρυθμοί μένουν στη συσκευή σου με εύκολη εξαγωγή και επαναφορά (.mnotezip).",
             "en": "Device Backup: all your songs, scores, and rhythms stay on your device with easy .mnotezip export and restore."
           }
+        },
+        {
+          "type": "new",
+          "editions": [
+            "solo"
+          ],
+          "text": {
+            "el": "Εκτύπωση PDF (πλήρης έκδοση): εξαγωγή λίστας ή βιβλιοθήκης με εξώφυλλο mNotes Solo, πίνακα περιεχομένων και αρίθμηση σελίδων.",
+            "en": "PDF Printing (full edition): export your setlist or library with an mNotes Solo cover page, table of contents, and numbered song pages."
+          }
         }
       ]
     },

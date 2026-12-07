@@ -255,6 +255,7 @@ const ACTIONS = {
     // Ελεύθερες ενέργειες (χωρίς άξονες περιορισμού)
     CREATE_GUEST_SONG:    { axes: [], limit: 'guestSongs' },
     USE_MSTUDIO:          { axes: ['account'], minAccount: 'pro' },
+    PRINT:                { axes: [] },
     GUEST_EXPORT:         { axes: [] },
 
     // ── Άξονας 2 & 3: Νέος Κανόνας Θέσης (Δεν συνδέεται ακόμα σε καλούντες) ──
@@ -378,11 +379,20 @@ function roleIn(groupMember) {
 const SOLO_DENY = new Set([
     'USE_SUPABASE', 'CLOUD_SYNC', 'SAVE_ATTACHMENTS', 'UNDELETE_SONGS',
     'MSTUDIO_ASSETS', 'MSTUDIO_BAND_MGR', 'MSTUDIO_DRUM_MACHINE', 'MSTUDIO_ABC',
-    'USE_MSTUDIO', 'MANAGE_BANDS', 'JOIN_BANDS', 'CREATE_BAND', 'ACCESS_BAND', 'ADVANCED_DRUMS', 'PRINT'
+    'USE_MSTUDIO', 'MANAGE_BANDS', 'JOIN_BANDS', 'CREATE_BAND', 'ACCESS_BAND', 'ADVANCED_DRUMS'
 ]);
 
 function can(action, ctx = {}) {
     if (currentEdition() === 'solo') {
+        if (action === 'PRINT') {
+            const prof = (ctx && ctx.profile)
+                || (typeof userProfile !== 'undefined' && userProfile ? userProfile : null)
+                || (typeof window !== 'undefined' && window.userProfile ? window.userProfile : null);
+            const rawTier = (ctx && ctx.tier)
+                || (ctx && ctx.limits && ctx.limits.tierKey)
+                || getActiveTierRaw(prof);
+            return mapTierKey(rawTier) === 'edition_solo_paid';
+        }
         if (SOLO_DENY.has(action)) return false;
         if (action === 'USE_RHYTHMS') return true;
     }
@@ -489,6 +499,10 @@ function canUserPerform(action, currentCount = 0) {
 function promptUpgrade(featureName) {
     if (typeof document === 'undefined') return;
     if (currentEdition() === 'solo') {
+        if (/pdf|εκτύπ|print/i.test(String(featureName || '')) && typeof window !== 'undefined' && typeof window.onSongLimitReached === 'function') {
+            window.onSongLimitReached('print');
+            return;
+        }
         const isEn = (typeof window !== 'undefined' && typeof window.getAppLang === 'function')
             ? window.getAppLang() === 'en'
             : (typeof currentLang !== 'undefined' && currentLang === 'en');

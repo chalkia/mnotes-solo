@@ -10780,6 +10780,15 @@ body.drawer-left #rightDrawer.right-drawer {
     padding-left: 14px;
 }
 
+@media (max-height: 450px) {
+    #rightDrawer .drawer-header.drawer-top {
+        padding: 4px 10px;
+    }
+    #rightDrawer .drawer-footer .list-row {
+        min-height: 44px;
+    }
+}
+
 #rightDrawer .pro-pill {
     font-size: 0.68rem;
     font-weight: 700;
