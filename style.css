@@ -4888,6 +4888,97 @@ body.theme-light .tuner-group.is-running {
     font-weight: 600;
     color: var(--org-text-sub);
 }
+.tuner-big-inst-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    min-width: 0;
+    max-width: calc(100% - 56px);
+}
+.tuner-big-inst-btn {
+    min-height: 44px;
+    max-width: 100%;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    border-radius: 10px;
+    border: 1px solid var(--org-bezel-ctl);
+    background: var(--org-ctl-bg);
+    color: var(--org-text);
+    font-size: 0.95rem;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: left;
+    box-sizing: border-box;
+}
+.tuner-big-inst-btn:hover,
+.tuner-big-inst-btn:focus-visible {
+    border-color: var(--accent, #38bdf8);
+    outline: none;
+}
+.tuner-big-inst-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+}
+.tuner-big-inst-caret {
+    font-size: 0.78rem;
+    color: var(--org-text-sub);
+    flex-shrink: 0;
+    transition: transform 150ms ease;
+}
+.tuner-big-inst-btn[aria-expanded="true"] .tuner-big-inst-caret {
+    transform: rotate(180deg);
+}
+.tuner-big-inst-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    min-width: max(100%, 240px);
+    max-width: min(340px, calc(100vw - 32px));
+    max-height: min(380px, 60dvh);
+    overflow-y: auto;
+    z-index: 30;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px;
+    border-radius: 12px;
+    background: var(--org-plate-bg, #0a0e14);
+    border: 1px solid var(--org-bezel-ctl);
+    box-shadow: 0 14px 34px rgba(0, 0, 0, 0.65);
+    box-sizing: border-box;
+}
+.tuner-big-inst-opt {
+    width: 100%;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 12px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: transparent;
+    color: var(--org-text);
+    font-size: 0.92rem;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+    box-sizing: border-box;
+}
+.tuner-big-inst-opt:hover,
+.tuner-big-inst-opt:focus-visible {
+    background: rgba(255, 255, 255, 0.08);
+    outline: none;
+}
+.tuner-big-inst-opt.is-selected {
+    background: rgba(56, 189, 248, 0.16);
+    color: #ffffff;
+    border-color: rgba(56, 189, 248, 0.45);
+}
 .tuner-big-close {
     width: 44px;
     height: 44px;

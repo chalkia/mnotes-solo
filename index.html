@@ -1909,13 +1909,13 @@
         <script src="js/auth.js?v=2.9.0T.071226"></script>
         <script src="js/basicmetronome.js?v=2.9.0T.071226"></script>
         <script src="js/permissions.js?v=2.9.0T.071226"></script>
-        <script src="libs/fflate.min.js?v=2.9.0T.071226-eb29fed"></script>
-        <script src="js/modules/package.js?v=2.9.0T.071226-eb29fed"></script>
-        <script src="js/solo/local-storage-policy.js?v=2.9.0T.071226-eb29fed"></script>
-        <script src="js/solo/local-assets.js?v=2.9.0T.071226-eb29fed"></script>
-        <script src="js/solo/backup.js?v=2.9.0T.071226-eb29fed"></script>
-        <script src="js/solo/messages.js?v=2.9.0T.071226-eb29fed"></script>
-        <script src="js/solo/account.js?v=2.9.0T.071226-eb29fed"></script>
+        <script src="libs/fflate.min.js?v=2.9.0T.071226-65767ef"></script>
+        <script src="js/modules/package.js?v=2.9.0T.071226-65767ef"></script>
+        <script src="js/solo/local-storage-policy.js?v=2.9.0T.071226-65767ef"></script>
+        <script src="js/solo/local-assets.js?v=2.9.0T.071226-65767ef"></script>
+        <script src="js/solo/backup.js?v=2.9.0T.071226-65767ef"></script>
+        <script src="js/solo/messages.js?v=2.9.0T.071226-65767ef"></script>
+        <script src="js/solo/account.js?v=2.9.0T.071226-65767ef"></script>
         <script src="js/logic.js?v=2.9.0T.071226"></script>
         <script src="js/upload-manager.js?v=2.9.0T.071226"></script>
         <script src="js/floating-tools.js?v=2.9.0T.071226"></script>
@@ -2081,9 +2081,20 @@
         <div id="tunerBigOverlay" class="tuner-big-overlay" style="display: none;" role="dialog" aria-modal="true"
             onclick="ChromaticTuner.onBigOverlayClick(event)"
             data-i18n-aria="tuner_big_title" aria-label="Κουρδιστήρι — Μεγάλη Ένδειξη">
-            <div id="tunerBigCard" class="tuner-big-card" onclick="event.stopPropagation()">
+            <div id="tunerBigCard" class="tuner-big-card" onclick="ChromaticTuner.onBigCardClick(event)">
                 <div class="tuner-big-header">
-                    <span id="tunerBigInstrument" class="tuner-big-inst"></span>
+                    <div class="tuner-big-inst-wrap">
+                        <button id="tunerBigInstrument" type="button" class="tuner-big-inst-btn"
+                            onclick="ChromaticTuner.toggleBigInstrumentMenu(event)"
+                            aria-haspopup="listbox" aria-expanded="false"
+                            data-i18n-aria="tuner_instrument_aria" aria-label="Επιλογή οργάνου κουρδιστηριού">
+                            <span id="tunerBigInstrumentLabel" class="tuner-big-inst-label"></span>
+                            <i class="fas fa-chevron-down tuner-big-inst-caret" aria-hidden="true"></i>
+                        </button>
+                        <div id="tunerBigInstrumentMenu" class="tuner-big-inst-menu" role="listbox"
+                            data-i18n-aria="tuner_instrument_aria" aria-label="Επιλογή οργάνου κουρδιστηριού"
+                            style="display: none;"></div>
+                    </div>
                     <button id="btnCloseTunerBig" type="button" class="tuner-big-close modal-close" onclick="ChromaticTuner.closeBigView()"
                         data-i18n-aria="tuner_big_close" aria-label="Κλείσιμο μεγάλης ένδειξης">
                         <i class="fas fa-times"></i>

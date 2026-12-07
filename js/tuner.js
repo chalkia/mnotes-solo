@@ -477,6 +477,7 @@
         timeBuffer: null,
         elDebug: null,
         isBigViewOpen: false,
+        isBigInstMenuOpen: false,
         _lastUiState: null,
         _savedLayout: null,
         _hooksInstalled: false,
@@ -522,6 +523,8 @@
         // Big Display Elements Cache (E2)
         elBigOverlay: null,
         elBigInst: null,
+        elBigInstLabel: null,
+        elBigInstMenu: null,
         elBigStringsRow: null,
         elBigNote: null,
         elBigCents: null,
@@ -578,45 +581,54 @@
         },
 
         refreshTranslations: function() {
-            if (!this.elNote) this.initUI();
-            if (this.elInstrument) {
-                this.elInstrument.setAttribute('aria-label', tr('tuner_instrument_aria', ''));
-            }
-            if (this.elBtn) {
-                this.elBtn.setAttribute('aria-label', tr('tuner_toggle_aria', ''));
-            }
-            if (this.elBtnLabel) {
-                this.elBtnLabel.innerText = this.isRunning ? tr('tuner_stop', '') : tr('tuner_start', '');
-            }
-            const openTitle = tr('tuner_big_open_title', '');
-            const readout = document.getElementById('tunerReadout');
-            const scale = document.getElementById('tunerScale');
-            if (readout && openTitle) readout.setAttribute('title', openTitle);
-            if (scale && openTitle) scale.setAttribute('title', openTitle);
-            if (this.elBigOverlay) {
-                this.elBigOverlay.setAttribute('aria-label', tr('tuner_big_title', ''));
-            }
-            const closeBtn = document.getElementById('btnCloseTunerBig');
-            if (closeBtn) {
-                closeBtn.setAttribute('aria-label', tr('tuner_big_close', ''));
-            }
-            if (this.elInstrument && this.RANGES[this.currentInstrument]) {
-                this.elInstrument.value = this.currentInstrument;
-            }
-            if (this.elBigInst && this.elInstrument) {
-                const opt = this.elInstrument.options[this.elInstrument.selectedIndex];
-                if (opt) this.elBigInst.innerText = opt.innerText;
-            }
+            if (this._refreshingTranslations) return;
+            this._refreshingTranslations = true;
+            try {
+                if (!this.elNote) this.initUI();
+                if (this.elInstrument) {
+                    this.elInstrument.setAttribute('aria-label', tr('tuner_instrument_aria', ''));
+                }
+                if (this.elBtn) {
+                    this.elBtn.setAttribute('aria-label', tr('tuner_toggle_aria', ''));
+                }
+                if (this.elBtnLabel) {
+                    this.elBtnLabel.innerText = this.isRunning ? tr('tuner_stop', '') : tr('tuner_start', '');
+                }
+                const openTitle = tr('tuner_big_open_title', '');
+                const readout = document.getElementById('tunerReadout');
+                const scale = document.getElementById('tunerScale');
+                if (readout && openTitle) readout.setAttribute('title', openTitle);
+                if (scale && openTitle) scale.setAttribute('title', openTitle);
+                if (this.elBigOverlay) {
+                    this.elBigOverlay.setAttribute('aria-label', tr('tuner_big_title', ''));
+                }
+                const closeBtn = document.getElementById('btnCloseTunerBig');
+                if (closeBtn) {
+                    closeBtn.setAttribute('aria-label', tr('tuner_big_close', ''));
+                }
+                if (this.elInstrument && this.RANGES[this.currentInstrument]) {
+                    this.elInstrument.value = this.currentInstrument;
+                }
+                if (this.elBigInstMenu) {
+                    this.elBigInstMenu.setAttribute('aria-label', tr('tuner_instrument_aria', ''));
+                }
+                if (this.elBigInst) {
+                    this.elBigInst.setAttribute('aria-label', tr('tuner_instrument_aria', ''));
+                }
+                this.syncBigInstrumentUI();
 
-            if (!this.isRunning) {
-                if (this.elStatus) this.elStatus.innerText = '';
-                if (this.elBigStatus) this.elBigStatus.innerText = '';
-            } else if (this.isSilentState || !this._lastUiState) {
-                if (this.elStatus) this.elStatus.innerText = '';
-                if (this.elBigStatus) this.elBigStatus.innerText = '';
-            } else {
-                const s = this._lastUiState;
-                this.updateUI(s.note, s.hz, s.cents, s.outOfRange, s.now, s.targetMidi);
+                if (!this.isRunning) {
+                    if (this.elStatus) this.elStatus.innerText = '';
+                    if (this.elBigStatus) this.elBigStatus.innerText = '';
+                } else if (this.isSilentState || !this._lastUiState) {
+                    if (this.elStatus) this.elStatus.innerText = '';
+                    if (this.elBigStatus) this.elBigStatus.innerText = '';
+                } else {
+                    const s = this._lastUiState;
+                    this.updateUI(s.note, s.hz, s.cents, s.outOfRange, s.now, s.targetMidi);
+                }
+            } finally {
+                this._refreshingTranslations = false;
             }
         },
 
@@ -663,10 +675,89 @@
             }
         },
 
+        syncBigInstrumentUI: function() {
+            if (!this.elInstrument) return;
+            const opts = Array.from(this.elInstrument.options || []);
+            const activeOpt = opts.find(o => o.value === this.currentInstrument) || opts[this.elInstrument.selectedIndex] || opts[0];
+            const labelText = activeOpt ? activeOpt.textContent.trim() : '';
+            if (this.elBigInstLabel) {
+                this.elBigInstLabel.textContent = labelText;
+            } else if (this.elBigInst) {
+                this.elBigInst.innerText = labelText;
+            }
+            if (this.elBigInst) {
+                this.elBigInst.setAttribute('aria-expanded', this.isBigInstMenuOpen ? 'true' : 'false');
+            }
+            if (this.elBigInstMenu) {
+                this.renderBigInstrumentMenu();
+            }
+        },
+
+        renderBigInstrumentMenu: function() {
+            if (!this.elBigInstMenu || !this.elInstrument) return;
+            const opts = Array.from(this.elInstrument.options || []);
+            this.elBigInstMenu.innerHTML = '';
+            for (const opt of opts) {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'tuner-big-inst-opt' + (opt.value === this.currentInstrument ? ' is-selected' : '');
+                btn.setAttribute('role', 'option');
+                btn.setAttribute('aria-selected', opt.value === this.currentInstrument ? 'true' : 'false');
+                btn.dataset.inst = opt.value;
+                btn.textContent = opt.textContent.trim();
+                btn.addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    this.selectBigInstrument(opt.value);
+                });
+                this.elBigInstMenu.appendChild(btn);
+            }
+        },
+
+        openBigInstrumentMenu: function() {
+            if (!this.elBigInstMenu) return;
+            this.isBigInstMenuOpen = true;
+            this.renderBigInstrumentMenu();
+            this.elBigInstMenu.style.display = 'flex';
+            if (this.elBigInst) this.elBigInst.setAttribute('aria-expanded', 'true');
+        },
+
+        closeBigInstrumentMenu: function() {
+            this.isBigInstMenuOpen = false;
+            if (this.elBigInstMenu) this.elBigInstMenu.style.display = 'none';
+            if (this.elBigInst) this.elBigInst.setAttribute('aria-expanded', 'false');
+        },
+
+        toggleBigInstrumentMenu: function(e) {
+            if (e && e.stopPropagation) e.stopPropagation();
+            if (this.isBigInstMenuOpen) {
+                this.closeBigInstrumentMenu();
+            } else {
+                this.openBigInstrumentMenu();
+            }
+        },
+
+        selectBigInstrument: function(inst) {
+            this.setInstrument(inst);
+            this.closeBigInstrumentMenu();
+        },
+
+        onBigCardClick: function(e) {
+            if (e && e.stopPropagation) e.stopPropagation();
+            if (!this.isBigInstMenuOpen) return;
+            const target = e && e.target;
+            const insideMenu = this.elBigInstMenu && target && this.elBigInstMenu.contains(target);
+            const insideBtn = this.elBigInst && target && this.elBigInst.contains(target);
+            if (!insideMenu && !insideBtn) {
+                this.closeBigInstrumentMenu();
+            }
+        },
+
         onBigOverlayClick: function(e) {
             if (!this.isBigViewOpen || !e) return;
             if (e.target === this.elBigOverlay && typeof window !== 'undefined' && window.innerWidth >= 768) {
                 this.closeBigView();
+            } else if (this.isBigInstMenuOpen && e.target === this.elBigOverlay) {
+                this.closeBigInstrumentMenu();
             }
         },
 
@@ -677,22 +768,24 @@
             if (!this.elBigOverlay) return;
 
             this.restoreInstrument();
+            this.closeBigInstrumentMenu();
             this.isBigViewOpen = true;
             this.elBigOverlay.style.display = 'flex';
             if (this.elInstrument && this.RANGES[this.currentInstrument]) {
                 this.elInstrument.value = this.currentInstrument;
             }
-            if (this.elBigInst && this.elInstrument) {
-                const opt = this.elInstrument.options[this.elInstrument.selectedIndex];
-                if (opt) this.elBigInst.innerText = opt.innerText;
-            }
+            this.syncBigInstrumentUI();
             this.renderStringsRow(this.displayedMidi, null);
             this.refreshTranslations();
 
             if (!this._escHandler) {
                 this._escHandler = (e) => {
                     if (e.key === 'Escape' && this.isBigViewOpen) {
-                        this.closeBigView();
+                        if (this.isBigInstMenuOpen) {
+                            this.closeBigInstrumentMenu();
+                        } else {
+                            this.closeBigView();
+                        }
                     }
                 };
                 document.addEventListener('keydown', this._escHandler);
@@ -725,6 +818,7 @@
         },
 
         closeBigView: function(fromPopState) {
+            this.closeBigInstrumentMenu();
             if (!this.isBigViewOpen) return;
             this.isBigViewOpen = false;
             if (this.elBigOverlay) {
@@ -770,6 +864,8 @@
 
             this.elBigOverlay = document.getElementById('tunerBigOverlay');
             this.elBigInst = document.getElementById('tunerBigInstrument');
+            this.elBigInstLabel = document.getElementById('tunerBigInstrumentLabel');
+            this.elBigInstMenu = document.getElementById('tunerBigInstrumentMenu');
             this.elBigStringsRow = document.getElementById('tunerBigStringsRow');
             this.elBigNote = document.getElementById('tunerBigNote');
             this.elBigCents = document.getElementById('tunerBigCents');
@@ -814,10 +910,7 @@
                 this.setInstrument(target, { skipSave: true });
             } else {
                 this.renderStringsRow(this.isRunning ? this.displayedMidi : null, null);
-                if (this.elBigInst && this.elInstrument) {
-                    const opt = this.elInstrument.options[this.elInstrument.selectedIndex];
-                    if (opt) this.elBigInst.innerText = opt.innerText;
-                }
+                this.syncBigInstrumentUI();
             }
             return target;
         },
@@ -848,11 +941,13 @@
                         }
                     } catch (_) {}
                 }
-                this.renderStringsRow(null, null);
-                if (this.elBigInst && this.elInstrument) {
-                    const opt = this.elInstrument.options[this.elInstrument.selectedIndex];
-                    if (opt) this.elBigInst.innerText = opt.innerText;
+                if (this.isRunning) {
+                    this.isSilentState = true;
+                    this.setNeutralDisplay('');
+                } else {
+                    this.renderStringsRow(null, null);
                 }
+                this.syncBigInstrumentUI();
                 if (this.analyser && this.audioCtx) {
                     const nextSize = this.getFftSize(safeInst, this.audioCtx.sampleRate);
                     if (this.analyser.fftSize !== nextSize) {

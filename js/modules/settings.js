@@ -379,6 +379,9 @@ window.mNotes.ui.settings = window.mNotes.ui.settings || {};
         if (window.mNotes?.ui?.player?.syncSplitButtons) window.mNotes.ui.player.syncSplitButtons();
         if (window.mNotes?.ui?.player?.syncViewModeButtons) window.mNotes.ui.player.syncViewModeButtons();
         if (typeof window.syncDrawerControlsState === 'function') window.syncDrawerControlsState();
+        if (window.ChromaticTuner && typeof window.ChromaticTuner.refreshTranslations === 'function') {
+            window.ChromaticTuner.refreshTranslations();
+        }
     };
 
     settingsMod.applyMobileForce = function() {
