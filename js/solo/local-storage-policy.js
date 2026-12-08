@@ -95,8 +95,8 @@
             warned15ThisSession = true;
             if (typeof global.showToast === 'function') {
                 const msg15 = isEnglishLang()
-                    ? 'You have 15 of 20 free songs. Upgrade to mNotes Solo (€3.99 one-time) to unlock 999 songs.'
-                    : 'Έχεις 15 από τα 20 δωρεάν τραγούδια. Με το mNotes Solo (3,99 € εφάπαξ) ξεκλειδώνεις 999 τραγούδια.';
+                    ? 'You have 15 of 20 free songs. Upgrade to mNotes Solo (€4.99 once, forever) to unlock 999 songs.'
+                    : 'Έχεις 15 από τα 20 δωρεάν τραγούδια. Με το mNotes Solo (4,99 € μία φορά, για πάντα) ξεκλειδώνεις 999 τραγούδια.';
                 global.showToast(msg15, 'info');
             }
         }
@@ -134,8 +134,8 @@
                 ? `You reached the ${maxSongs}-song limit`
                 : `Έφτασες το όριο των ${maxSongs} τραγουδιών`);
         const bodyText = isEn
-            ? 'The free edition of mNotes Solo includes up to 20 songs. Upgrade to mNotes Solo (€3.99 one-time) for up to 999 songs and PDF printing. Your songs can always be exported freely.'
-            : 'Η δωρεάν έκδοση του mNotes Solo περιλαμβάνει έως 20 τραγούδια. Αναβάθμισε σε mNotes Solo (3,99 € εφάπαξ) για έως 999 τραγούδια και εκτύπωση PDF. Τα τραγούδια σου εξάγονται πάντα ελεύθερα.';
+            ? 'The free edition of mNotes Solo includes up to 20 songs. Upgrade for €4.99 — once, forever. Up to 999 songs and PDF printing. Your songs can always be exported for free.'
+            : 'Η δωρεάν έκδοση του mNotes Solo περιλαμβάνει έως 20 τραγούδια. Αναβάθμισε με 4,99 € — μία φορά, για πάντα. Έως 999 τραγούδια και εκτύπωση PDF. Τα τραγούδια σου εξάγονται πάντα ελεύθερα.';
         const exportBtnLbl = isEn ? 'Export backup' : 'Εξαγωγή αντιγράφου';
         const closeBtnLbl = isEn ? 'Close' : 'Κλείσιμο';
         modal.innerHTML = `

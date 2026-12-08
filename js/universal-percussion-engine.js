@@ -118,28 +118,36 @@
       if (!kit) {
         if (kitId === 'eastern-real-v1' && this.kits.standard) {
           console.warn("[Engine] 'eastern-real-v1' unavailable, falling back to 'standard'.");
-          return this.loadKit('standard');
+          const fallback = await this.loadKit('standard');
+          fallback._lastLoadHadSampleFallback = true;
+          return fallback;
         }
         const err = { code: 'KIT_NOT_FOUND', message: `Kit '${kitId}' was not found.` };
         this.emit('error', err);
         throw new Error(err.message);
       }
+      let hadSampleFallback = false;
       if (kit.type === 'sample') {
         try {
           await this._prepareSampleKit(kit);
+          hadSampleFallback = !!kit._sampleFallback;
         } catch (err) {
           if (kitId === 'eastern-real-v1' && this.kits.standard) {
             console.warn("[Engine] Failed to prepare 'eastern-real-v1', falling back to 'standard'.", err);
-            return this.loadKit('standard');
+            const fallback = await this.loadKit('standard');
+            fallback._lastLoadHadSampleFallback = true;
+            return fallback;
           }
           throw err;
         }
       }
       this.kitId = kitId;
       this.kit = kit;
+      this.kit._lastLoadHadSampleFallback = hadSampleFallback;
       this.voiceSettings = mergeVoiceSettings(DEFAULT_VOICE_SETTINGS, kit.defaultVoiceSettings || {});
       this.emit('kitLoaded', {
         kitId,
+        hadSampleFallback,
         labels: Object.fromEntries(Object.entries(kit.voices).map(([k, v]) => [k, v.label])),
         voiceCount: Object.keys(kit.voices).length,
         voiceSettings: deepClone(this.voiceSettings)
@@ -402,8 +410,10 @@
     }
 
     async _prepareSampleKit(kit) {
+      let failedCount = 0;
       for (const voice of Object.values(kit.voices)) {
-        if (!voice.samplePaths || voice.buffers) continue;
+        if (!voice.samplePaths) continue;
+        if (voice.buffers && voice.buffers.length > 0) continue;
         voice.buffers = [];
         for (const relPath of voice.samplePaths) {
           const abs = new URL(relPath, global.location.href).href;
@@ -418,6 +428,7 @@
             } catch(err) {
               console.warn(`[Engine] Failed to load sample ${relPath}, will fallback to synth.`);
               buffer = null;
+              failedCount++;
             }
           }
           if (buffer) voice.buffers.push(buffer);
@@ -429,6 +440,7 @@
             voice.trigger = (ctx, dest, vel, time, decayMul) => playSample(ctx, dest, vel, time, voice, decayMul);
         }
       }
+      kit._sampleFallback = failedCount > 0;
     }
 
     _getFallbackSynthTrigger(label) {

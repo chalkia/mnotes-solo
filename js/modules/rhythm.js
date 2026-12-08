@@ -158,9 +158,10 @@ window.mNotes.ui.rhythm = window.mNotes.ui.rhythm || {};
     function populateKitSelect(selectedKit) {
         const sel = document.getElementById('rhythmKitSelect');
         if (!sel) return;
-        const engineKits = window.mRhythm?.engine?.kits ? Object.keys(window.mRhythm.engine.kits) : [];
+        const engineKitsObj = window.mRhythm?.engine?.kits || {};
+        const engineKits = Object.keys(engineKitsObj);
         const keys = engineKits.length ? engineKits : Object.keys(KIT_LABELS);
-        sel.innerHTML = keys.map(k => `<option value="${escHtml(k)}">${escHtml(KIT_LABELS[k] || k)}</option>`).join('');
+        sel.innerHTML = keys.map(k => `<option value="${escHtml(k)}">${escHtml(KIT_LABELS[k] || engineKitsObj[k]?.name || k)}</option>`).join('');
         const target = (selectedKit && keys.includes(selectedKit)) ? selectedKit : (keys.includes(currentKitId) ? currentKitId : keys[0]);
         if (target) {
             sel.value = target;
@@ -400,12 +401,13 @@ window.mNotes.ui.rhythm = window.mNotes.ui.rhythm || {};
         if (dlBtn) dlBtn.disabled = false;
         if (delBtn) delBtn.disabled = !canDelete;
 
-        populateKitSelect(cur.preferredKit || currentKitId);
+        const curKit = cur.preferredKit || (window.mRhythm?.engine?.kitId && currentRhythms[activeRhythmIndex] === cur ? window.mRhythm.engine.kitId : currentKitId);
+        populateKitSelect(curKit);
         populateSubdivSelect(getMeterLabel(), cur.subdivision || currentSubdiv);
         if (songChanged) {
             savedSnapshot = {
                 bpm: Number(curSavedBpm) || 100,
-                kit: cur.preferredKit || currentKitId,
+                kit: curKit,
                 subdiv: cur.subdivision || currentSubdiv || ''
             };
             setDirty(false);
@@ -499,16 +501,38 @@ window.mNotes.ui.rhythm = window.mNotes.ui.rhythm || {};
                 await window.mRhythm.loadFromObject(rhythmData);
                 updateGridFromRuntime(rhythmData.grid || rhythmData.metadata?.grid);
 
-                const preferredKit = songRhythm?.preferredKit || rhythmData.kitId || rhythmData.metadata?.kitId || 'standard';
-                if (preferredKit && window.mRhythm.engine?.loadKit) {
-                    await window.mRhythm.engine.loadKit(preferredKit).catch(() => {});
+                const assetKit = rhythmData.metadata?.preferredKit || rhythmData.preferredKit || rhythmData.kitId || rhythmData.metadata?.kitId || 'eastern-real-v1';
+                const overrideKit = songRhythm?.preferredKit || null;
+                const activeEngineKit = window.mRhythm.engine?.kitId;
+                const preferredKit = overrideKit || activeEngineKit || assetKit;
+
+                if (overrideKit && overrideKit !== activeEngineKit && window.mRhythm.engine) {
+                    const preservedVoices = window.mRhythm.engine.getVoiceSettings?.();
+                    let loadedOverride = false;
+                    if (overrideKit.startsWith('custom_') && window.CustomKitDB?.getKit && window.mRhythm.engine.loadCustomKit) {
+                        const cKit = await window.CustomKitDB.getKit(overrideKit).catch(() => null);
+                        if (cKit) {
+                            await window.mRhythm.engine.loadCustomKit(cKit).catch(() => {});
+                            loadedOverride = true;
+                        }
+                    } else if (window.mRhythm.engine.loadKit) {
+                        await window.mRhythm.engine.loadKit(overrideKit).catch(() => {});
+                        loadedOverride = true;
+                    }
+                    if (loadedOverride && preservedVoices && window.mRhythm.engine.setVoiceSettings) {
+                        window.mRhythm.engine.setVoiceSettings(preservedVoices);
+                    }
                 }
-                populateKitSelect(preferredKit);
+                const effectiveKit = window.mRhythm.engine?.kitId || preferredKit;
+                populateKitSelect(effectiveKit);
 
                 const meterLabel = getMeterLabel();
-                const prefSubdiv = songRhythm?.subdivision || rhythmData.subdivision || '';
+                const assetSubdiv = rhythmData.subdivision || rhythmData.metadata?.subdivision || '';
+                const prefSubdiv = songRhythm?.subdivision || assetSubdiv || '';
                 populateSubdivSelect(meterLabel, prefSubdiv);
-                if (currentSubdiv) {
+                const hasCustomMetric = !!rhythmData.pattern?.metricAccent;
+                const subdivOverridden = !!(songRhythm?.subdivision && songRhythm.subdivision !== assetSubdiv);
+                if (currentSubdiv && (!hasCustomMetric || subdivOverridden)) {
                     const groups = parseSubdivGroups(currentSubdiv);
                     if (groups && window.mRhythm.engine?.setMetricAccentState) {
                         const profile = buildSubdivisionProfile(groups, currentGrid.beatCount, currentGrid.stepsPerBeat);
@@ -617,7 +641,10 @@ window.mNotes.ui.rhythm = window.mNotes.ui.rhythm || {};
         if (!kitId) return;
         currentKitId = kitId;
         if (window.mRhythm?.engine?.loadKit) {
-            await window.mRhythm.engine.loadKit(kitId).catch(() => {});
+            const loadedKit = await window.mRhythm.engine.loadKit(kitId).catch(() => null);
+            if (loadedKit && loadedKit._lastLoadHadSampleFallback && typeof showToast === 'function') {
+                showToast(t('msg_rhythm_kit_samples_fallback', 'Δεν φόρτωσαν οι ήχοι του kit — παίζει το βασικό'), 'warning');
+            }
         }
         recomputeDirty();
     };

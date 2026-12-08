@@ -225,11 +225,23 @@
       } else {
         try {
           await this.engine.loadKit(preferredKit);
+          if (this.engine.kit && this.engine.kit._lastLoadHadSampleFallback && typeof global.showToast === "function") {
+            const msg = typeof global.t === "function"
+              ? global.t("msg_rhythm_kit_samples_fallback", "Δεν φόρτωσαν οι ήχοι του kit — παίζει το βασικό")
+              : "Δεν φόρτωσαν οι ήχοι του kit — παίζει το βασικό";
+            global.showToast(msg, "warning");
+          }
         } catch (err) {
           if (preferredKit !== this.fallbackKit) {
-            await this._loadFallbackKit(false);
+            await this._loadFallbackKit(false, true);
           } else if (this.fallbackKit !== 'standard') {
             await this.engine.loadKit('standard');
+            if (typeof global.showToast === "function") {
+              const msg = typeof global.t === "function"
+                ? global.t("msg_rhythm_kit_samples_fallback", "Δεν φόρτωσαν οι ήχοι του kit — παίζει το βασικό")
+                : "Δεν φόρτωσαν οι ήχοι του kit — παίζει το βασικό";
+              global.showToast(msg, "warning");
+            }
           } else {
             throw err;
           }
@@ -287,7 +299,7 @@
       return this.runtimeGridConfig;
     }
 
-    async _loadFallbackKit(showMissingCustomNotice = false) {
+    async _loadFallbackKit(showMissingCustomNotice = false, showSampleFallbackNotice = false) {
       try {
         await this.engine.loadKit(this.fallbackKit);
       } catch (err) {
@@ -297,11 +309,15 @@
           throw err;
         }
       }
-      if (showMissingCustomNotice && typeof global.showToast === "function") {
-        const msg = typeof global.t === "function"
-          ? global.t("msg_rhythm_custom_kit_fallback", "Ο ρυθμός φτιάχτηκε με δικό του kit — ακούς το βασικό")
-          : "Ο ρυθμός φτιάχτηκε με δικό του kit — ακούς το βασικό";
-        global.showToast(msg, "info");
+      if ((showMissingCustomNotice || showSampleFallbackNotice) && typeof global.showToast === "function") {
+        const msg = showMissingCustomNotice
+          ? (typeof global.t === "function"
+              ? global.t("msg_rhythm_custom_kit_fallback", "Ο ρυθμός φτιάχτηκε με δικό του kit — ακούς το βασικό")
+              : "Ο ρυθμός φτιάχτηκε με δικό του kit — ακούς το βασικό")
+          : (typeof global.t === "function"
+              ? global.t("msg_rhythm_kit_samples_fallback", "Δεν φόρτωσαν οι ήχοι του kit — παίζει το βασικό")
+              : "Δεν φόρτωσαν οι ήχοι του kit — παίζει το βασικό");
+        global.showToast(msg, showMissingCustomNotice ? "info" : "warning");
       }
     }
 

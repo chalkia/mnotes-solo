@@ -65,6 +65,19 @@ const FloatingTools = {
         }
 
         const viewer = document.getElementById(viewerId);
+        const closedUrl = (instance && instance.url) || (viewer && viewer.dataset.url) || '';
+        if (closedUrl) {
+            try {
+                const raw = localStorage.getItem('mnotes_viewer_layouts');
+                if (raw) {
+                    const allLayouts = JSON.parse(raw);
+                    if (allLayouts && allLayouts[closedUrl]) {
+                        allLayouts[closedUrl].isMinimized = false;
+                        safeSetLocal('mnotes_viewer_layouts', JSON.stringify(allLayouts));
+                    }
+                }
+            } catch (_) {}
+        }
         if (viewer) {
             viewer.remove();
         }
@@ -132,7 +145,20 @@ const FloatingTools = {
         const safeTitleHtml = esc(String(inst.title || '').replace(/\.abc$/i, ''));
 
         if (kind === 'abc') {
-            body.innerHTML = `<div class="fw-abc-paper" id="${viewerId}-abc-paper"></div>`;
+            const prevLbl = esc(typeof t === 'function' ? t('btn_prev_page', 'Προηγούμενη σελίδα') : 'Προηγούμενη σελίδα');
+            const nextLbl = esc(typeof t === 'function' ? t('btn_next_page', 'Επόμενη σελίδα') : 'Επόμενη σελίδα');
+            body.innerHTML = `
+                <div class="fw-abc-wrap">
+                    <div class="fw-abc-paper" id="${viewerId}-abc-paper">
+                        <div class="fw-abc-pages" id="${viewerId}-abc-pages"></div>
+                    </div>
+                    <div class="fw-pager" id="${viewerId}-abc-pager" hidden>
+                        <button type="button" class="fw-page-btn fw-page-prev" onclick="FloatingTools.prevAbcPage('${viewerId}')" aria-label="${prevLbl}">◀</button>
+                        <span class="fw-page-info" id="${viewerId}-abc-info">1 / 1</span>
+                        <button type="button" class="fw-page-btn fw-page-next" onclick="FloatingTools.nextAbcPage('${viewerId}')" aria-label="${nextLbl}">▶</button>
+                    </div>
+                </div>
+            `;
             this._loadAbcIntoInstance(viewerId);
         } else if (kind === 'pdf') {
             this._loadPdfIntoInstance(viewerId);
@@ -167,16 +193,26 @@ const FloatingTools = {
 
         const effectiveKey = url || (probe.id || probe.asset_id || customTitle || 'abc');
         const viewerId = this.getIdFromUrl(effectiveKey);
+        const userInitiated = !!(opts && opts.userInitiated);
+
+        if (userInitiated && typeof window !== 'undefined' && (window.isVisualLayerOpen || document.getElementById('stageVisualLayer')?.style.display === 'flex') && typeof window.closeVisualLayer === 'function') {
+            document.querySelectorAll('.floating-window[data-hidden-by-visual-layer="1"]').forEach(fw => {
+                if (fw.id === viewerId) delete fw.dataset.hiddenByVisualLayer;
+            });
+            window.closeVisualLayer();
+        }
 
         // Αν υπάρχει ήδη, απλά εμφάνισέ το και φέρτο μπροστά
         if (this.instances[viewerId] && document.getElementById(viewerId)) {
             const inst = this.instances[viewerId];
+            delete inst.el.dataset.hiddenByVisualLayer;
             if (inst.el.style.display === 'none') {
                 inst.el.style.display = 'flex';
             }
             if (inst.isMinimized) {
                 this.toggleMinimize(viewerId);
             }
+            this.clampToViewport(viewerId);
             this.bringToFront(viewerId);
             this.refreshContent(viewerId);
             return;
@@ -257,7 +293,7 @@ const FloatingTools = {
 
         // Εφαρμογή σωσμένου layout ΠΡΙΝ τη φόρτωση περιεχομένου, ώστε να έχουμε τις σωστές διαστάσεις
         if (url) {
-            this.applySavedLayout(viewerId, url);
+            this.applySavedLayout(viewerId, url, { forceExpanded: userInitiated });
         }
         this.clampToViewport(viewerId);
 
@@ -324,10 +360,35 @@ const FloatingTools = {
         });
     },
 
+    _bindStageHalfTap: function(stageEl, onPrev, onNext) {
+        if (!stageEl || stageEl._fwHalfTapBound) return;
+        stageEl._fwHalfTapBound = true;
+        let downX = 0, downY = 0;
+        stageEl.addEventListener('pointerdown', (e) => {
+            downX = e.clientX || 0;
+            downY = e.clientY || 0;
+        }, { passive: true });
+        stageEl.addEventListener('click', (e) => {
+            if (e.target && e.target.closest && e.target.closest('button, a, .fw-pager')) return;
+            const dx = (e.clientX || 0) - downX;
+            const dy = (e.clientY || 0) - downY;
+            if (Math.hypot(dx, dy) > 12) return;
+            const rect = stageEl.getBoundingClientRect();
+            if (!rect || rect.width <= 0) return;
+            const midX = rect.left + rect.width / 2;
+            if ((e.clientX || 0) < midX) {
+                if (typeof onPrev === 'function') onPrev();
+            } else {
+                if (typeof onNext === 'function') onNext();
+            }
+        });
+    },
+
     _renderAbcAfterLayout: function(viewerId, attempt) {
         const inst = this.instances[viewerId];
         if (!inst || !inst.abcSource) return;
         const paper = document.getElementById(`${viewerId}-abc-paper`);
+        const pagesEl = document.getElementById(`${viewerId}-abc-pages`);
         if (!paper || !document.body.contains(paper)) return;
 
         // Αν είναι ελαχιστοποιημένο ή κρυφό, θα γίνει render στο toggleMinimize/εμφάνιση
@@ -341,7 +402,11 @@ const FloatingTools = {
         }
         const cw = Math.max(200, measuredW || 380);
         if (typeof ABCJS === 'undefined') {
-            paper.textContent = inst.abcSource;
+            if (pagesEl) {
+                pagesEl.innerHTML = `<div class="fw-abc-page" data-page="1"><pre style="white-space:pre-wrap; font-family:monospace;">${this._esc(inst.abcSource)}</pre></div>`;
+            } else {
+                paper.textContent = inst.abcSource;
+            }
             return;
         }
         const vt = (typeof state !== 'undefined' && state) ? ((state.t || 0) - (state.c || 0)) : 0;
@@ -350,6 +415,7 @@ const FloatingTools = {
             paddingleft: 0,
             paddingright: 0,
             add_classes: true,
+            oneSvgPerLine: true,
             staffwidth: Math.max(180, cw - 24),
             visualTranspose: vt
         };
@@ -364,11 +430,102 @@ const FloatingTools = {
             }];
         }
 
-        ABCJS.renderAbc(paper.id, inst.abcSource, renderOptions);
+        const targetContainer = pagesEl || paper;
+        const staging = document.createElement('div');
+        staging.id = `${viewerId}-abc-staging`;
+        staging.style.cssText = 'width:100%; visibility:hidden; position:relative;';
+        targetContainer.innerHTML = '';
+        targetContainer.appendChild(staging);
+
+        ABCJS.renderAbc(staging.id, inst.abcSource, renderOptions);
         inst.lastWidth = Math.round(inst.el.getBoundingClientRect().width || cw);
-        paper.querySelectorAll('.abcjs-tab-staff .abcjs-clef').forEach(clef => {
+        staging.querySelectorAll('.abcjs-tab-staff .abcjs-clef').forEach(clef => {
             clef.style.display = 'none';
         });
+
+        const children = Array.from(staging.children);
+        const rawH = Math.floor(paper.clientHeight || (bodyEl ? bodyEl.clientHeight : 0) || inst.el.clientHeight || 320);
+        const pagerReserve = 52;
+        const pageMaxH = Math.max(160, rawH - pagerReserve - 16);
+
+        const buckets = [];
+        let currentBucket = [];
+        let accH = 0;
+        children.forEach(node => {
+            const rectH = Math.ceil(node.getBoundingClientRect().height || 0);
+            const itemH = rectH > 0 ? rectH : 80;
+            if (currentBucket.length > 0 && (accH + itemH) > pageMaxH) {
+                buckets.push(currentBucket);
+                currentBucket = [node];
+                accH = itemH;
+            } else {
+                currentBucket.push(node);
+                accH += itemH;
+            }
+        });
+        if (currentBucket.length > 0) buckets.push(currentBucket);
+        if (buckets.length === 0) buckets.push([]);
+
+        targetContainer.innerHTML = '';
+        buckets.forEach((items, i) => {
+            const pg = document.createElement('div');
+            pg.className = 'fw-abc-page';
+            pg.dataset.page = String(i + 1);
+            items.forEach(node => pg.appendChild(node));
+            targetContainer.appendChild(pg);
+        });
+
+        inst.abcTotalPages = buckets.length;
+        inst.abcPage = Math.max(1, Math.min(buckets.length, inst.abcPage || 1));
+        const pager = document.getElementById(`${viewerId}-abc-pager`);
+        if (pager) {
+            pager.hidden = buckets.length <= 1;
+        }
+        if (buckets.length > 1) {
+            this._bindStageHalfTap(
+                paper,
+                () => this.prevAbcPage(viewerId),
+                () => this.nextAbcPage(viewerId)
+            );
+        }
+        this.renderAbcPageInInstance(viewerId, inst.abcPage);
+    },
+
+    renderAbcPageInInstance: function(viewerId, pageNum) {
+        const inst = this.instances[viewerId];
+        if (!inst) return;
+        const total = inst.abcTotalPages || 1;
+        const cur = Math.max(1, Math.min(total, pageNum || 1));
+        inst.abcPage = cur;
+        const pagesEl = document.getElementById(`${viewerId}-abc-pages`);
+        if (pagesEl) {
+            pagesEl.querySelectorAll('.fw-abc-page').forEach(pg => {
+                pg.style.display = (Number(pg.dataset.page) === cur) ? 'block' : 'none';
+            });
+        }
+        const paper = document.getElementById(`${viewerId}-abc-paper`);
+        if (paper) paper.scrollTop = 0;
+        const info = document.getElementById(`${viewerId}-abc-info`);
+        if (info) info.textContent = `${cur} / ${total}`;
+        const pager = document.getElementById(`${viewerId}-abc-pager`);
+        if (pager) {
+            const prevBtn = pager.querySelector('.fw-page-prev');
+            const nextBtn = pager.querySelector('.fw-page-next');
+            if (prevBtn) prevBtn.disabled = cur <= 1;
+            if (nextBtn) nextBtn.disabled = cur >= total;
+        }
+    },
+
+    prevAbcPage: function(viewerId) {
+        const inst = this.instances[viewerId];
+        if (!inst || (inst.abcPage || 1) <= 1) return;
+        this.renderAbcPageInInstance(viewerId, (inst.abcPage || 1) - 1);
+    },
+
+    nextAbcPage: function(viewerId) {
+        const inst = this.instances[viewerId];
+        if (!inst || (inst.abcPage || 1) >= (inst.abcTotalPages || 1)) return;
+        this.renderAbcPageInInstance(viewerId, (inst.abcPage || 1) + 1);
     },
 
     _loadPdfIntoInstance: function(viewerId) {
@@ -382,18 +539,25 @@ const FloatingTools = {
         }
         pdfjsLib.GlobalWorkerOptions.workerSrc = 'libs/pdf.worker.min.js';
 
+        const prevLbl = this._esc(typeof t === 'function' ? t('btn_prev_page', 'Προηγούμενη σελίδα') : 'Προηγούμενη σελίδα');
+        const nextLbl = this._esc(typeof t === 'function' ? t('btn_next_page', 'Επόμενη σελίδα') : 'Επόμενη σελίδα');
         body.innerHTML = `
             <div class="fw-pdf-wrap">
-                <div class="fw-pdf-toolbar">
-                    <button type="button" onclick="FloatingTools.prevPdfPage('${viewerId}')" aria-label="Προηγούμενη σελίδα"><i class="fas fa-chevron-left"></i></button>
-                    <span id="${viewerId}-pdf-info">1 / ?</span>
-                    <button type="button" onclick="FloatingTools.nextPdfPage('${viewerId}')" aria-label="Επόμενη σελίδα"><i class="fas fa-chevron-right"></i></button>
-                </div>
                 <div class="fw-pdf-stage" id="${viewerId}-pdf-stage">
                     <canvas id="${viewerId}-pdf-canvas"></canvas>
                 </div>
+                <div class="fw-pager" id="${viewerId}-pdf-pager">
+                    <button type="button" class="fw-page-btn fw-page-prev" onclick="FloatingTools.prevPdfPage('${viewerId}')" aria-label="${prevLbl}">◀</button>
+                    <span class="fw-page-info" id="${viewerId}-pdf-info">1 / ?</span>
+                    <button type="button" class="fw-page-btn fw-page-next" onclick="FloatingTools.nextPdfPage('${viewerId}')" aria-label="${nextLbl}">▶</button>
+                </div>
             </div>
         `;
+        this._bindStageHalfTap(
+            document.getElementById(`${viewerId}-pdf-stage`),
+            () => this.prevPdfPage(viewerId),
+            () => this.nextPdfPage(viewerId)
+        );
 
         const srcPromise = (inst.url && inst.url.startsWith('local://') && typeof window.soloGetLocalAssetArrayBuffer === 'function')
             ? window.soloGetLocalAssetArrayBuffer(inst.url).then(buf => ({ data: buf }))
@@ -451,6 +615,13 @@ const FloatingTools = {
                 if (info) {
                     info.textContent = `${inst.pdfPage} / ${inst.pdfObj.numPages}`;
                 }
+                const pager = document.getElementById(`${viewerId}-pdf-pager`);
+                if (pager) {
+                    const prevBtn = pager.querySelector('.fw-page-prev');
+                    const nextBtn = pager.querySelector('.fw-page-next');
+                    if (prevBtn) prevBtn.disabled = inst.pdfPage <= 1;
+                    if (nextBtn) nextBtn.disabled = inst.pdfPage >= inst.pdfObj.numPages;
+                }
             };
 
             if (inst._pdfRenderTask) {
@@ -494,12 +665,13 @@ const FloatingTools = {
         const body = document.getElementById(`${viewerId}-body`);
 
         instance.isMinimized = !instance.isMinimized;
+        viewer.classList.toggle('is-minimized', instance.isMinimized);
 
         if (instance.isMinimized) {
             body.style.display = 'none';
             viewer.style.height = 'auto';
             const vw = Math.max(240, window.innerWidth || document.documentElement?.clientWidth || 1024);
-            viewer.style.width = Math.min(250, Math.max(200, vw - 16)) + 'px';
+            viewer.style.width = Math.min(280, Math.max(200, vw - 16)) + 'px';
         } else {
             body.style.display = 'flex';
             const saved = localStorage.getItem('mnotes_viewer_layouts');
@@ -672,8 +844,9 @@ const FloatingTools = {
         const maxH = Math.max(150, vh - 24);
 
         let curW, curH;
+        el.classList.toggle('is-minimized', !!instance.isMinimized);
         if (instance.isMinimized) {
-            curW = Math.min(250, maxW);
+            curW = Math.min(280, maxW);
             el.style.width = curW + 'px';
             el.style.height = 'auto';
             curH = Math.max(40, el.offsetHeight || 48);
@@ -715,7 +888,7 @@ const FloatingTools = {
         });
     },
 
-    applySavedLayout: function(viewerId, url) {
+    applySavedLayout: function(viewerId, url, opts) {
         const saved = localStorage.getItem('mnotes_viewer_layouts');
         if (!saved) return;
         let allLayouts = null;
@@ -730,8 +903,11 @@ const FloatingTools = {
         const vw = Math.max(240, window.innerWidth || document.documentElement?.clientWidth || 1024);
         const vh = Math.max(240, window.innerHeight || document.documentElement?.clientHeight || 720);
 
-        instance.isMinimized = !!layout.isMinimized;
+        const forceExpanded = !!(opts && opts.forceExpanded);
+        instance.isMinimized = forceExpanded ? false : !!layout.isMinimized;
+        el.classList.toggle('is-minimized', instance.isMinimized);
         if (!instance.isMinimized) {
+            document.getElementById(`${viewerId}-body`).style.display = 'flex';
             const parsedW = parseInt(layout.width, 10);
             const parsedH = parseInt(layout.height, 10);
             const clampedW = (Number.isFinite(parsedW) && parsedW > 0) ? Math.min(vw - 16, Math.max(220, parsedW)) : Math.min(450, vw - 16);
@@ -741,7 +917,7 @@ const FloatingTools = {
         } else {
             document.getElementById(`${viewerId}-body`).style.display = 'none';
             el.style.height = 'auto';
-            el.style.width = Math.min(250, Math.max(200, vw - 16)) + 'px';
+            el.style.width = Math.min(280, Math.max(200, vw - 16)) + 'px';
         }
         if (layout.left) {
             const parsedL = parseInt(layout.left, 10);

@@ -56,6 +56,17 @@
         {
           "type": "fix",
           "editions": [
+            "pro",
+            "solo"
+          ],
+          "text": {
+            "el": "Οι ρυθμοί στη Σκηνή αναπαράγουν πλέον το πραγματικό τους kit (π.χ. eastern-real-v1 ή δικό σας kit) με τις σωστές ρυθμίσεις ήχου/τονισμού και offline cache, ενώ το αιωρούμενο παράθυρο έχει άνετη αλλαγή σελίδας σε PDF & ABC, λεπτή μπάρα ελαχιστοποίησης και καθαρό επανάνοιγμα.",
+            "en": "Stage rhythms now play their selected kit (including eastern-real-v1 and custom kits) with saved voice settings, accents, and offline caching, while the floating window features large PDF/ABC page controls, a slim minimize bar, and reliable reopening."
+          }
+        },
+        {
+          "type": "fix",
+          "editions": [
             "pro"
           ],
           "text": {

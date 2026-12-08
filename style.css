@@ -6671,6 +6671,20 @@ body.play-mode #compactBarTwinWarn {
     min-width: 220px;
     min-height: 160px;
 }
+.floating-window.is-minimized {
+    min-height: 0 !important;
+    height: auto !important;
+    resize: none !important;
+}
+.floating-window.is-minimized .fw-header {
+    padding: 4px 8px;
+    min-height: 44px;
+    border-bottom: none;
+}
+.floating-window.is-minimized .fw-body,
+.floating-window.is-minimized .fw-resizer {
+    display: none !important;
+}
 .fw-header {
     background: var(--surface-ctl, var(--bg-sidebar));
     color: var(--text-main);
@@ -6725,12 +6739,22 @@ body.play-mode #compactBarTwinWarn {
     display: flex;
     flex-direction: column;
 }
+.fw-abc-wrap {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    background: #ffffff;
+    color: #111827;
+}
 .fw-abc-paper {
     padding: 10px 12px;
     background: #ffffff;
     color: #111827;
     width: 100%;
-    min-height: 100%;
+    flex: 1;
+    min-height: 0;
     box-sizing: border-box;
     overflow-y: auto;
     overflow-x: auto;
@@ -6754,27 +6778,48 @@ body.play-mode #compactBarTwinWarn {
     background: #f1f5f9;
     color: #0f172a;
 }
+.fw-pager,
 .fw-pdf-toolbar {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 8px;
-    padding: 5px 8px;
+    gap: 10px;
+    padding: 4px 8px;
     background: var(--bg-panel);
     color: var(--text-main);
-    border-bottom: 1px solid var(--border-color);
-    font-size: 0.78rem;
-    font-weight: 600;
+    border-top: 1px solid var(--border-color);
+    font-size: 0.84rem;
+    font-weight: 700;
     flex-shrink: 0;
 }
+.fw-pager[hidden] {
+    display: none !important;
+}
+.fw-pager .fw-page-btn,
 .fw-pdf-toolbar button {
     background: var(--surface-ctl, var(--input-bg));
     color: var(--text-main);
     border: 1px solid var(--border-color);
-    border-radius: 5px;
-    padding: 2px 8px;
+    border-radius: 8px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 12px;
     cursor: pointer;
-    font-size: 0.78rem;
+    font-size: 0.95rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+}
+.fw-pager .fw-page-btn:disabled {
+    opacity: 0.38;
+    cursor: default;
+}
+.fw-page-info {
+    min-width: 52px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
 }
 .fw-pdf-stage {
     flex: 1;
