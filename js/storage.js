@@ -1148,6 +1148,614 @@ window.applyLibraryScope = function (query, scope, userId) {
     return query.eq('group_id', gid);
 };
 
+// ═══════════════════════════════════════════════════════════════════════════
+// ABC SCORE TRANSPOSITION (436α) — Οπλισμός, τρόποι, K:none, τυχαίες αλλοιώσεις & συγχορδίες
+// ═══════════════════════════════════════════════════════════════════════════
+(function () {
+    const LETTERS = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
+    const NATURAL_SEMI = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+    const SHARP_ORDER = ['F', 'C', 'G', 'D', 'A', 'E', 'B'];
+    const FLAT_ORDER = ['B', 'E', 'A', 'D', 'G', 'C', 'F'];
+
+    // Σχετική μετατόπιση προς την αντίστοιχη μείζονα (semitones) & διατονική βαθμίδα
+    const MODE_DEFS = {
+        '':        { majSemi: 0,  deg: 0, canon: '',    isMinorLike: false },
+        'maj':     { majSemi: 0,  deg: 0, canon: '',    isMinorLike: false },
+        'major':   { majSemi: 0,  deg: 0, canon: '',    isMinorLike: false },
+        'ion':     { majSemi: 0,  deg: 0, canon: '',    isMinorLike: false },
+        'ionian':  { majSemi: 0,  deg: 0, canon: '',    isMinorLike: false },
+        'dor':     { majSemi: 10, deg: 1, canon: 'Dor', isMinorLike: true  },
+        'dorian':  { majSemi: 10, deg: 1, canon: 'Dor', isMinorLike: true  },
+        'phr':     { majSemi: 8,  deg: 2, canon: 'Phr', isMinorLike: true  },
+        'phrygian':{ majSemi: 8,  deg: 2, canon: 'Phr', isMinorLike: true  },
+        'lyd':     { majSemi: 7,  deg: 3, canon: 'Lyd', isMinorLike: false },
+        'lydian':  { majSemi: 7,  deg: 3, canon: 'Lyd', isMinorLike: false },
+        'mix':     { majSemi: 5,  deg: 4, canon: 'Mix', isMinorLike: false },
+        'mixolydian':{ majSemi: 5,deg: 4, canon: 'Mix', isMinorLike: false },
+        'm':       { majSemi: 3,  deg: 5, canon: 'm',   isMinorLike: true  },
+        'min':     { majSemi: 3,  deg: 5, canon: 'm',   isMinorLike: true  },
+        'minor':   { majSemi: 3,  deg: 5, canon: 'm',   isMinorLike: true  },
+        'aeo':     { majSemi: 3,  deg: 5, canon: 'm',   isMinorLike: true  },
+        'aeolian': { majSemi: 3,  deg: 5, canon: 'm',   isMinorLike: true  },
+        'loc':     { majSemi: 1,  deg: 6, canon: 'Loc', isMinorLike: true  },
+        'locrian': { majSemi: 1,  deg: 6, canon: 'Loc', isMinorLike: true  }
+    };
+
+    // Έγκυρες μείζονες κλίμακες (<= 7 αλλοιώσεις) ανά semitone 0..11
+    const MAJOR_CANDIDATES = {
+        0:  [{ root: 'C',  fifths: 0  }],
+        1:  [{ root: 'Db', fifths: -5 }, { root: 'C#', fifths: 7 }],
+        2:  [{ root: 'D',  fifths: 2  }],
+        3:  [{ root: 'Eb', fifths: -3 }],
+        4:  [{ root: 'E',  fifths: 4  }],
+        5:  [{ root: 'F',  fifths: -1 }],
+        6:  [{ root: 'F#', fifths: 6  }, { root: 'Gb', fifths: -6 }],
+        7:  [{ root: 'G',  fifths: 1  }],
+        8:  [{ root: 'Ab', fifths: -4 }],
+        9:  [{ root: 'A',  fifths: 3  }],
+        10: [{ root: 'Bb', fifths: -2 }],
+        11: [{ root: 'B',  fifths: 5  }, { root: 'Cb', fifths: -7 }]
+    };
+
+    function mod12(n) {
+        return ((n % 12) + 12) % 12;
+    }
+
+    function letterAccFromFifths(fifths) {
+        const acc = { C: 0, D: 0, E: 0, F: 0, G: 0, A: 0, B: 0 };
+        if (fifths > 0) {
+            for (let i = 0; i < Math.min(7, fifths); i++) acc[SHARP_ORDER[i]] = 1;
+        } else if (fifths < 0) {
+            for (let i = 0; i < Math.min(7, -fifths); i++) acc[FLAT_ORDER[i]] = -1;
+        }
+        return acc;
+    }
+
+    function fifthsFromMajorName(name) {
+        const map = { C: 0, G: 1, D: 2, A: 3, E: 4, B: 5, 'F#': 6, 'C#': 7, F: -1, Bb: -2, Eb: -3, Ab: -4, Db: -5, Gb: -6, Cb: -7 };
+        return (name in map) ? map[name] : 0;
+    }
+
+    function parseNoteNamePc(rootStr) {
+        if (!rootStr) return null;
+        const m = String(rootStr).trim().match(/^([A-Ga-g])([#b]?)/);
+        if (!m) return null;
+        const base = NATURAL_SEMI[m[1].toUpperCase()];
+        const delta = m[2] === '#' ? 1 : (m[2] === 'b' ? -1 : 0);
+        return mod12(base + delta);
+    }
+
+    function resolveSongPreferFlats(opts) {
+        const o = opts || {};
+        if (o.accidentalMode === 'flats') return true;
+        if (o.accidentalMode === 'sharps') return false;
+        if (typeof o.preferFlats === 'boolean') return o.preferFlats;
+
+        const mode = (typeof window !== 'undefined' && typeof window.userSettings !== 'undefined' && window.userSettings && window.userSettings.accidentalMode)
+            ? window.userSettings.accidentalMode
+            : 'scale';
+        if (mode === 'flats') return true;
+        if (mode === 'sharps') return false;
+
+        if (o.songKey && o.songKey !== '-' && o.songKey !== '') {
+            const getNoteFn = (typeof window !== 'undefined' && typeof window.getNote === 'function')
+                ? window.getNote
+                : null;
+            const chShift = typeof o.chordSemitones === 'number' ? o.chordSemitones : 0;
+            const resolved = getNoteFn
+                ? getNoteFn(String(o.songKey), chShift, { ignorePreferences: true, baseKey: o.songKey, keyTranspose: chShift })
+                : String(o.songKey);
+            const m = String(resolved).match(/^([A-G])([#b♯♭]?)(.*)/);
+            if (m) {
+                if (m[2] === 'b' || m[2] === '♭') return true;
+                if (m[2] === '#' || m[2] === '♯') return false;
+                const pc = parseNoteNamePc(m[1]);
+                const isMin = /^m(?!aj)/i.test((m[3] || '').trim());
+                if (pc !== null) {
+                    const majP = (typeof THEORY_MAJOR_PREF !== 'undefined') ? THEORY_MAJOR_PREF : ['sharp','flat','sharp','flat','sharp','flat','sharp','sharp','flat','sharp','flat','sharp'];
+                    const minP = (typeof THEORY_MINOR_PREF !== 'undefined') ? THEORY_MINOR_PREF : ['flat','sharp','flat','flat','sharp','flat','sharp','flat','sharp','sharp','flat','sharp'];
+                    return (isMin ? minP[pc] : majP[pc]) === 'flat';
+                }
+            }
+        }
+        return null;
+    }
+
+    function parseAbcKeySpec(rawSpec) {
+        const trimmed = String(rawSpec || '').trim();
+        if (!trimmed) {
+            return { isKeyless: true, rawRest: '', fifths: 0, tonicPc: 0, modeKey: '', letterAcc: letterAccFromFifths(0), rootLetterIdx: 0 };
+        }
+        if (/^(none|hp)$/i.test(trimmed.split(/\s+/)[0])) {
+            const sp = trimmed.match(/^(\S+)([\s\S]*)$/);
+            return {
+                isKeyless: true,
+                keylessToken: sp ? sp[1] : 'none',
+                rawRest: sp ? sp[2] : '',
+                fifths: 0,
+                tonicPc: 0,
+                modeKey: '',
+                letterAcc: letterAccFromFifths(0),
+                rootLetterIdx: 0
+            };
+        }
+
+        // Υποστηρίζει ΚΑΙ κολλητό τρόπο (K:Am, K:DDor, K:F#m) ΚΑΙ με κενό (K:A minor, K:D dorian, K:C clef=treble)
+        const m = trimmed.match(/^([A-Ga-g])([#b]?)(?:\s*(maj(?:or)?|min(?:or)?|m|ion(?:ian)?|dor(?:ian)?|phr(?:ygian)?|lyd(?:ian)?|mix(?:olydian)?|aeo(?:lian)?|loc(?:rian)?)(?=$|[\s=]))?([\s\S]*)$/i);
+        if (!m) {
+            return { isKeyless: true, keylessToken: trimmed, rawRest: '', fifths: 0, tonicPc: 0, modeKey: '', letterAcc: letterAccFromFifths(0), rootLetterIdx: 0 };
+        }
+
+        const rootLetter = m[1].toUpperCase();
+        const rootAcc = m[2] || '';
+        const modeRaw = (m[3] || '').toLowerCase();
+        const rawRest = m[4] || '';
+        const modeDef = MODE_DEFS[modeRaw] || MODE_DEFS[''];
+        const tonicPc = mod12(NATURAL_SEMI[rootLetter] + (rootAcc === '#' ? 1 : (rootAcc === 'b' ? -1 : 0)));
+        const majPc = mod12(tonicPc + modeDef.majSemi);
+
+        const majCands = MAJOR_CANDIDATES[majPc] || [{ root: 'C', fifths: 0 }];
+        // Προσπάθεια ταύτισης του ακριβούς φθόγγου τόνου αν υπάρχει (π.χ. C# vs Db)
+        let fifths = majCands[0].fifths;
+        for (const cand of majCands) {
+            const candTonicLetter = LETTERS[(LETTERS.indexOf(cand.root[0]) + modeDef.deg) % 7];
+            if (candTonicLetter === rootLetter) {
+                fifths = cand.fifths;
+                break;
+            }
+        }
+        const letterAcc = letterAccFromFifths(fifths);
+
+        // Τυχόν ρητές τροποποιήσεις "exp _B ^f" ή σκόρπιοι επιπρόσθετοι ορισμοί _B / ^f πριν το clef=
+        let expMatch = rawRest.match(/^(\s+(?:exp\s+)?)((?:[_^=][A-Ga-g]\s*)+)([\s\S]*)$/);
+        if (expMatch) {
+            const tokens = expMatch[2].trim().split(/\s+/);
+            if (/^\s+exp\b/i.test(expMatch[1])) {
+                Object.keys(letterAcc).forEach(k => { letterAcc[k] = 0; });
+            }
+            tokens.forEach(tok => {
+                const tm = tok.match(/^([_^=])([A-Ga-g])$/);
+                if (tm) {
+                    const L = tm[2].toUpperCase();
+                    letterAcc[L] = tm[1] === '^' ? 1 : (tm[1] === '_' ? -1 : 0);
+                }
+            });
+        }
+
+        return {
+            isKeyless: false,
+            tonicPc,
+            modeKey: modeRaw,
+            modeDef,
+            fifths,
+            letterAcc,
+            rootLetterIdx: LETTERS.indexOf(rootLetter),
+            rawRest: expMatch ? expMatch[3] : rawRest
+        };
+    }
+
+    function pickTargetKeySpec(srcKey, shift, songPreferFlats, accMode) {
+        if (srcKey.isKeyless) {
+            return {
+                isKeyless: true,
+                text: srcKey.keylessToken ? `${srcKey.keylessToken}${srcKey.rawRest || ''}` : 'none',
+                fifths: 0,
+                letterAcc: letterAccFromFifths(0),
+                rootLetterIdx: 0,
+                preferFlats: songPreferFlats !== null ? songPreferFlats : false
+            };
+        }
+        const newTonicPc = mod12(srcKey.tonicPc + shift);
+        const modeDef = srcKey.modeDef || MODE_DEFS[''];
+        const newMajPc = mod12(newTonicPc + modeDef.majSemi);
+        const cands = MAJOR_CANDIDATES[newMajPc] || [{ root: 'C', fifths: 0 }];
+
+        let chosen = cands[0];
+        if (cands.length > 1) {
+            const c0 = cands[0], c1 = cands[1];
+            const n0 = Math.abs(c0.fifths), n1 = Math.abs(c1.fifths);
+            if (n0 === n1) {
+                // Ισοπαλία 6 διέσεων (F# / D#m) vs 6 υφέσεων (Gb / Ebm)
+                let wantFlat;
+                if (accMode === 'flats') wantFlat = true;
+                else if (accMode === 'sharps') wantFlat = false;
+                else if (songPreferFlats !== null) wantFlat = songPreferFlats;
+                else {
+                    const majP = (typeof THEORY_MAJOR_PREF !== 'undefined') ? THEORY_MAJOR_PREF : ['sharp','flat','sharp','flat','sharp','flat','sharp','sharp','flat','sharp','flat','sharp'];
+                    const minP = (typeof THEORY_MINOR_PREF !== 'undefined') ? THEORY_MINOR_PREF : ['flat','sharp','flat','flat','sharp','flat','sharp','flat','sharp','sharp','flat','sharp'];
+                    wantFlat = (modeDef.isMinorLike ? minP[newTonicPc] : majP[newTonicPc]) === 'flat';
+                }
+                chosen = wantFlat ? (c0.fifths < 0 ? c0 : c1) : (c0.fifths > 0 ? c0 : c1);
+            } else if (accMode === 'sharps') {
+                chosen = (c0.fifths > 0) ? c0 : ((c1.fifths > 0) ? c1 : (n0 <= n1 ? c0 : c1));
+            } else if (accMode === 'flats') {
+                chosen = (c0.fifths < 0) ? c0 : ((c1.fifths < 0) ? c1 : (n0 <= n1 ? c0 : c1));
+            } else {
+                // Προτίμηση λιγότερων σημείων οπλισμού (π.χ. Db 5b < C# 7#, C#Dor 5# < DbDor 7b)
+                chosen = (n0 <= n1) ? c0 : c1;
+            }
+        }
+
+        const majLetterIdx = LETTERS.indexOf(chosen.root[0]);
+        const targetTonicIdx = (majLetterIdx + modeDef.deg) % 7;
+        const targetTonicLetter = LETTERS[targetTonicIdx];
+        const targetAccMap = letterAccFromFifths(chosen.fifths);
+        const tonicAlter = targetAccMap[targetTonicLetter] || 0;
+        const tonicAccChar = tonicAlter === 1 ? '#' : (tonicAlter === -1 ? 'b' : '');
+        const keyStr = `${targetTonicLetter}${tonicAccChar}${modeDef.canon}${srcKey.rawRest || ''}`;
+        const keyChordName = `${targetTonicLetter}${tonicAccChar}${modeDef.isMinorLike ? 'm' : ''}`;
+
+        return {
+            isKeyless: false,
+            text: keyStr,
+            keyChordName,
+            fifths: chosen.fifths,
+            letterAcc: targetAccMap,
+            rootLetterIdx: targetTonicIdx,
+            preferFlats: (accMode === 'flats') ? true : ((accMode === 'sharps') ? false : (chosen.fifths < 0 ? true : (chosen.fifths > 0 ? false : (songPreferFlats === true))))
+        };
+    }
+
+    function formatAbcPitch(letter, octave) {
+        if (octave >= 5) return letter.toLowerCase() + "'".repeat(octave - 5);
+        if (octave === 4) return letter.toUpperCase();
+        return letter.toUpperCase() + ','.repeat(Math.max(0, 4 - octave));
+    }
+
+    function accPrefixFromAlter(alter) {
+        if (alter === 2) return '^^';
+        if (alter === 1) return '^';
+        if (alter === 0) return '=';
+        if (alter === -1) return '_';
+        if (alter === -2) return '__';
+        return '';
+    }
+
+    function spellMidiInTargetKey(targetMidi, origLetterIdx, srcKey, dstKey, preferFlats) {
+        if (!dstKey.isKeyless) {
+            // 1. Έλεγχος αν ο φθόγγος υπάρχει διατονικά στη νέα κλίμακα
+            for (let li = 0; li < 7; li++) {
+                const L = LETTERS[li];
+                const alt = dstKey.letterAcc[L] || 0;
+                const pc = mod12(NATURAL_SEMI[L] + alt);
+                if (pc === mod12(targetMidi)) {
+                    const oct = Math.round((targetMidi - NATURAL_SEMI[L] - alt) / 12) - 1;
+                    return { letter: L, oct, alter: alt };
+                }
+            }
+            // 2. Χρωματικός φθόγγος: μετατόπιση βαθμίδας από το source key, αποφεύγοντας διπλές αλλοιώσεις αν γίνεται
+            const stepDelta = ((dstKey.rootLetterIdx - srcKey.rootLetterIdx) % 7 + 7) % 7;
+            const preferredIdx = (origLetterIdx + stepDelta) % 7;
+            const prefL = LETTERS[preferredIdx];
+            let bestOct = Math.round((targetMidi - NATURAL_SEMI[prefL]) / 12) - 1;
+            let bestAlt = targetMidi - ((bestOct + 1) * 12 + NATURAL_SEMI[prefL]);
+            if (Math.abs(bestAlt) <= 1) {
+                return { letter: prefL, oct: bestOct, alter: bestAlt };
+            }
+            // Αναζήτηση εναρμονικής γραφής με μονή αλλοίωση (^ ή _), σεβόμενοι sharp/flat
+            const preferFlat = !!dstKey.preferFlats || !!preferFlats;
+            const tryList = [];
+            for (let li = 0; li < 7; li++) {
+                const L = LETTERS[li];
+                for (const alt of (preferFlat ? [-1, 1, 0] : [1, -1, 0])) {
+                    if (mod12(NATURAL_SEMI[L] + alt) === mod12(targetMidi)) {
+                        const oct = Math.round((targetMidi - NATURAL_SEMI[L] - alt) / 12) - 1;
+                        tryList.push({ letter: L, oct, alter: alt });
+                    }
+                }
+            }
+            if (tryList.length > 0) return tryList[0];
+            return { letter: prefL, oct: bestOct, alter: bestAlt };
+        }
+
+        // Keyless (K:none ή χωρίς K:): απλός χρωματικός χάρτης χωρίς οπλισμό
+        const pc = mod12(targetMidi);
+        const SHARP_MAP = [
+            ['C',0], ['C',1], ['D',0], ['D',1], ['E',0], ['F',0],
+            ['F',1], ['G',0], ['G',1], ['A',0], ['A',1], ['B',0]
+        ];
+        const FLAT_MAP = [
+            ['C',0], ['D',-1], ['D',0], ['E',-1], ['E',0], ['F',0],
+            ['G',-1], ['G',0], ['A',-1], ['A',0], ['B',-1], ['B',0]
+        ];
+        const useFlat = (preferFlats !== null) ? !!preferFlats : !!dstKey.preferFlats;
+        const [L, alt] = (useFlat ? FLAT_MAP : SHARP_MAP)[pc];
+        const oct = Math.round((targetMidi - NATURAL_SEMI[L] - alt) / 12) - 1;
+        return { letter: L, oct, alter: alt };
+    }
+
+    function transposeChordLiteral(text, shift, dstKey, accMode, preferFlats) {
+        if (!text || text.startsWith('^') || text.startsWith('_') || text.startsWith('<') || text.startsWith('>') || text.startsWith('@')) {
+            return text;
+        }
+        const getNoteFn = (typeof window !== 'undefined' && typeof window.getNote === 'function')
+            ? window.getNote
+            : null;
+        if (getNoteFn) {
+            const opts = {};
+            if (accMode === 'sharps' || accMode === 'flats') {
+                // default userSettings.accidentalMode or force
+                if (typeof window.userSettings === 'undefined' || !window.userSettings || window.userSettings.accidentalMode !== accMode) {
+                    opts.ignorePreferences = true;
+                }
+            } else {
+                opts.ignorePreferences = true;
+            }
+            if (dstKey && dstKey.keyChordName && accMode !== 'sharps' && accMode !== 'flats') {
+                opts.baseKey = dstKey.keyChordName;
+                opts.keyTranspose = 0;
+            }
+            // Υποστήριξη multi-chord strings χωρισμένων με κενό π.χ. "Am G7" (αποφεύγει λέξεις όπως "Fine", "Da Capo")
+            const chordTokenRx = /^([A-G][b#♭♯]?)(?:(?:maj|min|dim|aug|sus|add|m(?![a-z])|[0-9#b+\-°øΔ])[^\s\/]*)?(?:\/[A-G][b#♭♯]?)?$/;
+            return text.split(/(\s+)/).map(tok => {
+                if (!tok || /^\s+$/.test(tok)) return tok;
+                if (!chordTokenRx.test(tok)) return tok;
+                const cleanTok = tok.replace(/♭/g, 'b').replace(/♯/g, '#');
+                if (accMode === 'flats' || (opts.ignorePreferences && preferFlats && !dstKey?.keyChordName)) {
+                    const FLAT = (typeof NOTES_FLAT !== 'undefined') ? NOTES_FLAT : ['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'];
+                    return cleanTok.replace(/([A-G][b#]?)/g, (part) => {
+                        const p = parseNoteNamePc(part);
+                        return p === null ? part : FLAT[mod12(p + shift)];
+                    });
+                }
+                if (accMode === 'sharps') {
+                    const SHARP = (typeof NOTES !== 'undefined') ? NOTES : ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+                    return cleanTok.replace(/([A-G][b#]?)/g, (part) => {
+                        const p = parseNoteNamePc(part);
+                        return p === null ? part : SHARP[mod12(p + shift)];
+                    });
+                }
+                return getNoteFn(cleanTok, shift, opts);
+            }).join('');
+        }
+        // Fallback χωρίς utils.getNote (π.χ. standalone Node unit test)
+        const SHARP = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+        const FLAT  = ['C','Db','D','Eb','E','F','Gb','G','Ab','A','Bb','B'];
+        const scale = ((accMode === 'flats') || (accMode !== 'sharps' && dstKey && dstKey.preferFlats)) ? FLAT : SHARP;
+        return text.replace(/([A-G][b#]?)/g, (part) => {
+            const p = parseNoteNamePc(part);
+            return p === null ? part : scale[mod12(p + shift)];
+        });
+    }
+
+    window.transposeAbcScore = function (abcText, semitones, opts) {
+        if (typeof abcText !== 'string' || !abcText) return abcText;
+        const shift = parseInt(semitones, 10) || 0;
+        if (shift === 0) return abcText;
+
+        const o = opts || {};
+        const accMode = o.accidentalMode ||
+            (typeof window !== 'undefined' && typeof window.userSettings !== 'undefined' && window.userSettings && window.userSettings.accidentalMode) ||
+            'scale';
+        const songPreferFlats = resolveSongPreferFlats({
+            accidentalMode: accMode,
+            preferFlats: o.preferFlats,
+            songKey: o.songKey,
+            chordSemitones: (typeof o.chordSemitones === 'number') ? o.chordSemitones : shift
+        });
+
+        const eol = abcText.includes('\r\n') ? '\r\n' : '\n';
+        const lines = abcText.split(/\r?\n/);
+
+        // Κατάσταση ανά φωνή (voice), ξεκινώντας με default keyless
+        const defaultSrc = parseAbcKeySpec('');
+        const defaultDst = pickTargetKeySpec(defaultSrc, shift, songPreferFlats, accMode);
+        const voiceStates = new Map();
+        let headerKeyTemplate = null;
+        const cloneKeyState = (tpl) => ({
+            srcKey: { ...tpl.srcKey, letterAcc: { ...tpl.srcKey.letterAcc } },
+            dstKey: { ...tpl.dstKey, letterAcc: { ...tpl.dstKey.letterAcc } },
+            srcBarAcc: {},
+            dstBarAcc: {}
+        });
+        const getVoiceState = (vid) => {
+            if (!voiceStates.has(vid)) {
+                const tpl = headerKeyTemplate || { srcKey: defaultSrc, dstKey: defaultDst };
+                voiceStates.set(vid, cloneKeyState(tpl));
+            }
+            return voiceStates.get(vid);
+        };
+        let activeVoiceId = '1';
+        let sawHeaderK = false;
+
+        const setVoiceKey = (vs, rawKeySpec) => {
+            vs.srcKey = parseAbcKeySpec(rawKeySpec);
+            vs.dstKey = pickTargetKeySpec(vs.srcKey, shift, songPreferFlats, accMode);
+            vs.srcBarAcc = {};
+            vs.dstBarAcc = {};
+            return vs.dstKey;
+        };
+
+        const transposeNoteToken = (vs, accStr, letter, octStr) => {
+            const origUpper = letter.toUpperCase();
+            const origLetterIdx = LETTERS.indexOf(origUpper);
+            const baseOct = (letter === letter.toLowerCase()) ? 5 : 4;
+            let octDelta = 0;
+            for (const ch of (octStr || '')) {
+                if (ch === "'") octDelta++;
+                else if (ch === ',') octDelta--;
+            }
+            const origOct = baseOct + octDelta;
+            const srcAccKey = `${origUpper}:${origOct}`;
+
+            let origAlter;
+            if (accStr) {
+                origAlter = accStr === '^^' ? 2 : (accStr === '^' ? 1 : (accStr === '_' ? -1 : (accStr === '__' ? -2 : 0)));
+                vs.srcBarAcc[srcAccKey] = origAlter;
+            } else {
+                origAlter = (srcAccKey in vs.srcBarAcc) ? vs.srcBarAcc[srcAccKey] : (vs.srcKey.letterAcc[origUpper] || 0);
+            }
+
+            const origMidi = (origOct + 1) * 12 + NATURAL_SEMI[origUpper] + origAlter;
+            const targetMidi = origMidi + shift;
+            const effPreferFlat = (songPreferFlats !== null) ? songPreferFlats : vs.dstKey.preferFlats;
+            const spelled = spellMidiInTargetKey(targetMidi, origLetterIdx, vs.srcKey, vs.dstKey, effPreferFlat);
+
+            const dstAccKey = `${spelled.letter}:${spelled.oct}`;
+            const curBar = (dstAccKey in vs.dstBarAcc) ? vs.dstBarAcc[dstAccKey] : (vs.dstKey.letterAcc[spelled.letter] || 0);
+            let outAcc = '';
+            if (spelled.alter !== curBar) {
+                outAcc = accPrefixFromAlter(spelled.alter);
+                vs.dstBarAcc[dstAccKey] = spelled.alter;
+            }
+            return `${outAcc}${formatAbcPitch(spelled.letter, spelled.oct)}`;
+        };
+
+        const transposeMusicSegment = (seg) => {
+            let out = '';
+            let i = 0;
+            const n = seg.length;
+            const vs = () => getVoiceState(activeVoiceId);
+
+            while (i < n) {
+                const ch = seg[i];
+
+                // Ενδογραμμικό σχόλιο %
+                if (ch === '%') {
+                    out += seg.slice(i);
+                    break;
+                }
+
+                // Συγχορδία / Κείμενο "..."
+                if (ch === '"') {
+                    let j = i + 1;
+                    while (j < n && seg[j] !== '"') {
+                        if (seg[j] === '\\' && j + 1 < n) j++;
+                        j++;
+                    }
+                    if (j < n) {
+                        const inner = seg.slice(i + 1, j);
+                        const cur = vs();
+                        const effPreferFlat = (songPreferFlats !== null) ? songPreferFlats : cur.dstKey.preferFlats;
+                        out += '"' + transposeChordLiteral(inner, shift, cur.dstKey, accMode, effPreferFlat) + '"';
+                        i = j + 1;
+                        continue;
+                    }
+                }
+
+                // Διακόσμηση !...! ή +...+
+                if (ch === '!' || ch === '+') {
+                    const endIdx = seg.indexOf(ch, i + 1);
+                    if (endIdx !== -1) {
+                        out += seg.slice(i, endIdx + 1);
+                        i = endIdx + 1;
+                        continue;
+                    }
+                }
+
+                // Inline πεδίο [K:...], [V:...], [M:...], κ.λπ.
+                if (ch === '[') {
+                    const closeIdx = seg.indexOf(']', i + 1);
+                    if (closeIdx !== -1) {
+                        const inside = seg.slice(i + 1, closeIdx);
+                        const fieldMatch = inside.match(/^([A-Za-z]):([\s\S]*)$/);
+                        if (fieldMatch) {
+                            const fName = fieldMatch[1];
+                            const fVal = fieldMatch[2];
+                            if (fName === 'K') {
+                                const dst = setVoiceKey(vs(), fVal);
+                                out += `[K:${dst.text}]`;
+                            } else if (fName === 'V') {
+                                activeVoiceId = (fVal.trim().split(/\s+/)[0] || '1');
+                                out += `[V:${fVal}]`;
+                            } else {
+                                out += seg.slice(i, closeIdx + 1);
+                            }
+                            i = closeIdx + 1;
+                            continue;
+                        }
+                    }
+                }
+
+                // Διαστολή | (μηδενίζει τυχαίες αλλοιώσεις μέτρου)
+                if (ch === '|') {
+                    const cur = vs();
+                    cur.srcBarAcc = {};
+                    cur.dstBarAcc = {};
+                    out += ch;
+                    i++;
+                    continue;
+                }
+
+                // Νότα ABC: προαιρετική αλλοίωση (^^, ^, __, _, =) + [A-Ga-g] + [,']*
+                const rest = seg.slice(i);
+                const noteMatch = rest.match(/^(\^\^|\^|__|_|=)?([A-Ga-g])([,']*)/);
+                if (noteMatch) {
+                    out += transposeNoteToken(vs(), noteMatch[1] || '', noteMatch[2], noteMatch[3] || '');
+                    i += noteMatch[0].length;
+                    continue;
+                }
+
+                // Οτιδήποτε άλλο (παύσεις z/Z/x/X, διάρκειες 2, /2, 3/2, αγκύλες [ ], ζευγάρια { }, (3, κενά)
+                out += ch;
+                i++;
+            }
+            return out;
+        };
+
+        const outLines = lines.map((line) => {
+            const trimStart = line.trimStart();
+            if (!trimStart) return line;
+            if (trimStart.startsWith('%')) return line;
+
+            // Γραμμή K:
+            const kMatch = line.match(/^(\s*K\s*:)(.*)$/i);
+            if (kMatch) {
+                sawHeaderK = true;
+                const val = kMatch[2];
+                // Αν το K: έχει % σχόλιο στο τέλος, διατήρησέ το
+                const commentIdx = val.indexOf('%');
+                const spec = commentIdx !== -1 ? val.slice(0, commentIdx) : val;
+                const comment = commentIdx !== -1 ? val.slice(commentIdx) : '';
+                const curVs = getVoiceState(activeVoiceId);
+                const dst = setVoiceKey(curVs, spec);
+                if (!headerKeyTemplate) {
+                    headerKeyTemplate = cloneKeyState(curVs);
+                }
+                return `${kMatch[1]}${spec.startsWith(' ') && !dst.text.startsWith(' ') ? ' ' : ''}${dst.text}${comment}`;
+            }
+
+            // Γραμμή V:
+            const vMatch = line.match(/^\s*V\s*:\s*([^\s%]+)/i);
+            if (vMatch) {
+                activeVoiceId = vMatch[1];
+                if (sawHeaderK && !voiceStates.has(activeVoiceId)) {
+                    const tpl = headerKeyTemplate || voiceStates.values().next().value;
+                    if (tpl) voiceStates.set(activeVoiceId, cloneKeyState(tpl));
+                }
+                return line;
+            }
+
+            // Λοιπές γραμμές κεφαλίδας / στίχων (X:, T:, M:, L:, Q:, C:, P:, w:, W:, H:, N:, κ.λπ.)
+            if (/^\s*[A-Za-z+]\s*:/.test(line)) {
+                return line;
+            }
+
+            return transposeMusicSegment(line);
+        });
+
+        return outLines.join(eol);
+    };
+})();
+
+window.prepareAbcRender = function (abcText, semitones, opts) {
+    const shift = parseInt(semitones, 10) || 0;
+    if (!shift || typeof abcText !== 'string' || !abcText) {
+        return { text: abcText, visualTranspose: 0 };
+    }
+    try {
+        const transposed = window.transposeAbcScore(abcText, shift, opts);
+        if (typeof transposed === 'string' && transposed.trim().length > 0) {
+            return { text: transposed, visualTranspose: 0 };
+        }
+    } catch (err) {
+        if (typeof console !== 'undefined' && console.warn) {
+            console.warn('[ABC] Safe transpose fallback to visualTranspose:', err);
+        }
+    }
+    return { text: abcText, visualTranspose: shift };
+};
+
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
         isPersonalOwnedSong: window.isPersonalOwnedSong,
@@ -1159,6 +1767,8 @@ if (typeof module !== 'undefined' && module.exports) {
         parseMnotesTab: window.parseMnotesTab,
         setMnotesTab: window.setMnotesTab,
         normalizeDbGroupId: window.normalizeDbGroupId,
-        applyLibraryScope: window.applyLibraryScope
+        applyLibraryScope: window.applyLibraryScope,
+        transposeAbcScore: window.transposeAbcScore,
+        prepareAbcRender: window.prepareAbcRender
     };
 }

@@ -536,8 +536,26 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
             return;
         }
 
+        const curSong = (typeof currentSongId !== 'undefined' && currentSongId && typeof library !== 'undefined' && Array.isArray(library))
+            ? library.find(x => x && x.id === currentSongId)
+            : null;
+        const metaAtt = visualsMod._activeDocMeta && visualsMod._activeDocMeta.attObj;
+        let savedVt = (metaAtt && metaAtt.transpose !== undefined) ? (parseInt(metaAtt.transpose, 10) || 0) : 0;
+        if ((!metaAtt || metaAtt.transpose === undefined) && curSong && Array.isArray(curSong.attachments)) {
+            const mId = metaAtt && (metaAtt.asset_id || metaAtt.id);
+            const mUrl = (visualsMod._activeDocMeta && visualsMod._activeDocMeta.url) || (metaAtt && metaAtt.url) || '';
+            const liveAtt = curSong.attachments.find(a => a && ((mId && (String(a.asset_id || '') === String(mId) || String(a.id || '') === String(mId))) || (mUrl && a.url === mUrl)));
+            if (liveAtt && liveAtt.transpose !== undefined) savedVt = parseInt(liveAtt.transpose, 10) || 0;
+        }
+        const stageVt = (typeof state !== 'undefined' && state) ? ((state.t || 0) - (state.c || 0)) : 0;
+        const totalVt = savedVt + stageVt;
+        const prep = (typeof window.prepareAbcRender === 'function')
+            ? window.prepareAbcRender(abcText, totalVt, { songKey: curSong ? (curSong.key || '') : '', chordSemitones: stageVt })
+            : { text: abcText, visualTranspose: totalVt || 0 };
+        const renderAbcText = prep.text;
+
         if (typeof ABCJS === 'undefined') {
-            pagesEl.innerHTML = `<div class="stage-abc-page" data-page="1"><pre style="white-space:pre-wrap; font-family:monospace;">${abcText}</pre></div>`;
+            pagesEl.innerHTML = `<div class="stage-abc-page" data-page="1"><pre style="white-space:pre-wrap; font-family:monospace;">${renderAbcText}</pre></div>`;
             visualsMod.abcTotalPages = 1;
             visualsMod.renderAbcPage(1);
             if (restoreOpts && Number(restoreOpts.restoreScrollTop) > 0) {
@@ -547,7 +565,6 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
             return;
         }
 
-        const vt = (typeof state !== 'undefined' && state) ? ((state.t || 0) - (state.c || 0)) : 0;
         const staffW = Math.max(220, paperW - 40);
         const renderOptions = {
             responsive: 'resize',
@@ -555,11 +572,11 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
             paddingright: 0,
             add_classes: true,
             oneSvgPerLine: true,
-            staffwidth: staffW,
-            visualTranspose: vt
+            staffwidth: staffW
         };
+        if (prep.visualTranspose) renderOptions.visualTranspose = prep.visualTranspose;
         const tabInfo = (typeof window.parseMnotesTab === 'function')
-            ? window.parseMnotesTab(abcText)
+            ? window.parseMnotesTab(renderAbcText)
             : { enabled: false };
         if (tabInfo.enabled && tabInfo.tuning) {
             renderOptions.tablature = [{
@@ -575,7 +592,7 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
         pagesEl.innerHTML = '';
         pagesEl.appendChild(staging);
 
-        ABCJS.renderAbc(staging.id, abcText, renderOptions);
+        ABCJS.renderAbc(staging.id, renderAbcText, renderOptions);
         staging.querySelectorAll('.abcjs-tab-staff .abcjs-clef').forEach(clef => {
             clef.style.display = 'none';
         });

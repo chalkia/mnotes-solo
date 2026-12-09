@@ -60,8 +60,8 @@
             "solo"
           ],
           "text": {
-            "el": "Οι ρυθμοί στη Σκηνή αναπαράγουν πλέον το πραγματικό τους kit (π.χ. eastern-real-v1 ή δικό σας kit) με τις σωστές ρυθμίσεις ήχου/τονισμού και offline cache, ενώ η προβολή PDF/παρτιτούρας/εικόνας κλείνει καθαρά στην αλλαγή τραγουδιού και επανέρχεται ακριβώς (ίδια σελίδα, κύλιση, μισή/πλήρης οθόνη, αιωρούμενο ή ελαχιστοποιημένη γραμμή) όταν γυρίζεις στο τραγούδι, με άνετη αλλαγή σελίδας σε PDF & ABC και πάτημα επαναφοράς από την ελαχιστοποιημένη γραμμή.",
-            "en": "Stage rhythms now play their selected kit (including eastern-real-v1 and custom kits) with saved voice settings, accents, and offline caching; full/half/floating score, PDF, and image views close cleanly on song change and restore at your exact page, scroll, layout, minimized bar, or closed state when you return, with large PDF/ABC page controls and a tap-to-restore slim minimize bar."
+            "el": "Οι ρυθμοί στη Σκηνή αναπαράγουν πλέον το πραγματικό τους kit (π.χ. eastern-real-v1 ή δικό σας kit) με τις σωστές ρυθμίσεις ήχου/τονισμού και offline cache, η προβολή PDF/παρτιτούρας/εικόνας κλείνει καθαρά στην αλλαγή τραγουδιού και επανέρχεται ακριβώς (ίδια σελίδα, κύλιση, μισή/πλήρης οθόνη, αιωρούμενο ή ελαχιστοποιημένη γραμμή) όταν γυρίζεις στο τραγούδι, ενώ η μετατόπιση παρτιτούρας ABC ενημερώνει σωστά τον οπλισμό, τις τυχαίες αλλοιώσεις & αποθηκεύεται μαζί με το τραγούδι σε συγχρονισμό με τις συγχορδίες.",
+            "en": "Stage rhythms now play their selected kit (including eastern-real-v1 and custom kits) with saved voice settings, accents, and offline caching; full/half/floating score, PDF, and image views close cleanly on song change and restore at your exact page, scroll, layout, minimized bar, or closed state when you return; and ABC score transposition now updates key signatures and accidentals accurately and saves together with your song's key."
           }
         },
         {

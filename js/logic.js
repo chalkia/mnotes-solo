@@ -1642,6 +1642,31 @@ async function saveSong(manualSongData = null) {
 
         existingSong = library.find(x => x.id === internalId);
         const preservedConductorNotes = existingSong ? (existingSong.conductorNotes || "") : "";
+        let nextAttachments = (existingSong && Array.isArray(existingSong.attachments))
+            ? existingSong.attachments.map(a => (a && typeof a === 'object') ? { ...a } : a)
+            : [];
+        const pendingScoreTr = (window.mNotes && window.mNotes.ui && window.mNotes.ui.editor && window.mNotes.ui.editor._pendingScoreTranspose)
+            ? window.mNotes.ui.editor._pendingScoreTranspose
+            : null;
+        if (pendingScoreTr && String(pendingScoreTr.songId) === String(internalId)) {
+            const deltaSt = parseInt(pendingScoreTr.delta, 10) || 0;
+            if (deltaSt !== 0) {
+                nextAttachments = nextAttachments.map(att => {
+                    if (!att || typeof att !== 'object') return att;
+                    const isAbc = (typeof isAbcAttachment === 'function')
+                        ? isAbcAttachment(att)
+                        : Boolean(att.category === 'score' || att.file_type === 'score');
+                    if (!isAbc) return att;
+                    let sum = (parseInt(att.transpose, 10) || 0) + deltaSt;
+                    while (sum > 11) sum -= 12;
+                    while (sum < -11) sum += 12;
+                    const updated = { ...att };
+                    if (sum === 0) delete updated.transpose;
+                    else updated.transpose = sum;
+                    return updated;
+                });
+            }
+        }
 
         songData = {
             id: internalId,
@@ -1658,7 +1683,7 @@ async function saveSong(manualSongData = null) {
             capo_print: false,
             tags: tagsArray,
             recordings: existingSong ? (existingSong.recordings || []) : [],
-            attachments: existingSong ? (existingSong.attachments || []) : [],
+            attachments: nextAttachments,
             rhythms: existingSong ? (existingSong.rhythms || []) : [],
             rhythm: existingSong ? (existingSong.rhythm || { bpm: 100 }) : { bpm: 100 },
             is_clone: existingSong ? !!existingSong.is_clone : false,

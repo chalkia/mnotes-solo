@@ -138,6 +138,14 @@ window.mNotes.ui.editor = window.mNotes.ui.editor || {};
                 let draft = null;
                 try { if (savedDraftStr) draft = JSON.parse(savedDraftStr); } catch(e){}
 
+                if (draft && draft.pendingScoreTranspose && String(draft.pendingScoreTranspose.songId) === String(s.id)) {
+                    editor._pendingScoreTranspose = draft.pendingScoreTranspose;
+                } else if (!draft && netTranspose !== 0) {
+                    editor._pendingScoreTranspose = { songId: s.id, delta: netTranspose };
+                } else {
+                    editor._pendingScoreTranspose = null;
+                }
+
                 document.getElementById('inpTitle').value = draft ? draft.title : (s.title || ""); 
                 document.getElementById('inpArtist').value = draft ? draft.artist : (s.artist || ""); 
                 document.getElementById('inpVideo').value = draft ? draft.video : (s.video || ""); 
@@ -176,6 +184,7 @@ window.mNotes.ui.editor = window.mNotes.ui.editor || {};
 
     editor.exit = function() { 
         editor._pendingScoreInsert = null;
+        editor._pendingScoreTranspose = null;
         if (typeof saveAppState === 'function') saveAppState(currentGroupId, 'player');
         localStorage.setItem('mnotes_view_state', 'player');
         localStorage.removeItem('mnotes_draft_' + currentSongId);
@@ -244,6 +253,7 @@ window.mNotes.ui.editor = window.mNotes.ui.editor || {};
         }
         
         currentSongId = null; 
+        editor._pendingScoreTranspose = null;
         // ⚠️ ΜΟΝΟ πεδία φόρμας. Το #inpBodyBackdrop έχει ΚΙ ΑΥΤΟ class="inp" αλλά
         // είναι <div>: το e.value = "" δεν το αδειάζει, μένει στην οθόνη το
         // κείμενο του προηγούμενου τραγουδιού ενώ το textarea είναι κενό.
@@ -367,7 +377,10 @@ window.mNotes.ui.editor = window.mNotes.ui.editor || {};
             inter: document.getElementById('inpInter')?.value || "",
             notes: document.getElementById('inpPersonalNotes')?.value || "",
             capo: document.getElementById('inpCapo')?.value || "",
-            capo_print: false
+            capo_print: false,
+            pendingScoreTranspose: (editor._pendingScoreTranspose && String(editor._pendingScoreTranspose.songId) === String(currentSongId))
+                ? editor._pendingScoreTranspose
+                : null
         };
         
         localStorage.setItem('mnotes_draft_' + currentSongId, JSON.stringify(draft));

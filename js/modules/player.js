@@ -741,13 +741,16 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
                 const dispName = escHtml(String(matched.name || scoreName || 'ABC').replace(/\.abc$/i, ''));
                 const safeUrl = String(matched.url || '').replace(/'/g, "\\'");
                 const safeTitle = String(matched.name || scoreName || 'ABC').replace(/'/g, "\\'");
-                finalHtml = `<button type="button" class="stage-inline-abc stage-inline-abc-link" onclick="if(typeof showScoreInLayer==='function') showScoreInLayer('${safeUrl}','${safeTitle}',{category:'score'})"><i class="fas fa-music"></i> <span>${dispName}</span></button>`;
+                const safeAttId = String(matched.asset_id || matched.id || scoreId || '').replace(/'/g, "\\'");
+                const savedTr = parseInt(matched.transpose, 10) || 0;
+                finalHtml = `<button type="button" class="stage-inline-abc stage-inline-abc-link" onclick="if(typeof showScoreInLayer==='function') showScoreInLayer('${safeUrl}','${safeTitle}',{id:'${safeAttId}',asset_id:'${safeAttId}',name:'${safeTitle}',url:'${safeUrl}',category:'score',transpose:${savedTr}})"><i class="fas fa-music"></i> <span>${dispName}</span></button>`;
             } else {
                 const dispName = escHtml(String(matched.name || scoreName || 'ABC').replace(/\.abc$/i, ''));
                 const safeUrl = escHtml(matched.url || '');
                 const safeId = escHtml(matched.asset_id || matched.id || scoreId || '');
+                const savedTr = parseInt(matched.transpose, 10) || 0;
                 const inlineAttr = matched.content ? ` data-abc-inline="${escHtml(matched.content)}"` : '';
-                finalHtml = `<div class="stage-inline-abc is-clickable" data-abc-url="${safeUrl}" data-abc-id="${safeId}" data-abc-title="${dispName}"${inlineAttr} title="${escHtml(typeof t === 'function' ? t('title_tap_maximize', 'Πάτησε για μεγιστοποίηση') : 'Πάτησε για μεγιστοποίηση')}"><div class="stage-inline-abc-title"><span class="stage-inline-abc-title-main"><i class="fas fa-music"></i> <span>${dispName}</span></span><span class="stage-inline-abc-expand" aria-hidden="true"><i class="fas fa-expand"></i></span></div><div class="stage-inline-abc-paper"></div></div>`;
+                finalHtml = `<div class="stage-inline-abc is-clickable" data-abc-url="${safeUrl}" data-abc-id="${safeId}" data-abc-title="${dispName}" data-abc-transpose="${savedTr}"${inlineAttr} title="${escHtml(typeof t === 'function' ? t('title_tap_maximize', 'Πάτησε για μεγιστοποίηση') : 'Πάτησε για μεγιστοποίηση')}"><div class="stage-inline-abc-title"><span class="stage-inline-abc-title-main"><i class="fas fa-music"></i> <span>${dispName}</span></span><span class="stage-inline-abc-expand" aria-hidden="true"><i class="fas fa-expand"></i></span></div><div class="stage-inline-abc-paper"></div></div>`;
             }
 
             const placeholderId = `___SCORE_${markupCounter++}___`;
@@ -994,10 +997,31 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
         });
     };
     window.clearInlineAbcCache = player.clearInlineAbcCache;
-    function paintInlineAbc(paper, el, container, abcText, vt) {
+    function getStageAbcTransposeParams(el) {
+        const savedVt = el ? (parseInt(el.getAttribute('data-abc-transpose'), 10) || 0) : 0;
+        const stageVt = (typeof state !== 'undefined' && state) ? ((state.t || 0) - (state.c || 0)) : 0;
+        const curSong = (typeof currentSongId !== 'undefined' && currentSongId && typeof library !== 'undefined' && Array.isArray(library))
+            ? library.find(x => x && x.id === currentSongId)
+            : null;
+        return {
+            savedVt,
+            stageVt,
+            totalVt: savedVt + stageVt,
+            songKey: curSong ? (curSong.key || '') : ''
+        };
+    }
+
+    function paintInlineAbc(paper, el, container, abcText, vtInput) {
         if (!paper || !document.body.contains(paper)) return;
+        const tp = (typeof vtInput === 'object' && vtInput !== null)
+            ? vtInput
+            : { totalVt: parseInt(vtInput, 10) || 0, stageVt: parseInt(vtInput, 10) || 0, songKey: '' };
+        const prep = (typeof window.prepareAbcRender === 'function')
+            ? window.prepareAbcRender(abcText, tp.totalVt, { songKey: tp.songKey, chordSemitones: tp.stageVt })
+            : { text: abcText, visualTranspose: tp.totalVt || 0 };
+        const renderText = prep.text;
         if (typeof ABCJS === 'undefined') {
-            paper.textContent = abcText;
+            paper.textContent = renderText;
             return;
         }
         const cw = Math.floor(paper.clientWidth || el.clientWidth || container.clientWidth || 320);
@@ -1007,11 +1031,11 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
             paddingleft: 2,
             paddingright: 6,
             add_classes: true,
-            staffwidth: staffW,
-            visualTranspose: vt
+            staffwidth: staffW
         };
+        if (prep.visualTranspose) renderOptions.visualTranspose = prep.visualTranspose;
         const tabInfo = (typeof window.parseMnotesTab === 'function')
-            ? window.parseMnotesTab(abcText)
+            ? window.parseMnotesTab(renderText)
             : { enabled: false };
         if (tabInfo.enabled && tabInfo.tuning) {
             renderOptions.tablature = [{
@@ -1019,7 +1043,7 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
                 tuning: tabInfo.tuning
             }];
         }
-        ABCJS.renderAbc(paper.id, abcText, renderOptions);
+        ABCJS.renderAbc(paper.id, renderText, renderOptions);
         paper.dataset.renderedWidth = String(cw);
         paper.querySelectorAll('.abcjs-tab-staff .abcjs-clef').forEach(clef => {
             clef.style.display = 'none';
@@ -1030,7 +1054,6 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
         if (!container || typeof container.querySelectorAll !== 'function') return;
         const nodes = container.querySelectorAll('.stage-inline-abc[data-abc-url], .stage-inline-abc[data-abc-inline]');
         if (!nodes.length) return;
-        const vt = (typeof state !== 'undefined' && state) ? ((state.t || 0) - (state.c || 0)) : 0;
 
         nodes.forEach((el, idx) => {
             const paper = el.querySelector('.stage-inline-abc-paper');
@@ -1040,12 +1063,13 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
             const url = el.getAttribute('data-abc-url') || '';
             const title = el.getAttribute('data-abc-title') || 'Score';
             const abcId = el.getAttribute('data-abc-id') || '';
+            const savedTr = parseInt(el.getAttribute('data-abc-transpose'), 10) || 0;
 
             let loadedAbc = '';
             const renderCurrent = (abcText) => {
                 loadedAbc = abcText;
                 el._loadedAbcText = abcText;
-                requestAnimationFrame(() => paintInlineAbc(paper, el, container, abcText, vt));
+                requestAnimationFrame(() => paintInlineAbc(paper, el, container, abcText, getStageAbcTransposeParams(el)));
             };
 
             if (!el._clickBound) {
@@ -1059,6 +1083,7 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
                             name: title,
                             url,
                             category: 'score',
+                            transpose: parseInt(el.getAttribute('data-abc-transpose'), 10) || savedTr,
                             content: loadedAbc || inlineText || ''
                         });
                     }
@@ -1076,8 +1101,7 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
                         lastW = nw;
                         clearTimeout(resizeTimer);
                         resizeTimer = setTimeout(() => {
-                            const curVt = (typeof state !== 'undefined' && state) ? ((state.t || 0) - (state.c || 0)) : 0;
-                            paintInlineAbc(paper, el, container, el._loadedAbcText, curVt);
+                            paintInlineAbc(paper, el, container, el._loadedAbcText, getStageAbcTransposeParams(el));
                         }, 60);
                     }
                 });
