@@ -6680,6 +6680,7 @@ body.play-mode #compactBarTwinWarn {
     padding: 4px 8px;
     min-height: 44px;
     border-bottom: none;
+    cursor: pointer;
 }
 .floating-window.is-minimized .fw-body,
 .floating-window.is-minimized .fw-resizer {

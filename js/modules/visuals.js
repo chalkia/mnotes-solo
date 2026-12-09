@@ -14,6 +14,7 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
 
     visualsMod._savedScrollTop = 0;
     visualsMod._activeDocName = '';
+    visualsMod._activeDocMeta = null;
     visualsMod.currentAbcPage = 1;
     visualsMod.abcTotalPages = 0;
     visualsMod._abcSource = null;
@@ -75,11 +76,12 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
         }
     };
 
-    visualsMod.openLayer = function(contentHtml, titleText) {
+    visualsMod.openLayer = function(contentHtml, titleText, docMeta) {
         const sc = document.getElementById('scroll-container');
         if (sc && !window.isVisualLayerOpen) {
             visualsMod._savedScrollTop = sc.scrollTop || 0;
         }
+        visualsMod._activeDocMeta = (docMeta && typeof docMeta === 'object') ? docMeta : null;
 
         if (typeof isMobileView === 'function' && isMobileView() && typeof window.switchMobileTab === 'function') {
             window.switchMobileTab('stage');
@@ -136,6 +138,11 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
     };
 
     visualsMod.closeLayer = function() {
+        const wasOpen = !!window.isVisualLayerOpen;
+        const activeMeta = visualsMod._activeDocMeta;
+        visualsMod._activeDocMeta = null;
+        const skipAutoMin = !!window._fwSkipMinimizeOnVisualClose;
+
         zoomStep = 0;   // επόμενη εικόνα ξεκάζει πάντα στο 100%
         visualsMod._clearBodyOverlays();
         visualsMod.setActiveDocUrl(null);
@@ -168,18 +175,39 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
             });
         }
         // Επανέφερε όσα .floating-window είχαν κρυφτεί προσωρινά κατά τη μεγιστοποίηση (αν είμαστε ακόμα στη Σκηνή)
+        // και κράτησε το αρχείο που έκλεισε από ολόκληρη/μισή οθόνη σε ελαχιστοποιημένη γραμμή (432)
         const ed = document.getElementById('view-editor');
         const isEd = !!(ed && ed.classList.contains('active-view'));
+        const activeKey = activeMeta ? (activeMeta.url || activeMeta.attObj?.id || activeMeta.attObj?.asset_id || activeMeta.name || '') : '';
+        const activeViewerId = (activeKey && typeof FloatingTools !== 'undefined' && typeof FloatingTools.getIdFromUrl === 'function')
+            ? FloatingTools.getIdFromUrl(activeKey)
+            : null;
+        let activeRestored = false;
+
         document.querySelectorAll('.floating-window[data-hidden-by-visual-layer="1"]').forEach(fw => {
             delete fw.dataset.hiddenByVisualLayer;
             if (!isEd) {
                 fw.style.display = 'flex';
+                if (fw.id === activeViewerId) activeRestored = true;
                 if (typeof FloatingTools !== 'undefined') {
+                    if (fw.id === activeViewerId && wasOpen && !skipAutoMin && typeof FloatingTools.setMinimized === 'function') {
+                        FloatingTools.setMinimized(fw.id, true, { skipSave: true });
+                    } else if (typeof FloatingTools.refreshContent === 'function') {
+                        FloatingTools.refreshContent(fw.id);
+                    }
                     if (typeof FloatingTools.bringToFront === 'function') FloatingTools.bringToFront(fw.id);
-                    if (typeof FloatingTools.refreshContent === 'function') FloatingTools.refreshContent(fw.id);
                 }
             }
         });
+
+        if (wasOpen && !isEd && !skipAutoMin && !activeRestored && activeMeta && activeMeta.kind && activeMeta.kind !== 'unknown' &&
+            typeof FloatingTools !== 'undefined' && typeof FloatingTools.loadContent === 'function') {
+            const typeArg = activeMeta.kind === 'abc' ? 'score' : activeMeta.kind;
+            FloatingTools.loadContent(activeMeta.url, typeArg, activeMeta.name, activeMeta.attObj, {
+                userInitiated: true,
+                startMinimized: true
+            });
+        }
     };
 
     /* Ανάγνωση παρτιτούρας στη σκηνή.
@@ -225,22 +253,28 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
         }, { passive: true });
     }
 
-    function renderImageInLayer(url, name, activeUrl) {
+    function renderImageInLayer(url, name, activeUrl, attObj) {
         zoomStep = 0;
-        visualsMod.openLayer(`<img id="stageSheetImage" src="${url}" style="width:100%; max-width:100%; height:auto; display:block; border-radius:4px; box-shadow:0 0 30px rgba(0,0,0,0.5);" alt="${name}">`, name);
-        visualsMod.setActiveDocUrl(activeUrl || url);
+        const origUrl = activeUrl || url;
+        visualsMod.openLayer(`<img id="stageSheetImage" src="${url}" style="width:100%; max-width:100%; height:auto; display:block; border-radius:4px; box-shadow:0 0 30px rgba(0,0,0,0.5);" alt="${name}">`, name, {
+            url: origUrl,
+            kind: 'image',
+            name: name || 'Image',
+            attObj: (attObj && typeof attObj === 'object') ? attObj : { url: origUrl, name: name || 'Image', file_type: 'image' }
+        });
+        visualsMod.setActiveDocUrl(origUrl);
     }
 
-    visualsMod.showImage = function(url, name) {
+    visualsMod.showImage = function(url, name, attObj) {
         if (typeof window.resolveAttachmentUrl === 'function') {
             Promise.resolve(window.resolveAttachmentUrl(url, name)).then(resolved => {
                 if (!resolved) return;
-                renderImageInLayer(resolved.url, name, url);
+                renderImageInLayer(resolved.url, name, url, attObj);
                 setupStageImageZoom();
             });
             return;
         }
-        renderImageInLayer(url, name, url);
+        renderImageInLayer(url, name, url, attObj);
         setupStageImageZoom();
     };
 
@@ -471,7 +505,12 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
                 <div id="stage-abc-paper">
                     <div id="stage-abc-pages"></div>
                 </div>
-            `, name || 'ABC');
+            `, name || 'ABC', {
+                url: url || '',
+                kind: 'abc',
+                name: name || 'ABC',
+                attObj: probe
+            });
             visualsMod._mountBodyPager('abc', 'window.prevScorePage', 'window.nextScorePage');
             visualsMod.setActiveDocUrl(url);
 
@@ -524,15 +563,15 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
         }
     };
 
-    visualsMod._openPdfWithResolve = function(url, name) {
+    visualsMod._openPdfWithResolve = function(url, name, attObj) {
         if (typeof window.resolveAttachmentUrl === 'function') {
             Promise.resolve(window.resolveAttachmentUrl(url, name)).then(resolved => {
                 if (!resolved) return;
-                visualsMod._openPdfDocument(resolved.url, name, url);
+                visualsMod._openPdfDocument(resolved.url, name, url, attObj);
             });
             return;
         }
-        visualsMod._openPdfDocument(url, name, url);
+        visualsMod._openPdfDocument(url, name, url, attObj);
     };
 
     visualsMod.openAttachment = async function(url, name, attObj) {
@@ -543,9 +582,9 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
         if (kind === 'abc') {
             visualsMod.showScore(url, name, probe);
         } else if (kind === 'image') {
-            visualsMod.showImage(url, name);
+            visualsMod.showImage(url, name, probe);
         } else if (kind === 'pdf') {
-            visualsMod._openPdfWithResolve(url, name);
+            visualsMod._openPdfWithResolve(url, name, probe);
         } else {
             visualsMod.showUnsupported(url, name);
         }
@@ -554,22 +593,22 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
     visualsMod.showPdf = function(url, name, attObj) {
         const probe = (attObj && typeof attObj === 'object') ? Object.assign({ url, name }, attObj) : { url, name };
         const syncKind = (typeof window.getAttachmentKind === 'function') ? window.getAttachmentKind(probe) : 'unknown';
-        if (syncKind === 'image') { visualsMod.showImage(url, name); return; }
+        if (syncKind === 'image') { visualsMod.showImage(url, name, probe); return; }
         if (syncKind === 'abc') { visualsMod.showScore(url, name, probe); return; }
         if (syncKind === 'pdf' || typeof window.detectAttachmentKind !== 'function') {
-            visualsMod._openPdfWithResolve(url, name);
+            visualsMod._openPdfWithResolve(url, name, probe);
             return;
         }
         visualsMod.openLayer('<div class="stage-unsupported"><i class="fas fa-spinner fa-spin fa-2x"></i></div>');
         window.detectAttachmentKind(probe).then(resolved => {
-            if (resolved === 'image') visualsMod.showImage(url, name);
+            if (resolved === 'image') visualsMod.showImage(url, name, probe);
             else if (resolved === 'abc') visualsMod.showScore(url, name, probe);
-            else if (resolved === 'pdf') visualsMod._openPdfWithResolve(url, name);
+            else if (resolved === 'pdf') visualsMod._openPdfWithResolve(url, name, probe);
             else visualsMod.showUnsupported(url, name);
         }).catch(() => visualsMod.showUnsupported(url, name));
     };
 
-    visualsMod._openPdfDocument = function(url, name, activeUrl) {
+    visualsMod._openPdfDocument = function(url, name, activeUrl, attObj) {
         if (typeof pdfjsLib === 'undefined') {
             if (typeof showToast !== 'undefined') showToast(t('msg_pdfjs_not_loaded', 'Η βιβλιοθήκη PDF.js δεν φορτώθηκε.'), 'error');
             return;
@@ -581,12 +620,18 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
            αναντιστοιχία ρίχνει το pdf.js με ασαφές σφάλμα. (07/09/2026) */
         pdfjsLib.GlobalWorkerOptions.workerSrc = 'libs/pdf.worker.min.js';
 
+        const origUrl = activeUrl || url || '';
         zoomStep = 0;
         visualsMod.openLayer(`
             <div id="stage-pdf-container" style="position:relative; width:100%; min-height:100%; display:flex; justify-content:center; align-items:flex-start;">
                 <canvas id="stage-pdf-canvas" style="width:100%; max-width:100%; height:auto; display:block; border-radius:4px; box-shadow:0 0 30px rgba(0,0,0,0.5);"></canvas>
             </div>
-        `, name || 'PDF');
+        `, name || 'PDF', {
+            url: origUrl,
+            kind: 'pdf',
+            name: name || 'PDF',
+            attObj: (attObj && typeof attObj === 'object') ? attObj : { url: origUrl, name: name || 'PDF', file_type: 'pdf' }
+        });
         visualsMod._mountBodyPager('pdf', 'window.prevPdfPage', 'window.nextPdfPage');
         visualsMod.setActiveDocUrl(activeUrl || url);
 

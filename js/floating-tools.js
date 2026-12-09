@@ -194,12 +194,18 @@ const FloatingTools = {
         const effectiveKey = url || (probe.id || probe.asset_id || customTitle || 'abc');
         const viewerId = this.getIdFromUrl(effectiveKey);
         const userInitiated = !!(opts && opts.userInitiated);
+        const startMinimized = !!(opts && opts.startMinimized);
 
-        if (userInitiated && typeof window !== 'undefined' && (window.isVisualLayerOpen || document.getElementById('stageVisualLayer')?.style.display === 'flex') && typeof window.closeVisualLayer === 'function') {
+        if (userInitiated && !startMinimized && typeof window !== 'undefined' && (window.isVisualLayerOpen || document.getElementById('stageVisualLayer')?.style.display === 'flex') && typeof window.closeVisualLayer === 'function') {
             document.querySelectorAll('.floating-window[data-hidden-by-visual-layer="1"]').forEach(fw => {
                 if (fw.id === viewerId) delete fw.dataset.hiddenByVisualLayer;
             });
-            window.closeVisualLayer();
+            window._fwSkipMinimizeOnVisualClose = true;
+            try {
+                window.closeVisualLayer();
+            } finally {
+                window._fwSkipMinimizeOnVisualClose = false;
+            }
         }
 
         // Αν υπάρχει ήδη, απλά εμφάνισέ το και φέρτο μπροστά
@@ -209,12 +215,14 @@ const FloatingTools = {
             if (inst.el.style.display === 'none') {
                 inst.el.style.display = 'flex';
             }
-            if (inst.isMinimized) {
-                this.toggleMinimize(viewerId);
+            if (startMinimized) {
+                this.setMinimized(viewerId, true, { skipSave: true });
+            } else if (inst.isMinimized) {
+                this.setMinimized(viewerId, false);
             }
             this.clampToViewport(viewerId);
             this.bringToFront(viewerId);
-            this.refreshContent(viewerId);
+            if (!inst.isMinimized) this.refreshContent(viewerId);
             return;
         }
 
@@ -293,7 +301,10 @@ const FloatingTools = {
 
         // Εφαρμογή σωσμένου layout ΠΡΙΝ τη φόρτωση περιεχομένου, ώστε να έχουμε τις σωστές διαστάσεις
         if (url) {
-            this.applySavedLayout(viewerId, url, { forceExpanded: userInitiated });
+            this.applySavedLayout(viewerId, url, { forceExpanded: userInitiated && !startMinimized, forceMinimized: startMinimized });
+        }
+        if (startMinimized && !this.instances[viewerId].isMinimized) {
+            this.setMinimized(viewerId, true, { skipSave: true });
         }
         this.clampToViewport(viewerId);
 
@@ -658,22 +669,23 @@ const FloatingTools = {
         }
     },
 
-    toggleMinimize: function(viewerId) {
+    setMinimized: function(viewerId, wantMin, opts) {
         const instance = this.instances[viewerId];
         if (!instance) return;
         const viewer = instance.el;
         const body = document.getElementById(`${viewerId}-body`);
+        const nextState = !!wantMin;
 
-        instance.isMinimized = !instance.isMinimized;
-        viewer.classList.toggle('is-minimized', instance.isMinimized);
+        instance.isMinimized = nextState;
+        viewer.classList.toggle('is-minimized', nextState);
 
-        if (instance.isMinimized) {
-            body.style.display = 'none';
+        if (nextState) {
+            if (body) body.style.display = 'none';
             viewer.style.height = 'auto';
             const vw = Math.max(240, window.innerWidth || document.documentElement?.clientWidth || 1024);
             viewer.style.width = Math.min(280, Math.max(200, vw - 16)) + 'px';
         } else {
-            body.style.display = 'flex';
+            if (body) body.style.display = 'flex';
             const saved = localStorage.getItem('mnotes_viewer_layouts');
             let restored = false;
             if (saved && viewer.dataset.url) {
@@ -694,10 +706,18 @@ const FloatingTools = {
             }
         }
         this.clampToViewport(viewerId);
-        if (!instance.isMinimized) {
+        if (!nextState) {
             requestAnimationFrame(() => this.refreshContent(viewerId));
         }
-        this.saveLayout(viewerId);
+        if (!(opts && opts.skipSave)) {
+            this.saveLayout(viewerId);
+        }
+    },
+
+    toggleMinimize: function(viewerId) {
+        const instance = this.instances[viewerId];
+        if (!instance) return;
+        this.setMinimized(viewerId, !instance.isMinimized);
     },
 
     expandToStage: function(viewerId, urlArg, titleArg) {
@@ -724,6 +744,7 @@ const FloatingTools = {
 
     makeDraggable: function(el, viewerId) {
         let pos1 = 0, pos2 = 0, pos3 = 0, pos4 = 0;
+        let startX = 0, startY = 0, dragMoved = false, wasTouch = false, lastTouchEndAt = 0;
         const header = document.getElementById(`${viewerId}-header`);
 
         header.onmousedown = dragMouseDown;
@@ -731,9 +752,14 @@ const FloatingTools = {
 
         function dragMouseDown(e) {
             e = e || window.event;
-            if (e.target.tagName === 'BUTTON' || e.target.parentElement?.tagName === 'BUTTON') return;
-            pos3 = e.clientX || (e.touches ? e.touches[0].clientX : 0);
-            pos4 = e.clientY || (e.touches ? e.touches[0].clientY : 0);
+            if (e.target && e.target.closest && e.target.closest('button')) return;
+            wasTouch = (e.type === 'touchstart');
+            if (!wasTouch && Date.now() - lastTouchEndAt < 400) return;
+            startX = e.clientX || (e.touches ? e.touches[0].clientX : 0);
+            startY = e.clientY || (e.touches ? e.touches[0].clientY : 0);
+            pos3 = startX;
+            pos4 = startY;
+            dragMoved = false;
             document.onmouseup = closeDragElement;
             document.onmousemove = elementDrag;
             document.ontouchend = closeDragElement;
@@ -743,9 +769,13 @@ const FloatingTools = {
 
         function elementDrag(e) {
             e = e || window.event;
-            e.preventDefault();
             const clientX = e.clientX || (e.touches ? e.touches[0].clientX : 0);
             const clientY = e.clientY || (e.touches ? e.touches[0].clientY : 0);
+            if (!dragMoved && Math.hypot(clientX - startX, clientY - startY) > 6) {
+                dragMoved = true;
+            }
+            if (!dragMoved) return;
+            e.preventDefault();
             pos1 = pos3 - clientX;
             pos2 = pos4 - clientY;
             pos3 = clientX;
@@ -765,8 +795,16 @@ const FloatingTools = {
             document.onmousemove = null;
             document.ontouchend = null;
             document.ontouchmove = null;
-            FloatingTools.clampToViewport(viewerId);
-            FloatingTools.saveLayout(viewerId);
+            if (wasTouch) lastTouchEndAt = Date.now();
+            const inst = FloatingTools.instances[viewerId];
+            if (!dragMoved && inst && inst.isMinimized) {
+                FloatingTools.setMinimized(viewerId, false);
+                return;
+            }
+            if (dragMoved) {
+                FloatingTools.clampToViewport(viewerId);
+                FloatingTools.saveLayout(viewerId);
+            }
         }
     },
 
@@ -904,7 +942,8 @@ const FloatingTools = {
         const vh = Math.max(240, window.innerHeight || document.documentElement?.clientHeight || 720);
 
         const forceExpanded = !!(opts && opts.forceExpanded);
-        instance.isMinimized = forceExpanded ? false : !!layout.isMinimized;
+        const forceMinimized = !!(opts && opts.forceMinimized);
+        instance.isMinimized = forceMinimized ? true : (forceExpanded ? false : !!layout.isMinimized);
         el.classList.toggle('is-minimized', instance.isMinimized);
         if (!instance.isMinimized) {
             document.getElementById(`${viewerId}-body`).style.display = 'flex';
