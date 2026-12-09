@@ -450,6 +450,10 @@ function loadSong(id, forceMaster = false, preventMobileSwitch = false) {
     if(!s) return;
     
     if (prevId && prevId !== id) {
+        if (typeof window.closeVisualLayer === 'function' &&
+            (window.isVisualLayerOpen || document.getElementById('stageVisualLayer')?.style.display === 'flex')) {
+            window.closeVisualLayer({ skipFloatingMinimize: true, skipScrollRestore: true });
+        }
         if (window.mNotes?.ui?.assets?.stopActiveRecordingAndTeardown) {
             window.mNotes.ui.assets.stopActiveRecordingAndTeardown(true);
         }

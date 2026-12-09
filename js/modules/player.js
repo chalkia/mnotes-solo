@@ -217,6 +217,10 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
     // --- Core Rendering ---
 
     player.renderEmptyState = function() {
+        if (typeof window.closeVisualLayer === 'function' &&
+            (window.isVisualLayerOpen || document.getElementById('stageVisualLayer')?.style.display === 'flex')) {
+            window.closeVisualLayer({ skipFloatingMinimize: true, skipScrollRestore: true });
+        }
         currentSongId = null;
         window.currentSongId = null;
 

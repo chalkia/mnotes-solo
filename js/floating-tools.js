@@ -163,8 +163,18 @@ const FloatingTools = {
         } else if (kind === 'pdf') {
             this._loadPdfIntoInstance(viewerId);
         } else if (kind === 'image') {
-            const imgSrc = esc(inst.url);
-            body.innerHTML = `<div class="fw-img-wrap"><img src="${imgSrc}" alt="${safeTitleHtml}"></div>`;
+            if (inst.url && String(inst.url).startsWith('local://') && typeof window.resolveAttachmentUrl === 'function') {
+                body.innerHTML = `<div class="fw-img-wrap"><img alt="${safeTitleHtml}"></div>`;
+                const imgEl = body.querySelector('img');
+                Promise.resolve(window.resolveAttachmentUrl(inst.url, inst.title || 'image')).then(resolved => {
+                    if (imgEl && resolved && resolved.url && document.body.contains(imgEl)) {
+                        imgEl.src = resolved.url;
+                    }
+                });
+            } else {
+                const imgSrc = esc(inst.url);
+                body.innerHTML = `<div class="fw-img-wrap"><img src="${imgSrc}" alt="${safeTitleHtml}"></div>`;
+            }
         } else {
             this._renderUnsupportedBody(viewerId);
         }
@@ -181,17 +191,20 @@ const FloatingTools = {
         const probe = (attObj && typeof attObj === 'object') ? attObj : { url, name: customTitle, file_type: type };
         const kind = this._detectKind(url, type, customTitle, probe);
 
-        // Solo local:// resolution hook: για ABC προτιμάμε κείμενο (ώστε να κρατάμε isABC & τοπικό render),
-        // για PDF/εικόνες επιλύουμε σε blob: URL αν υπάρχει resolveAttachmentUrl.
-        if (kind !== 'abc' && typeof window.resolveAttachmentUrl === 'function' && typeof url === 'string' && url.startsWith('local://')) {
+        // Solo local:// resolution hook:
+        // Για ABC/PDF/εικόνες κρατάμε το σταθερό local:// key σύγχρονα (ώστε viewerId, minimized state 432
+        // και timers στη Σκηνή να μην έχουν async race) — το blob/ArrayBuffer επιλύεται μέσα στο render.
+        // Μόνο για 'unknown' MIME κάνουμε ασύγκριτη ανίχνευση πρώτα, με φύλακα κατά το κλείσιμο/μεγιστοποίηση.
+        if (kind === 'unknown' && typeof window.resolveAttachmentUrl === 'function' && typeof url === 'string' && url.startsWith('local://')) {
             Promise.resolve(window.resolveAttachmentUrl(url, customTitle || type)).then(resolved => {
                 if (!resolved || !resolved.url) return;
+                if (!(opts && opts.userInitiated) && (this._isEditorOpen() || window.isVisualLayerOpen)) return;
                 this.loadContent(resolved.url, resolved.mime || type, customTitle, Object.assign({}, probe, { originalUrl: url }), opts);
             });
             return;
         }
 
-        const effectiveKey = url || (probe.id || probe.asset_id || customTitle || 'abc');
+        const effectiveKey = (probe && probe.originalUrl) || url || (probe.id || probe.asset_id || customTitle || 'abc');
         const viewerId = this.getIdFromUrl(effectiveKey);
         const userInitiated = !!(opts && opts.userInitiated);
         const startMinimized = !!(opts && opts.startMinimized);
@@ -572,7 +585,9 @@ const FloatingTools = {
 
         const srcPromise = (inst.url && inst.url.startsWith('local://') && typeof window.soloGetLocalAssetArrayBuffer === 'function')
             ? window.soloGetLocalAssetArrayBuffer(inst.url).then(buf => ({ data: buf }))
-            : Promise.resolve(inst.url);
+            : (inst.url && inst.url.startsWith('local://') && typeof window.resolveAttachmentUrl === 'function')
+                ? Promise.resolve(window.resolveAttachmentUrl(inst.url, inst.title || 'PDF')).then(r => (r && r.url) ? r.url : inst.url)
+                : Promise.resolve(inst.url);
 
         srcPromise.then(src => pdfjsLib.getDocument(src).promise).then(pdf => {
             if (!this.instances[viewerId]) return;
@@ -1010,7 +1025,7 @@ async function autoLoadAttachmentsForSong(song) {
     // Ανοίγει τα attachments του συγκεκριμένου τραγουδιού (με cascade offset)
     song.attachments.forEach((doc, idx) => {
         const timerId = setTimeout(() => {
-            if (typeof FloatingTools === 'undefined' || FloatingTools._isEditorOpen()) return;
+            if (typeof FloatingTools === 'undefined' || FloatingTools._isEditorOpen() || window.isVisualLayerOpen) return;
             if (typeof currentSongId !== 'undefined' && currentSongId !== song.id) return;
 
             const k = (typeof window.getAttachmentKind === 'function')

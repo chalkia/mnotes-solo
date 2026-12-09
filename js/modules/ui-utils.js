@@ -1220,9 +1220,6 @@ window.mNotes.ui.utils = window.mNotes.ui.utils || {};
             holdTimer = setTimeout(() => {
                 holdTimer = null;
                 holdFired = true;
-                if (window.isVisualLayerOpen && typeof window.closeVisualLayer === 'function') {
-                    window.closeVisualLayer();
-                }
                 if (typeof navVisiblePlaylist === 'function') navVisiblePlaylist(dir);
             }, holdMs);
         });

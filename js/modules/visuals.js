@@ -115,6 +115,9 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
             layer.style.display = 'flex';
         }
         // Κρύψε προσωρινά τυχόν ανοιχτά .floating-window (ανήκουν στο body και θα κάλυπταν τη μεγιστοποιημένη παρτιτούρα)
+        if (typeof FloatingTools !== 'undefined' && typeof FloatingTools._clearAutoLoadTimers === 'function') {
+            FloatingTools._clearAutoLoadTimers();
+        }
         document.querySelectorAll('.floating-window').forEach(fw => {
             if (fw.style.display !== 'none') {
                 fw.dataset.hiddenByVisualLayer = '1';
@@ -137,11 +140,12 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
         });
     };
 
-    visualsMod.closeLayer = function() {
+    visualsMod.closeLayer = function(opts) {
         const wasOpen = !!window.isVisualLayerOpen;
         const activeMeta = visualsMod._activeDocMeta;
         visualsMod._activeDocMeta = null;
-        const skipAutoMin = !!window._fwSkipMinimizeOnVisualClose;
+        const skipAutoMin = !!window._fwSkipMinimizeOnVisualClose || !!(opts && opts.skipFloatingMinimize);
+        const skipScrollRestore = !!(opts && opts.skipScrollRestore);
 
         zoomStep = 0;   // επόμενη εικόνα ξεκάζει πάντα στο 100%
         visualsMod._clearBodyOverlays();
@@ -168,7 +172,7 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
         window.isVisualLayerOpen = false;
         const savedTop = visualsMod._savedScrollTop;
         const sc = document.getElementById('scroll-container');
-        if (sc && typeof savedTop === 'number') {
+        if (!skipScrollRestore && sc && typeof savedTop === 'number') {
             sc.scrollTop = savedTop;
             requestAnimationFrame(() => {
                 if (!window.isVisualLayerOpen && sc) sc.scrollTop = savedTop;
@@ -564,7 +568,17 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
     };
 
     visualsMod._openPdfWithResolve = function(url, name, attObj) {
+        if (typeof window.beforeOpenAttachmentUrl === 'function' && !window.beforeOpenAttachmentUrl(url, name)) {
+            return;
+        }
+        if (String(url || '').startsWith('local://') && typeof window.soloGetLocalAssetArrayBuffer === 'function') {
+            visualsMod._openPdfDocument(url, name, url, attObj);
+            return;
+        }
         if (typeof window.resolveAttachmentUrl === 'function') {
+            if (typeof FloatingTools !== 'undefined' && typeof FloatingTools._clearAutoLoadTimers === 'function') {
+                FloatingTools._clearAutoLoadTimers();
+            }
             Promise.resolve(window.resolveAttachmentUrl(url, name)).then(resolved => {
                 if (!resolved) return;
                 visualsMod._openPdfDocument(resolved.url, name, url, attObj);
