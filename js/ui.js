@@ -450,6 +450,9 @@ function loadSong(id, forceMaster = false, preventMobileSwitch = false) {
     if(!s) return;
     
     if (prevId && prevId !== id) {
+        if (window.mNotes?.ui?.visuals?.captureSongMemory) {
+            window.mNotes.ui.visuals.captureSongMemory(prevId);
+        }
         if (typeof window.closeVisualLayer === 'function' &&
             (window.isVisualLayerOpen || document.getElementById('stageVisualLayer')?.style.display === 'flex')) {
             window.closeVisualLayer({ skipFloatingMinimize: true, skipScrollRestore: true });
@@ -502,7 +505,8 @@ function loadSong(id, forceMaster = false, preventMobileSwitch = false) {
     s.last_viewed = Date.now();
     // Removed heavy save on open (F2)
 
-    if (typeof autoLoadAttachmentsForSong === 'function') autoLoadAttachmentsForSong(s);
+    const hasVisualMem = !!(window.mNotes?.ui?.visuals?.hasSongMemory && window.mNotes.ui.visuals.hasSongMemory(s.id));
+    if (typeof autoLoadAttachmentsForSong === 'function') autoLoadAttachmentsForSong(s, { skipFloatingAutoLoad: hasVisualMem });
     state.t = (s.personal_transpose !== undefined && s.personal_transpose !== null) ? s.personal_transpose : (s.transpose || 0);
     state.c = (s.personal_capo !== undefined && s.personal_capo !== null && s.personal_capo !== 0) ? s.personal_capo : (parseInt(s.capo, 10) || 0);
     if(typeof parseSongLogic === 'function') parseSongLogic(s);
@@ -519,6 +523,10 @@ function loadSong(id, forceMaster = false, preventMobileSwitch = false) {
     // 🚀 [V2.1.7] Ολική ανανέωση της λίστας για να συγχρονιστούν τονικότητες και versions
     if (typeof renderSidebar === 'function') renderSidebar();
     if (typeof window.fitToolsSections === 'function') window.fitToolsSections();
+
+    if (hasVisualMem && prevId && prevId !== s.id && window.mNotes?.ui?.visuals?.restoreSongMemory) {
+        window.mNotes.ui.visuals.restoreSongMemory(s);
+    }
 }
 
 function navVisiblePlaylist(dir) {

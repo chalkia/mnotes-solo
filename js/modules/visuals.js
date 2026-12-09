@@ -19,6 +19,154 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
     visualsMod.abcTotalPages = 0;
     visualsMod._abcSource = null;
 
+    const songVisualMemory = Object.create(null);
+
+    function cloneAttObj(att) {
+        if (!att || typeof att !== 'object') return null;
+        return Object.assign({}, att);
+    }
+
+    function findMatchingAttachment(song, snap) {
+        const atts = (song && Array.isArray(song.attachments)) ? song.attachments : [];
+        if (!atts.length || !snap) return null;
+        const attObj = snap.attObj && typeof snap.attObj === 'object' ? snap.attObj : null;
+        const targetId = attObj && (attObj.id || attObj.asset_id || null);
+        const targetUrl = snap.url || (attObj && (attObj.originalUrl || attObj.url)) || '';
+        return atts.find(a => {
+            if (!a || !a.url) return false;
+            if (targetId && (a.id === targetId || a.asset_id === targetId)) return true;
+            return !!(targetUrl && a.url === targetUrl);
+        }) || null;
+    }
+
+    visualsMod.hasSongMemory = function(songId) {
+        return !!(songId && Object.prototype.hasOwnProperty.call(songVisualMemory, songId));
+    };
+
+    visualsMod.clearSongMemory = function(songId) {
+        if (songId) {
+            delete songVisualMemory[songId];
+        } else {
+            Object.keys(songVisualMemory).forEach(k => delete songVisualMemory[k]);
+        }
+    };
+
+    visualsMod.captureSongMemory = function(songId) {
+        if (!songId) return;
+        const layer = document.getElementById('stageVisualLayer');
+        const isStageOpen = !!(window.isVisualLayerOpen || (layer && layer.style.display === 'flex'));
+        let stageLayer = null;
+
+        if (isStageOpen && visualsMod._activeDocMeta && visualsMod._activeDocMeta.kind && visualsMod._activeDocMeta.kind !== 'unknown') {
+            const meta = visualsMod._activeDocMeta;
+            const vc = document.getElementById('visualLayerContent');
+            const abcPaper = document.getElementById('stage-abc-paper');
+            const isHalf = !!(
+                (layer && layer.classList.contains('half-screen')) ||
+                (typeof userSettings !== 'undefined' && userSettings && userSettings.scoreOpenMode === 'half')
+            );
+            const page = (meta.kind === 'pdf')
+                ? (visualsMod.currentPdfPage || 1)
+                : (meta.kind === 'abc' ? (visualsMod.currentAbcPage || 1) : 1);
+            const scrollTop = Math.max(
+                vc ? Math.round(vc.scrollTop || 0) : 0,
+                abcPaper ? Math.round(abcPaper.scrollTop || 0) : 0
+            );
+            stageLayer = {
+                mode: isHalf ? 'half' : 'full',
+                kind: meta.kind,
+                url: meta.url || (meta.attObj && meta.attObj.url) || '',
+                name: meta.name || '',
+                attObj: cloneAttObj(meta.attObj),
+                page,
+                scrollTop,
+                zoomStep: zoomStep || 0
+            };
+        }
+
+        const floatingWindows = (typeof FloatingTools !== 'undefined' && typeof FloatingTools.captureAllState === 'function')
+            ? FloatingTools.captureAllState()
+            : [];
+
+        // Αν ο χρήστης έφυγε από desktop τραγούδι <80ms πριν τρέξουν τα auto-load timers και δεν έχει προηγούμενη μνήμη,
+        // μην το μαρκάρεις ως «κλεισμένο με ✕».
+        const hasPendingAutoTimers = (typeof FloatingTools !== 'undefined' && Array.isArray(FloatingTools._autoLoadTimers) && FloatingTools._autoLoadTimers.length > 0);
+        if (!stageLayer && floatingWindows.length === 0 && hasPendingAutoTimers && !visualsMod.hasSongMemory(songId)) {
+            return;
+        }
+
+        songVisualMemory[songId] = {
+            stageLayer,
+            floatingWindows
+        };
+    };
+
+    visualsMod.restoreSongMemory = function(song) {
+        if (!song || !song.id || !visualsMod.hasSongMemory(song.id)) return false;
+        const mem = songVisualMemory[song.id];
+        if (!mem) return false;
+
+        const validStageAtt = mem.stageLayer ? findMatchingAttachment(song, mem.stageLayer) : null;
+
+        if (Array.isArray(mem.floatingWindows) && mem.floatingWindows.length > 0 &&
+            typeof FloatingTools !== 'undefined' && typeof FloatingTools.loadContent === 'function') {
+            const ordered = mem.floatingWindows.slice().sort((a, b) => (a.zIndex || 500) - (b.zIndex || 500));
+            ordered.forEach(fwSnap => {
+                const liveAtt = findMatchingAttachment(song, fwSnap);
+                if (!liveAtt) return;
+                const liveKind = (typeof window.getAttachmentKind === 'function')
+                    ? window.getAttachmentKind(liveAtt)
+                    : (fwSnap.kind || 'unknown');
+                const typeArg = (liveKind === 'abc') ? 'score' : (liveKind || fwSnap.kind);
+                FloatingTools.loadContent(liveAtt.url, typeArg, liveAtt.name || fwSnap.title, liveAtt, {
+                    userInitiated: true,
+                    startMinimized: !!fwSnap.isMinimized,
+                    forceExpanded: !fwSnap.isMinimized,
+                    hiddenByVisualLayer: !!(fwSnap.wasHiddenByVisualLayer && validStageAtt),
+                    restoreRect: {
+                        left: fwSnap.left,
+                        top: fwSnap.top,
+                        width: fwSnap.width,
+                        height: fwSnap.height
+                    },
+                    restorePage: fwSnap.page || 1,
+                    restoreScrollTop: fwSnap.scrollTop || 0,
+                    silentRestore: true,
+                    targetSongId: song.id
+                });
+            });
+        }
+
+        if (mem.stageLayer && validStageAtt) {
+            const targetMode = (mem.stageLayer.mode === 'half') ? 'half' : 'full';
+            if (typeof window.setScoreOpenMode === 'function') {
+                window.setScoreOpenMode(targetMode);
+            } else if (typeof userSettings !== 'undefined' && userSettings) {
+                userSettings.scoreOpenMode = targetMode;
+            }
+
+            const restoreOpts = {
+                silentRestore: true,
+                targetSongId: song.id,
+                restorePage: mem.stageLayer.page || 1,
+                restoreScrollTop: mem.stageLayer.scrollTop || 0,
+                restoreZoomStep: mem.stageLayer.zoomStep || 0
+            };
+            const liveKind = (typeof window.getAttachmentKind === 'function')
+                ? window.getAttachmentKind(validStageAtt)
+                : mem.stageLayer.kind;
+            const liveName = validStageAtt.name || mem.stageLayer.name || '';
+            if (liveKind === 'abc') {
+                visualsMod.showScore(validStageAtt.url, liveName || 'ABC', validStageAtt, restoreOpts);
+            } else if (liveKind === 'image') {
+                visualsMod.showImage(validStageAtt.url, liveName || 'Image', validStageAtt, restoreOpts);
+            } else if (liveKind === 'pdf') {
+                visualsMod._openPdfWithResolve(validStageAtt.url, liveName || 'PDF', validStageAtt, restoreOpts);
+            }
+        }
+        return true;
+    };
+
     visualsMod._clearBodyOverlays = function() {
         const body = document.getElementById('visualLayerBody');
         if (body) {
@@ -257,89 +405,126 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
         }, { passive: true });
     }
 
-    function renderImageInLayer(url, name, activeUrl, attObj) {
-        zoomStep = 0;
-        const origUrl = activeUrl || url;
-        visualsMod.openLayer(`<img id="stageSheetImage" src="${url}" style="width:100%; max-width:100%; height:auto; display:block; border-radius:4px; box-shadow:0 0 30px rgba(0,0,0,0.5);" alt="${name}">`, name, {
+    function applyZoomPct(el, step) {
+        if (!el) return;
+        const safeStep = Math.max(0, Math.min(ZOOM_STEPS.length - 1, step || 0));
+        zoomStep = safeStep;
+        const z = ZOOM_STEPS[safeStep];
+        el.style.maxWidth = (z === 100) ? '100%' : 'none';
+        el.style.width = z + '%';
+    }
+
+    function renderImageInLayer(resolvedUrl, name, activeUrl, attObj, restoreOpts) {
+        if (restoreOpts && restoreOpts.targetSongId && typeof currentSongId !== 'undefined' && currentSongId !== restoreOpts.targetSongId) {
+            return;
+        }
+        const origUrl = activeUrl || resolvedUrl;
+        const initStep = (restoreOpts && Number(restoreOpts.restoreZoomStep) > 0) ? Number(restoreOpts.restoreZoomStep) : 0;
+        zoomStep = initStep;
+        const zPct = ZOOM_STEPS[Math.max(0, Math.min(ZOOM_STEPS.length - 1, initStep))];
+        const maxW = (zPct === 100) ? '100%' : 'none';
+        visualsMod.openLayer(`<img id="stageSheetImage" src="${resolvedUrl}" style="width:${zPct}%; max-width:${maxW}; height:auto; display:block; border-radius:4px; box-shadow:0 0 30px rgba(0,0,0,0.5);" alt="${name}">`, name, {
             url: origUrl,
             kind: 'image',
             name: name || 'Image',
             attObj: (attObj && typeof attObj === 'object') ? attObj : { url: origUrl, name: name || 'Image', file_type: 'image' }
         });
         visualsMod.setActiveDocUrl(origUrl);
+        setupStageImageZoom(restoreOpts);
     }
 
-    visualsMod.showImage = function(url, name, attObj) {
+    visualsMod.showImage = function(url, name, attObj, restoreOpts) {
+        const launchImage = (resolvedUrl) => {
+            if (restoreOpts && restoreOpts.silentRestore) {
+                const preImg = new Image();
+                preImg.onload = () => renderImageInLayer(resolvedUrl, name, url, attObj, restoreOpts);
+                preImg.onerror = () => console.warn('[VisualMemory] Silent image restore skipped:', url);
+                preImg.src = resolvedUrl;
+                return;
+            }
+            renderImageInLayer(resolvedUrl, name, url, attObj, restoreOpts);
+        };
         if (typeof window.resolveAttachmentUrl === 'function') {
-            Promise.resolve(window.resolveAttachmentUrl(url, name)).then(resolved => {
-                if (!resolved) return;
-                renderImageInLayer(resolved.url, name, url, attObj);
-                setupStageImageZoom();
+            Promise.resolve(window.resolveAttachmentUrl(url, name, { silent: !!(restoreOpts && restoreOpts.silentRestore) })).then(resolved => {
+                if (!resolved || !resolved.url) return;
+                if (restoreOpts && restoreOpts.targetSongId && typeof currentSongId !== 'undefined' && currentSongId !== restoreOpts.targetSongId) return;
+                launchImage(resolved.url);
             });
             return;
         }
-        renderImageInLayer(url, name, url, attObj);
-        setupStageImageZoom();
+        launchImage(url);
     };
 
-    function setupStageImageZoom() {
+    function setupStageImageZoom(restoreOpts) {
         const img = document.getElementById('stageSheetImage');
         if (!img) return;
         attachScorePinchZoom(img);
 
-        function cycleZoom() {
-            zoomStep = (zoomStep + 1) % ZOOM_STEPS.length;
-            const z = ZOOM_STEPS[zoomStep];
-            // Καμία transition: animating width σημαίνει reflow σε κάθε frame
-            // πάνω σε εικόνα 1800px. Στη σκηνή θέλουμε ακαριαία απόκριση.
-            img.style.maxWidth = (z === 100) ? '100%' : 'none';
-            img.style.width = z + '%';
-        }
+            const applyRestoredScroll = () => {
+                if (restoreOpts && Number(restoreOpts.restoreScrollTop) > 0) {
+                    const vc = document.getElementById('visualLayerContent');
+                    if (vc) {
+                        vc.scrollTop = restoreOpts.restoreScrollTop;
+                        requestAnimationFrame(() => {
+                            if (window.isVisualLayerOpen && vc) vc.scrollTop = restoreOpts.restoreScrollTop;
+                        });
+                    }
+                }
+            };
+            if (img.complete && img.naturalWidth > 0) {
+                applyRestoredScroll();
+            } else {
+                img.addEventListener('load', applyRestoredScroll, { once: true });
+            }
 
-        /* Ποντίκι. Πολλά tablets στέλνουν ΚΑΙ συνθετικό dblclick μετά από
-           double-tap· χωρίς αυτό το φράγμα το zoom άνοιγε κι έκλεινε αμέσως
-           και ο χρήστης έβλεπε μόνο ένα τρέμουλο. */
-        img.addEventListener('dblclick', function (e) {
-            if (Date.now() - lastTouchTs < 700) return;
-            e.preventDefault();
-            cycleZoom();
-        });
+            function cycleZoom() {
+                applyZoomPct(img, (zoomStep + 1) % ZOOM_STEPS.length);
+            }
 
-        let lastTap = 0, lastX = 0, lastY = 0, startX = 0, startY = 0;
-
-        img.addEventListener('touchstart', function (e) {
-            if (e.touches.length !== 1) return;
-            startX = e.touches[0].clientX;
-            startY = e.touches[0].clientY;
-        }, { passive: true });
-
-        img.addEventListener('touchend', function (e) {
-            lastTouchTs = Date.now();
-            if (e.changedTouches.length !== 1) return;
-            const t = e.changedTouches[0];
-
-            // (α) Το δάχτυλο δεν μετακινήθηκε μέσα στο tap ⇒ δεν ήταν κύλιση.
-            if (Math.hypot(t.clientX - startX, t.clientY - startY) > 12) { lastTap = 0; return; }
-
-            const dt = lastTouchTs - lastTap;
-            // (β) Τα ΔΥΟ taps πρέπει να είναι και στο ίδιο σημείο. Χωρίς αυτό,
-            //     ένα flick για κύλιση κι ένα tap για να σταματήσει η αδράνεια
-            //     μετρούσαν ως double-tap — ακούσιο zoom στη σκηνή.
-            const near = Math.hypot(t.clientX - lastX, t.clientY - lastY) < 40;
-
-            if (dt > 40 && dt < 320 && near) {
+            /* Ποντίκι. Πολλά tablets στέλνουν ΚΑΙ συνθετικό dblclick μετά από
+               double-tap· χωρίς αυτό το φράγμα το zoom άνοιγε κι έκλεινε αμέσως
+               και ο χρήστης έβλεπε μόνο ένα τρέμουλο. */
+            img.addEventListener('dblclick', function (e) {
+                if (Date.now() - lastTouchTs < 700) return;
                 e.preventDefault();
                 cycleZoom();
-                lastTap = 0;
-            } else {
-                lastTap = lastTouchTs;
-                lastX = t.clientX;
-                lastY = t.clientY;
-            }
-        });
-    };
+            });
 
-    visualsMod._layoutAndRenderAbc = function(abcText, attempt = 0) {
+            let lastTap = 0, lastX = 0, lastY = 0, startX = 0, startY = 0;
+
+            img.addEventListener('touchstart', function (e) {
+                if (e.touches.length !== 1) return;
+                startX = e.touches[0].clientX;
+                startY = e.touches[0].clientY;
+            }, { passive: true });
+
+            img.addEventListener('touchend', function (e) {
+                lastTouchTs = Date.now();
+                if (e.changedTouches.length !== 1) return;
+                const t = e.changedTouches[0];
+
+                // (α) Το δάχτυλο δεν μετακινήθηκε μέσα στο tap ⇒ δεν ήταν κύλιση.
+                if (Math.hypot(t.clientX - startX, t.clientY - startY) > 12) { lastTap = 0; return; }
+
+                const dt = lastTouchTs - lastTap;
+                // (β) Τα ΔΥΟ taps πρέπει να είναι και στο ίδιο σημείο. Χωρίς αυτό,
+                //     ένα flick για κύλιση κι ένα tap για να σταματήσει η αδράνεια
+                //     μετρούσαν ως double-tap — ακούσιο zoom στη σκηνή.
+                const near = Math.hypot(t.clientX - lastX, t.clientY - lastY) < 40;
+
+                if (dt > 40 && dt < 320 && near) {
+                    e.preventDefault();
+                    cycleZoom();
+                    lastTap = 0;
+                } else {
+                    lastTap = lastTouchTs;
+                    lastX = t.clientX;
+                    lastY = t.clientY;
+                }
+            });
+    }
+
+    visualsMod._layoutAndRenderAbc = function(abcText, attempt = 0, restoreOpts = null) {
         const paper = document.getElementById('stage-abc-paper');
         const pagesEl = document.getElementById('stage-abc-pages');
         const vc = document.getElementById('visualLayerContent');
@@ -347,7 +532,7 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
 
         const paperW = Math.floor(paper.clientWidth || vc.clientWidth || 0);
         if (paperW < 80 && attempt < 8) {
-            requestAnimationFrame(() => visualsMod._layoutAndRenderAbc(abcText, attempt + 1));
+            requestAnimationFrame(() => visualsMod._layoutAndRenderAbc(abcText, attempt + 1, restoreOpts));
             return;
         }
 
@@ -355,6 +540,10 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
             pagesEl.innerHTML = `<div class="stage-abc-page" data-page="1"><pre style="white-space:pre-wrap; font-family:monospace;">${abcText}</pre></div>`;
             visualsMod.abcTotalPages = 1;
             visualsMod.renderAbcPage(1);
+            if (restoreOpts && Number(restoreOpts.restoreScrollTop) > 0) {
+                vc.scrollTop = restoreOpts.restoreScrollTop;
+                paper.scrollTop = restoreOpts.restoreScrollTop;
+            }
             return;
         }
 
@@ -424,7 +613,20 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
         });
 
         visualsMod.abcTotalPages = buckets.length;
-        visualsMod.renderAbcPage(1);
+        const targetPage = (restoreOpts && Number(restoreOpts.restorePage) > 0)
+            ? Math.max(1, Math.min(buckets.length, Number(restoreOpts.restorePage)))
+            : 1;
+        visualsMod.renderAbcPage(targetPage);
+        if (restoreOpts && Number(restoreOpts.restoreScrollTop) > 0) {
+            const top = Number(restoreOpts.restoreScrollTop);
+            vc.scrollTop = top;
+            paper.scrollTop = top;
+            requestAnimationFrame(() => {
+                if (!window.isVisualLayerOpen) return;
+                if (vc) vc.scrollTop = top;
+                if (paper) paper.scrollTop = top;
+            });
+        }
     };
 
     visualsMod.renderAbcPage = function(pageNum) {
@@ -495,7 +697,7 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
         body.appendChild(btn);
     };
 
-    visualsMod.showScore = function(url, name, attObj) {
+    visualsMod.showScore = function(url, name, attObj, restoreOpts) {
         if (typeof window.beforeOpenAttachmentUrl === 'function' && !window.beforeOpenAttachmentUrl(url, name)) {
             return;
         }
@@ -505,6 +707,40 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
             : (String(url || '').toLowerCase().includes('.abc?') || String(url || '').toLowerCase().endsWith('.abc'));
 
         if (isABC) {
+            const loadAbc = (probe.content)
+                ? Promise.resolve(probe.content)
+                : (url && String(url).startsWith('local://') && typeof window.soloGetLocalAssetText === 'function')
+                    ? window.soloGetLocalAssetText(url)
+                    : fetch(url, { cache: 'no-cache' }).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); });
+
+            const mountScoreLayer = (abcText) => {
+                visualsMod.openLayer(`
+                    <div id="stage-abc-paper">
+                        <div id="stage-abc-pages"></div>
+                    </div>
+                `, name || 'ABC', {
+                    url: url || '',
+                    kind: 'abc',
+                    name: name || 'ABC',
+                    attObj: probe
+                });
+                visualsMod._mountBodyPager('abc', 'window.prevScorePage', 'window.nextScorePage');
+                visualsMod.setActiveDocUrl(url);
+                visualsMod._abcSource = abcText;
+                visualsMod._layoutAndRenderAbc(abcText, 0, restoreOpts);
+            };
+
+            if (restoreOpts && restoreOpts.silentRestore) {
+                loadAbc.then(abcText => {
+                    if (restoreOpts.targetSongId && typeof currentSongId !== 'undefined' && currentSongId !== restoreOpts.targetSongId) return;
+                    if (!abcText || !String(abcText).trim()) return;
+                    mountScoreLayer(abcText);
+                }).catch(err => {
+                    console.warn('[VisualMemory] Silent ABC restore skipped:', err);
+                });
+                return;
+            }
+
             visualsMod.openLayer(`
                 <div id="stage-abc-paper">
                     <div id="stage-abc-pages"></div>
@@ -518,20 +754,15 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
             visualsMod._mountBodyPager('abc', 'window.prevScorePage', 'window.nextScorePage');
             visualsMod.setActiveDocUrl(url);
 
-            const loadAbc = (probe.content)
-                ? Promise.resolve(probe.content)
-                : (url && String(url).startsWith('local://') && typeof window.soloGetLocalAssetText === 'function')
-                    ? window.soloGetLocalAssetText(url)
-                    : fetch(url, { cache: 'no-cache' }).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); });
             loadAbc.then(abcText => {
                 visualsMod._abcSource = abcText;
-                visualsMod._layoutAndRenderAbc(abcText, 0);
+                visualsMod._layoutAndRenderAbc(abcText, 0, restoreOpts);
             }).catch(err => {
                 console.error(err);
                 showToast(t('msg_err_generic_retry'), 'error');
             });
         } else {
-            visualsMod.showImage(url, name);
+            visualsMod.showImage(url, name, probe, restoreOpts);
         }
     };
 
@@ -567,25 +798,26 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
         }
     };
 
-    visualsMod._openPdfWithResolve = function(url, name, attObj) {
+    visualsMod._openPdfWithResolve = function(url, name, attObj, restoreOpts) {
         if (typeof window.beforeOpenAttachmentUrl === 'function' && !window.beforeOpenAttachmentUrl(url, name)) {
             return;
         }
         if (String(url || '').startsWith('local://') && typeof window.soloGetLocalAssetArrayBuffer === 'function') {
-            visualsMod._openPdfDocument(url, name, url, attObj);
+            visualsMod._openPdfDocument(url, name, url, attObj, restoreOpts);
             return;
         }
         if (typeof window.resolveAttachmentUrl === 'function') {
             if (typeof FloatingTools !== 'undefined' && typeof FloatingTools._clearAutoLoadTimers === 'function') {
                 FloatingTools._clearAutoLoadTimers();
             }
-            Promise.resolve(window.resolveAttachmentUrl(url, name)).then(resolved => {
+            Promise.resolve(window.resolveAttachmentUrl(url, name, { silent: !!(restoreOpts && restoreOpts.silentRestore) })).then(resolved => {
                 if (!resolved) return;
-                visualsMod._openPdfDocument(resolved.url, name, url, attObj);
+                if (restoreOpts && restoreOpts.targetSongId && typeof currentSongId !== 'undefined' && currentSongId !== restoreOpts.targetSongId) return;
+                visualsMod._openPdfDocument(resolved.url, name, url, attObj, restoreOpts);
             });
             return;
         }
-        visualsMod._openPdfDocument(url, name, url, attObj);
+        visualsMod._openPdfDocument(url, name, url, attObj, restoreOpts);
     };
 
     visualsMod.openAttachment = async function(url, name, attObj) {
@@ -622,9 +854,11 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
         }).catch(() => visualsMod.showUnsupported(url, name));
     };
 
-    visualsMod._openPdfDocument = function(url, name, activeUrl, attObj) {
+    visualsMod._openPdfDocument = function(url, name, activeUrl, attObj, restoreOpts) {
         if (typeof pdfjsLib === 'undefined') {
-            if (typeof showToast !== 'undefined') showToast(t('msg_pdfjs_not_loaded', 'Η βιβλιοθήκη PDF.js δεν φορτώθηκε.'), 'error');
+            if (!(restoreOpts && restoreOpts.silentRestore) && typeof showToast !== 'undefined') {
+                showToast(t('msg_pdfjs_not_loaded', 'Η βιβλιοθήκη PDF.js δεν φορτώθηκε.'), 'error');
+            }
             return;
         }
 
@@ -635,75 +869,92 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
         pdfjsLib.GlobalWorkerOptions.workerSrc = 'libs/pdf.worker.min.js';
 
         const origUrl = activeUrl || url || '';
-        zoomStep = 0;
-        visualsMod.openLayer(`
-            <div id="stage-pdf-container" style="position:relative; width:100%; min-height:100%; display:flex; justify-content:center; align-items:flex-start;">
-                <canvas id="stage-pdf-canvas" style="width:100%; max-width:100%; height:auto; display:block; border-radius:4px; box-shadow:0 0 30px rgba(0,0,0,0.5);"></canvas>
-            </div>
-        `, name || 'PDF', {
-            url: origUrl,
-            kind: 'pdf',
-            name: name || 'PDF',
-            attObj: (attObj && typeof attObj === 'object') ? attObj : { url: origUrl, name: name || 'PDF', file_type: 'pdf' }
-        });
-        visualsMod._mountBodyPager('pdf', 'window.prevPdfPage', 'window.nextPdfPage');
-        visualsMod.setActiveDocUrl(activeUrl || url);
-
-        const pdfCanvas = document.getElementById('stage-pdf-canvas');
-        if (pdfCanvas) {
-            attachScorePinchZoom(pdfCanvas);
-            function cyclePdfZoom() {
-                zoomStep = (zoomStep + 1) % ZOOM_STEPS.length;
-                const z = ZOOM_STEPS[zoomStep];
-                pdfCanvas.style.maxWidth = (z === 100) ? '100%' : 'none';
-                pdfCanvas.style.width = z + '%';
-            }
-            pdfCanvas.addEventListener('dblclick', function (e) {
-                if (Date.now() - lastTouchTs < 700) return;
-                e.preventDefault();
-                cyclePdfZoom();
+        const mountPdfLayer = () => {
+            const initStep = (restoreOpts && Number(restoreOpts.restoreZoomStep) > 0) ? Number(restoreOpts.restoreZoomStep) : 0;
+            zoomStep = initStep;
+            const zPct = ZOOM_STEPS[Math.max(0, Math.min(ZOOM_STEPS.length - 1, initStep))];
+            const maxW = (zPct === 100) ? '100%' : 'none';
+            visualsMod.openLayer(`
+                <div id="stage-pdf-container" style="position:relative; width:100%; min-height:100%; display:flex; justify-content:center; align-items:flex-start;">
+                    <canvas id="stage-pdf-canvas" style="width:${zPct}%; max-width:${maxW}; height:auto; display:block; border-radius:4px; box-shadow:0 0 30px rgba(0,0,0,0.5);"></canvas>
+                </div>
+            `, name || 'PDF', {
+                url: origUrl,
+                kind: 'pdf',
+                name: name || 'PDF',
+                attObj: (attObj && typeof attObj === 'object') ? attObj : { url: origUrl, name: name || 'PDF', file_type: 'pdf' }
             });
-            let pLastTap = 0, pLastX = 0, pLastY = 0, pStartX = 0, pStartY = 0;
-            pdfCanvas.addEventListener('touchstart', function (e) {
-                if (e.touches.length !== 1) return;
-                pStartX = e.touches[0].clientX;
-                pStartY = e.touches[0].clientY;
-            }, { passive: true });
-            pdfCanvas.addEventListener('touchend', function (e) {
-                lastTouchTs = Date.now();
-                if (e.changedTouches.length !== 1) return;
-                const t = e.changedTouches[0];
-                if (Math.hypot(t.clientX - pStartX, t.clientY - pStartY) > 12) { pLastTap = 0; return; }
-                const dt = lastTouchTs - pLastTap;
-                const near = Math.hypot(t.clientX - pLastX, t.clientY - pLastY) < 40;
-                if (dt > 40 && dt < 320 && near) {
+            visualsMod._mountBodyPager('pdf', 'window.prevPdfPage', 'window.nextPdfPage');
+            visualsMod.setActiveDocUrl(origUrl);
+
+            const pdfCanvas = document.getElementById('stage-pdf-canvas');
+            if (pdfCanvas) {
+                attachScorePinchZoom(pdfCanvas);
+                function cyclePdfZoom() {
+                    applyZoomPct(pdfCanvas, (zoomStep + 1) % ZOOM_STEPS.length);
+                }
+                pdfCanvas.addEventListener('dblclick', function (e) {
+                    if (Date.now() - lastTouchTs < 700) return;
                     e.preventDefault();
                     cyclePdfZoom();
-                    pLastTap = 0;
-                } else {
-                    pLastTap = lastTouchTs;
-                    pLastX = t.clientX;
-                    pLastY = t.clientY;
-                }
-            });
-        }
+                });
+                let pLastTap = 0, pLastX = 0, pLastY = 0, pStartX = 0, pStartY = 0;
+                pdfCanvas.addEventListener('touchstart', function (e) {
+                    if (e.touches.length !== 1) return;
+                    pStartX = e.touches[0].clientX;
+                    pStartY = e.touches[0].clientY;
+                }, { passive: true });
+                pdfCanvas.addEventListener('touchend', function (e) {
+                    lastTouchTs = Date.now();
+                    if (e.changedTouches.length !== 1) return;
+                    const t = e.changedTouches[0];
+                    if (Math.hypot(t.clientX - pStartX, t.clientY - pStartY) > 12) { pLastTap = 0; return; }
+                    const dt = lastTouchTs - pLastTap;
+                    const near = Math.hypot(t.clientX - pLastX, t.clientY - pLastY) < 40;
+                    if (dt > 40 && dt < 320 && near) {
+                        e.preventDefault();
+                        cyclePdfZoom();
+                        pLastTap = 0;
+                    } else {
+                        pLastTap = lastTouchTs;
+                        pLastX = t.clientX;
+                        pLastY = t.clientY;
+                    }
+                });
+            }
+        };
 
         const pdfPromise = (url && String(url).startsWith('local://') && typeof window.soloGetLocalAssetArrayBuffer === 'function')
             ? window.soloGetLocalAssetArrayBuffer(url).then(buf => pdfjsLib.getDocument({ data: buf }).promise)
             : (url && String(url).startsWith('local://') && typeof window.resolveAttachmentUrl === 'function')
                 ? Promise.resolve(window.resolveAttachmentUrl(url, name || 'PDF')).then(r => pdfjsLib.getDocument(r && r.url ? r.url : url).promise)
                 : pdfjsLib.getDocument(url).promise;
+
+        if (restoreOpts && restoreOpts.silentRestore) {
+            pdfPromise.then(function(pdf) {
+                if (restoreOpts.targetSongId && typeof currentSongId !== 'undefined' && currentSongId !== restoreOpts.targetSongId) return;
+                mountPdfLayer();
+                visualsMod.currentPdfObj = pdf;
+                visualsMod.currentPdfPage = Math.max(1, Math.min(pdf.numPages, Number(restoreOpts.restorePage) || 1));
+                visualsMod.renderPdfPage(restoreOpts);
+            }).catch(function(reason) {
+                console.warn('[VisualMemory] Silent PDF restore skipped:', reason);
+            });
+            return;
+        }
+
+        mountPdfLayer();
         pdfPromise.then(function(pdf) {
             visualsMod.currentPdfObj = pdf;
-            visualsMod.currentPdfPage = 1;
-            visualsMod.renderPdfPage();
+            visualsMod.currentPdfPage = Math.max(1, Math.min(pdf.numPages, (restoreOpts && Number(restoreOpts.restorePage)) || 1));
+            visualsMod.renderPdfPage(restoreOpts);
         }).catch(function(reason) {
             console.error(reason);
             if (typeof showToast !== 'undefined') showToast(t('msg_err_pdf_load', 'Σφάλμα φόρτωσης PDF'), 'error');
         });
     };
 
-    visualsMod.renderPdfPage = function() {
+    visualsMod.renderPdfPage = function(restoreOpts) {
         if (!visualsMod.currentPdfObj) return;
         visualsMod._pdfRenderGen = (visualsMod._pdfRenderGen || 0) + 1;
         const myGen = visualsMod._pdfRenderGen;
@@ -733,6 +984,10 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
                     console.warn('[StagePDF] render error:', err);
                 }).finally(function() {
                     if (visualsMod._pdfRenderTask === task) visualsMod._pdfRenderTask = null;
+                    if (restoreOpts && Number(restoreOpts.restoreScrollTop) > 0 && visualsMod._pdfRenderGen === myGen) {
+                        const vc = document.getElementById('visualLayerContent');
+                        if (vc) vc.scrollTop = Number(restoreOpts.restoreScrollTop);
+                    }
                 });
 
                 const info = document.getElementById('pdf-page-info');

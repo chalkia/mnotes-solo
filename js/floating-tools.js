@@ -22,6 +22,68 @@ const FloatingTools = {
         return !!(ed && ed.classList.contains('active-view'));
     },
 
+    // Αποθηκεύει προσωρινά για 434 την κατάσταση όλων των ανοιχτών/ελαχιστοποιημένων αιωρούμενων παραθύρων
+    captureAllState: function() {
+        const list = [];
+        let savedLayouts = {};
+        try { savedLayouts = JSON.parse(localStorage.getItem('mnotes_viewer_layouts') || '{}'); } catch (_) {}
+
+        Object.keys(this.instances || {}).forEach(id => {
+            const inst = this.instances[id];
+            if (!inst || !inst.el || !document.body.contains(inst.el)) return;
+            const el = inst.el;
+            const stableUrl = (inst.attObj && inst.attObj.originalUrl) || el.dataset.url || inst.url || '';
+            const wasHidden = el.dataset.hiddenByVisualLayer === '1';
+            const visible = el.style.display !== 'none';
+            const rect = visible ? el.getBoundingClientRect() : null;
+            const saved = stableUrl ? savedLayouts[stableUrl] : null;
+
+            const styleL = parseInt(el.style.left, 10);
+            const styleT = parseInt(el.style.top, 10);
+            const left = Number.isFinite(styleL) ? styleL : (rect && rect.width > 0 ? Math.round(rect.left) : parseInt(saved?.left, 10) || 8);
+            const top = Number.isFinite(styleT) ? styleT : (rect && rect.height > 0 ? Math.round(rect.top) : parseInt(saved?.top, 10) || 8);
+
+            let width = null;
+            let height = null;
+            if (!inst.isMinimized) {
+                const styleW = parseInt(el.style.width, 10);
+                const styleH = parseInt(el.style.height, 10);
+                width = (rect && rect.width > 0) ? Math.round(rect.width) : (Number.isFinite(styleW) ? styleW : (parseInt(saved?.width, 10) || null));
+                height = (rect && rect.height > 0) ? Math.round(rect.height) : (Number.isFinite(styleH) ? styleH : (parseInt(saved?.height, 10) || null));
+            } else if (saved) {
+                width = parseInt(saved.width, 10) || null;
+                height = parseInt(saved.height, 10) || null;
+            }
+
+            const body = document.getElementById(`${id}-body`);
+            let scrollTop = 0;
+            if (body) {
+                const scroller = body.querySelector('.fw-abc-paper, .fw-pdf-stage, .fw-img-wrap');
+                if (scroller) scrollTop = Math.round(scroller.scrollTop || 0);
+            }
+            const page = inst.kind === 'pdf'
+                ? (inst.pdfPage || 1)
+                : (inst.kind === 'abc' ? (inst.abcPage || 1) : 1);
+
+            list.push({
+                url: stableUrl,
+                title: inst.title || '',
+                kind: inst.kind || 'unknown',
+                attObj: inst.attObj ? Object.assign({}, inst.attObj) : null,
+                isMinimized: !!inst.isMinimized,
+                left,
+                top,
+                width,
+                height,
+                page,
+                scrollTop,
+                zIndex: parseInt(el.style.zIndex, 10) || 500,
+                wasHiddenByVisualLayer: wasHidden
+            });
+        });
+        return list;
+    },
+
     // Helper to generate a unique ID based on the URL
     getIdFromUrl: function(url) {
         const s = String(url || '');
@@ -163,17 +225,43 @@ const FloatingTools = {
         } else if (kind === 'pdf') {
             this._loadPdfIntoInstance(viewerId);
         } else if (kind === 'image') {
+            body.innerHTML = `<div class="fw-img-wrap"><img alt="${safeTitleHtml}"></div>`;
+            const wrap = body.querySelector('.fw-img-wrap');
+            const imgEl = body.querySelector('img');
+            if (imgEl && inst._silentRestore) {
+                imgEl.addEventListener('error', () => {
+                    console.warn('[FloatingTools] Silent image restore failed, closing:', viewerId);
+                    this.close(viewerId);
+                }, { once: true });
+            }
+            const bindImgScroll = () => {
+                if (!wrap || !imgEl || !(Number(inst._restoreScrollTop) > 0)) return;
+                const applyImgScroll = () => {
+                    if (Number(inst._restoreScrollTop) > 0) {
+                        wrap.scrollTop = Number(inst._restoreScrollTop);
+                        inst._restoreScrollTop = 0;
+                    }
+                };
+                if (imgEl.complete && imgEl.naturalWidth > 0) applyImgScroll();
+                else imgEl.addEventListener('load', applyImgScroll, { once: true });
+            };
             if (inst.url && String(inst.url).startsWith('local://') && typeof window.resolveAttachmentUrl === 'function') {
-                body.innerHTML = `<div class="fw-img-wrap"><img alt="${safeTitleHtml}"></div>`;
-                const imgEl = body.querySelector('img');
-                Promise.resolve(window.resolveAttachmentUrl(inst.url, inst.title || 'image')).then(resolved => {
-                    if (imgEl && resolved && resolved.url && document.body.contains(imgEl)) {
+                Promise.resolve(window.resolveAttachmentUrl(inst.url, inst.title || 'image', { silent: !!inst._silentRestore })).then(resolved => {
+                    if (!this.instances[viewerId]) return;
+                    if (!resolved || !resolved.url) {
+                        if (inst._silentRestore) this.close(viewerId);
+                        return;
+                    }
+                    if (imgEl && document.body.contains(imgEl)) {
                         imgEl.src = resolved.url;
+                        bindImgScroll();
                     }
                 });
             } else {
-                const imgSrc = esc(inst.url);
-                body.innerHTML = `<div class="fw-img-wrap"><img src="${imgSrc}" alt="${safeTitleHtml}"></div>`;
+                if (imgEl) {
+                    imgEl.src = inst.url;
+                    bindImgScroll();
+                }
             }
         } else {
             this._renderUnsupportedBody(viewerId);
@@ -208,8 +296,11 @@ const FloatingTools = {
         const viewerId = this.getIdFromUrl(effectiveKey);
         const userInitiated = !!(opts && opts.userInitiated);
         const startMinimized = !!(opts && opts.startMinimized);
+        const forceExpanded = !!(opts && opts.forceExpanded);
+        const hiddenByVisualLayer = !!(opts && opts.hiddenByVisualLayer);
+        const restoreRect = (opts && opts.restoreRect && typeof opts.restoreRect === 'object') ? opts.restoreRect : null;
 
-        if (userInitiated && !startMinimized && typeof window !== 'undefined' && (window.isVisualLayerOpen || document.getElementById('stageVisualLayer')?.style.display === 'flex') && typeof window.closeVisualLayer === 'function') {
+        if (userInitiated && !startMinimized && !hiddenByVisualLayer && typeof window !== 'undefined' && (window.isVisualLayerOpen || document.getElementById('stageVisualLayer')?.style.display === 'flex') && typeof window.closeVisualLayer === 'function') {
             document.querySelectorAll('.floating-window[data-hidden-by-visual-layer="1"]').forEach(fw => {
                 if (fw.id === viewerId) delete fw.dataset.hiddenByVisualLayer;
             });
@@ -299,8 +390,12 @@ const FloatingTools = {
             attObj: probe,
             abcSource: null,
             pdfObj: null,
-            pdfPage: 1,
+            pdfPage: (opts && Number(opts.restorePage) > 0) ? Number(opts.restorePage) : 1,
             pdfRendering: false,
+            _restorePage: (opts && Number(opts.restorePage) > 0) ? Number(opts.restorePage) : 0,
+            _restoreScrollTop: (opts && Number(opts.restoreScrollTop) > 0) ? Number(opts.restoreScrollTop) : 0,
+            _silentRestore: !!(opts && opts.silentRestore),
+            _targetSongId: (opts && opts.targetSongId) || null,
             lastWidth: Math.round(viewer.getBoundingClientRect().width || defW)
         };
         this.bringToFront(viewerId);
@@ -313,13 +408,29 @@ const FloatingTools = {
         this.makeResizable(viewer, viewerId);
 
         // Εφαρμογή σωσμένου layout ΠΡΙΝ τη φόρτωση περιεχομένου, ώστε να έχουμε τις σωστές διαστάσεις
-        if (url) {
-            this.applySavedLayout(viewerId, url, { forceExpanded: userInitiated && !startMinimized, forceMinimized: startMinimized });
+        if (url && !restoreRect) {
+            this.applySavedLayout(viewerId, url, { forceExpanded: forceExpanded || (userInitiated && !startMinimized), forceMinimized: startMinimized });
+        }
+        if (restoreRect) {
+            if (Number.isFinite(restoreRect.left)) viewer.style.left = restoreRect.left + 'px';
+            if (Number.isFinite(restoreRect.top)) viewer.style.top = restoreRect.top + 'px';
+            if (!startMinimized) {
+                if (Number.isFinite(restoreRect.width) && restoreRect.width > 0) viewer.style.width = restoreRect.width + 'px';
+                if (Number.isFinite(restoreRect.height) && restoreRect.height > 0) viewer.style.height = restoreRect.height + 'px';
+            }
         }
         if (startMinimized && !this.instances[viewerId].isMinimized) {
             this.setMinimized(viewerId, true, { skipSave: true });
+            if (restoreRect) {
+                if (Number.isFinite(restoreRect.left)) viewer.style.left = restoreRect.left + 'px';
+                if (Number.isFinite(restoreRect.top)) viewer.style.top = restoreRect.top + 'px';
+            }
         }
         this.clampToViewport(viewerId);
+        if (hiddenByVisualLayer) {
+            viewer.dataset.hiddenByVisualLayer = '1';
+            viewer.style.display = 'none';
+        }
 
         // ResizeObserver: αποθήκευση layout ΚΑΙ νέο render αν άλλαξε το πλάτος
         const instance = this.instances[viewerId];
@@ -369,15 +480,30 @@ const FloatingTools = {
 
         loadPromise.then(abcSource => {
             if (!this.instances[viewerId] || !document.getElementById(`${viewerId}-abc-paper`)) return;
+            const instCur = this.instances[viewerId];
+            if (instCur._targetSongId && typeof currentSongId !== 'undefined' && currentSongId !== instCur._targetSongId) {
+                this.close(viewerId);
+                return;
+            }
             const cleanSrc = String(abcSource || '').trim();
             if (!cleanSrc) {
+                if (instCur._silentRestore) {
+                    this.close(viewerId);
+                    return;
+                }
                 const emptyMsg = typeof t === 'function' ? t('msg_empty_abc', 'Κενή παρτιτούρα ABC.') : 'Κενή παρτιτούρα ABC.';
                 paper.innerHTML = `<div style="padding:16px; color:#64748b; text-align:center;">${this._esc(emptyMsg)}</div>`;
                 return;
             }
-            inst.abcSource = abcSource;
+            instCur.abcSource = abcSource;
             this._renderAbcAfterLayout(viewerId, 0);
         }).catch(err => {
+            const instCur = this.instances[viewerId];
+            if (instCur && instCur._silentRestore) {
+                console.warn('[FloatingTools] Silent ABC restore skipped:', err);
+                this.close(viewerId);
+                return;
+            }
             const p = document.getElementById(`${viewerId}-abc-paper`);
             const errPrefix = typeof t === 'function' ? t('msg_err_abc_load', 'Σφάλμα φόρτωσης ABC:') : 'Σφάλμα φόρτωσης ABC:';
             if (p) p.innerHTML = `<div style="padding:16px; color:#b91c1c;">${this._esc(errPrefix)} ${this._esc(err.message)}</div>`;
@@ -500,7 +626,11 @@ const FloatingTools = {
         });
 
         inst.abcTotalPages = buckets.length;
-        inst.abcPage = Math.max(1, Math.min(buckets.length, inst.abcPage || 1));
+        const targetAbcPage = (inst._restorePage && Number(inst._restorePage) > 0)
+            ? Number(inst._restorePage)
+            : (inst.abcPage || 1);
+        inst._restorePage = 0;
+        inst.abcPage = Math.max(1, Math.min(buckets.length, targetAbcPage));
         const pager = document.getElementById(`${viewerId}-abc-pager`);
         if (pager) {
             pager.hidden = buckets.length <= 1;
@@ -513,6 +643,14 @@ const FloatingTools = {
             );
         }
         this.renderAbcPageInInstance(viewerId, inst.abcPage);
+        if (inst._restoreScrollTop && Number(inst._restoreScrollTop) > 0) {
+            const targetTop = Number(inst._restoreScrollTop);
+            inst._restoreScrollTop = 0;
+            paper.scrollTop = targetTop;
+            requestAnimationFrame(() => {
+                if (this.instances[viewerId] && paper) paper.scrollTop = targetTop;
+            });
+        }
     },
 
     renderAbcPageInInstance: function(viewerId, pageNum) {
@@ -591,10 +729,23 @@ const FloatingTools = {
 
         srcPromise.then(src => pdfjsLib.getDocument(src).promise).then(pdf => {
             if (!this.instances[viewerId]) return;
-            inst.pdfObj = pdf;
-            inst.pdfPage = 1;
+            const instCur = this.instances[viewerId];
+            if (instCur._targetSongId && typeof currentSongId !== 'undefined' && currentSongId !== instCur._targetSongId) {
+                this.close(viewerId);
+                return;
+            }
+            instCur.pdfObj = pdf;
+            const wantPage = (instCur._restorePage && Number(instCur._restorePage) > 0) ? Number(instCur._restorePage) : 1;
+            instCur._restorePage = 0;
+            instCur.pdfPage = Math.max(1, Math.min(pdf.numPages, wantPage));
             this._renderPdfPageInInstance(viewerId);
         }).catch(err => {
+            const instCur = this.instances[viewerId];
+            if (instCur && instCur._silentRestore) {
+                console.warn('[FloatingTools] Silent PDF restore skipped:', err);
+                this.close(viewerId);
+                return;
+            }
             const stg = document.getElementById(`${viewerId}-pdf-stage`);
             const errPrefix = typeof t === 'function' ? t('msg_err_pdf_load', 'Σφάλμα φόρτωσης PDF') : 'Σφάλμα φόρτωσης PDF';
             if (stg) stg.innerHTML = `<div style="padding:16px; color:#b91c1c;">${this._esc(errPrefix)}: ${this._esc(err.message)}</div>`;
@@ -635,6 +786,10 @@ const FloatingTools = {
                     console.warn('[FloatingPDF] render error:', err);
                 }).finally(() => {
                     if (inst._pdfRenderTask === task) inst._pdfRenderTask = null;
+                    if (inst._restoreScrollTop && Number(inst._restoreScrollTop) > 0 && inst._pdfRenderGen === myGen) {
+                        stage.scrollTop = Number(inst._restoreScrollTop);
+                        inst._restoreScrollTop = 0;
+                    }
                 });
 
                 const info = document.getElementById(`${viewerId}-pdf-info`);
@@ -995,7 +1150,7 @@ if (typeof window !== 'undefined' && !window._floatingToolsResizeBound) {
 }
 
 // 7. Γέφυρα Αυτόματης Φόρτωσης (Ανοίγει τα attachments ενός τραγουδιού στη Σκηνή Desktop)
-async function autoLoadAttachmentsForSong(song) {
+async function autoLoadAttachmentsForSong(song, opts) {
     if (typeof FloatingTools !== 'undefined') {
         FloatingTools.closeAll(); // Κλείνει τα προηγούμενα & ακυρώνει τυχόν εκκρεμή timers
     }
@@ -1015,6 +1170,7 @@ async function autoLoadAttachmentsForSong(song) {
         }
     }
 
+    if (opts && opts.skipFloatingAutoLoad) return;
     if (!song.attachments || !song.attachments.length) return;
     if (typeof isMobileView === 'function' && isMobileView()) return;
 

@@ -58,6 +58,17 @@ window.mNotes.theory = window.mNotes.theory || {};
         }
         theory.updateTransDisplay();
         if (typeof renderSidebar === 'function') renderSidebar();
+        if (window.mNotes?.ui?.visuals?.relayoutActiveVisual && window.isVisualLayerOpen) {
+            window.mNotes.ui.visuals.relayoutActiveVisual();
+        }
+        if (typeof FloatingTools !== 'undefined' && FloatingTools.instances) {
+            Object.keys(FloatingTools.instances).forEach(vid => {
+                const inst = FloatingTools.instances[vid];
+                if (inst && inst.kind === 'abc' && !inst.isMinimized && inst.el && inst.el.style.display !== 'none') {
+                    FloatingTools.refreshContent(vid);
+                }
+            });
+        }
     };
 
     theory.updateTransDisplay = function() {

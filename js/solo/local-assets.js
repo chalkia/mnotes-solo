@@ -485,7 +485,7 @@
         return true;
     }
 
-    async function resolveAttachmentUrl(url, name) {
+    async function resolveAttachmentUrl(url, name, opts) {
         if (!beforeOpenAttachmentUrl(url, name)) {
             return null;
         }
@@ -496,8 +496,10 @@
         const db = getDb();
         const record = id ? await db.get(id) : null;
         if (!record || !record.blob) {
-            const label = name || id || 'αρχείο';
-            notify(`Το αρχείο "${label}" δεν βρέθηκε σε αυτή τη συσκευή (τα αρχεία .mnote περιέχουν μόνο τους στίχους και τις συγχορδίες, όχι τις παρτιτούρες).`, 'warning');
+            if (!(opts && opts.silent)) {
+                const label = name || id || 'αρχείο';
+                notify(`Το αρχείο "${label}" δεν βρέθηκε σε αυτή τη συσκευή (τα αρχεία .mnote περιέχουν μόνο τους στίχους και τις συγχορδίες, όχι τις παρτιτούρες).`, 'warning');
+            }
             return null;
         }
         let objectUrl = activeObjectUrls.get(id);
