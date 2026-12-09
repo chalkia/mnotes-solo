@@ -70,8 +70,8 @@
             "pro"
           ],
           "text": {
-            "el": "Άμεση ανανέωση διορθωμένων παρτιτουρών ABC και ρυθμών (.mnr) στη Σκηνή χωρίς παλιά cache, επιστροφή Tap Tempo (T) στο Drum Machine και προστασία αντιγράφου .mnotezip σε κινητό.",
-            "en": "Instant refresh of edited ABC scores and rhythms (.mnr) on Stage without stale cache, restored Tap Tempo (T) in Drum Machine, and mobile guard for full .mnotezip backup."
+            "el": "Άμεση ανανέωση διορθωμένων παρτιτουρών ABC και ρυθμών (.mnr) στη Σκηνή χωρίς παλιά cache, ανανέωση της μελωδίας στον player ABC του mStudio σε κάθε αλλαγή νοτών/παρτιτούρας/Tab, επιστροφή Tap Tempo (T) στο Drum Machine και προστασία αντιγράφου .mnotezip σε κινητό.",
+            "en": "Instant refresh of edited ABC scores and rhythms (.mnr) on Stage without stale cache, reliable melody reload in the mStudio ABC player when editing notes, switching scores, or toggling Tab, restored Tap Tempo (T) in Drum Machine, and mobile guard for full .mnotezip backup."
           }
         },
         {
