@@ -178,6 +178,32 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
             const langVal = (typeof currentLang !== 'undefined') ? currentLang : 'el';
             langSub.textContent = (langVal === 'en') ? 'English' : 'Ελληνικά';
         }
+        const tuningSt = (typeof window.getStageTuningState === 'function')
+            ? window.getStageTuningState(s)
+            : { dirty: false, keyChanged: false, capoChanged: false, curTranspose: 0, curCapo: 0 };
+        const btnSaveDesk = document.getElementById('btnSaveStageTuning');
+        if (btnSaveDesk) {
+            btnSaveDesk.disabled = !tuningSt.dirty;
+            btnSaveDesk.classList.toggle('is-dirty', !!tuningSt.dirty);
+            btnSaveDesk.setAttribute('aria-disabled', tuningSt.dirty ? 'false' : 'true');
+        }
+        const btnSaveDrw = document.getElementById('btnSaveStageTuningDrawer');
+        if (btnSaveDrw) {
+            btnSaveDrw.disabled = !tuningSt.dirty;
+            btnSaveDrw.classList.toggle('is-dirty', !!tuningSt.dirty);
+            btnSaveDrw.setAttribute('aria-disabled', tuningSt.dirty ? 'false' : 'true');
+        }
+        const drwMeta = document.getElementById('drawerSaveTuningMeta');
+        if (drwMeta) {
+            if (tuningSt.dirty) {
+                const parts = [];
+                if (tuningSt.keyChanged) parts.push(`${tuningSt.curTranspose > 0 ? '+' : ''}${tuningSt.curTranspose}`);
+                if (tuningSt.capoChanged) parts.push(`Capo ${tuningSt.curCapo}`);
+                drwMeta.textContent = parts.join(' · ');
+            } else {
+                drwMeta.textContent = '';
+            }
+        }
         player.syncSplitButtons();
         player.syncViewModeButtons();
     };
@@ -442,6 +468,12 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
                          <div class="stage-key-cluster" style="display:flex; align-items:center; gap: 8px; flex-wrap:wrap;">
                             <button type="button" class="key-badge" data-i18n-title="${badgeTitleKey}" data-i18n-aria="${badgeTitleKey}" title="${badgeTitleTxt}" aria-label="${badgeTitleTxt}">${typeof getNote === 'function' ? getNote(s.key || "-", state.t, { baseKey: s.key, keyTranspose: state.t }) : s.key}${player.getKeyBadgeArrowHtml()}</button>
                              <span id="stageCapoInfo" style="display:${state.c > 0 ? 'inline-block' : 'none'}; background-color:#e74c3c; color:#fff; padding:2px 6px; border-radius:4px; font-size:0.8rem; font-weight:bold; letter-spacing: 0.5px;">CAPO ${state.c}</span>
+                             ${(() => {
+                                 const pTrans = (typeof showingOriginal !== 'undefined' && showingOriginal) ? 0 : (parseInt(s.personal_transpose, 10) || 0);
+                                 const ptLabel = typeof t === 'function' ? t('lbl_stage_personal_trans', 'Τόνος') : 'Τόνος';
+                                 const ptSign = pTrans > 0 ? '+' : '−';
+                                 return `<span id="stagePersonalTransInfo" class="stage-personal-trans-pill" style="display:${pTrans !== 0 ? 'inline-block' : 'none'};">${ptLabel} ${ptSign}${Math.abs(pTrans)}</span>`;
+                             })()}
                              <button id="btnToggleView" onclick="toggleViewMode()"></button>
                              ${versionClusterHtml}
                          </div>

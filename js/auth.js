@@ -545,8 +545,6 @@ window.sanitizeForDatabase = function(song, userId, groupId = null) {
         notes: song.notes || "", 
         // Κάνουμε map το camelCase του JS στο snake_case της SQL
         conductor_notes: song.conductorNotes || song.conductor_notes || "", 
-        capo: (song.capo !== undefined && song.capo !== null && song.capo !== "" && !isNaN(song.capo)) ? parseInt(song.capo, 10) : null,
-        capo_print: !!song.capo_print,
         
         video: song.video || "",
         tags: Array.isArray(song.tags) ? song.tags : (Array.isArray(song.playlists) ? song.playlists : []),

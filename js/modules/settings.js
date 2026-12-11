@@ -461,6 +461,11 @@ window.mNotes.ui.settings = window.mNotes.ui.settings || {};
             countEl.innerText = personalSongs;
         }
 
+        const accCapoChk = document.getElementById('accPrintMyCapo');
+        if (accCapoChk && typeof window.getPrintMyCapo === 'function') {
+            accCapoChk.checked = !!window.getPrintMyCapo();
+        }
+
         // Υπολογισμός Storage (ίδια πραγματική μέτρηση με το auth.js από bucket audio_files)
         if (typeof updateStorageUI === 'function') {
             updateStorageUI();

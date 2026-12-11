@@ -8,9 +8,86 @@
     'use strict';
 
     const TOMBSTONES_KEY = 'mnotes_tombstones';
+    const OVERRIDES_KEY = 'mnotes_solo_overrides';
     const TOMBSTONE_MAX_AGE_MS = 365 * 24 * 60 * 60 * 1000; // 365 μέρες (Ε7-β)
     const TOMBSTONE_MAX_COUNT = 2000;                        // 2.000 εγγραφές (Ε7-β)
     const FALLBACK_PAST_ISO = '2026-01-01T00:00:00.000Z';
+
+    function readSoloOverridesMap() {
+        try {
+            if (typeof localStorage === 'undefined') return {};
+            const raw = localStorage.getItem(OVERRIDES_KEY);
+            const parsed = raw ? JSON.parse(raw) : {};
+            return (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : {};
+        } catch (_) {
+            return {};
+        }
+    }
+
+    function writeSoloOverridesMap(map) {
+        try {
+            if (typeof localStorage === 'undefined') return;
+            const clean = (map && typeof map === 'object' && !Array.isArray(map)) ? map : {};
+            if (typeof global.safeSetLocal === 'function') global.safeSetLocal(OVERRIDES_KEY, JSON.stringify(clean));
+            else localStorage.setItem(OVERRIDES_KEY, JSON.stringify(clean));
+        } catch (_) {}
+    }
+
+    global.SoloOverrides = {
+        STORAGE_KEY: OVERRIDES_KEY,
+        readAll: readSoloOverridesMap,
+        writeAll: writeSoloOverridesMap,
+        get: function (songId) {
+            if (!songId) return null;
+            const all = readSoloOverridesMap();
+            return all[String(songId)] || null;
+        },
+        set: function (songId, patch) {
+            if (!songId) return null;
+            const all = readSoloOverridesMap();
+            const key = String(songId);
+            const prev = all[key] || { local_capo: 0, local_transpose: 0 };
+            const p = patch || {};
+            const nextCapo = Object.prototype.hasOwnProperty.call(p, 'local_capo')
+                ? (parseInt(p.local_capo, 10) || 0)
+                : (parseInt(prev.local_capo, 10) || 0);
+            const nextTrans = Object.prototype.hasOwnProperty.call(p, 'local_transpose')
+                ? (parseInt(p.local_transpose, 10) || 0)
+                : (parseInt(prev.local_transpose, 10) || 0);
+            if (nextCapo === 0 && nextTrans === 0) {
+                delete all[key];
+                writeSoloOverridesMap(all);
+                return { local_capo: 0, local_transpose: 0 };
+            }
+            all[key] = { local_capo: nextCapo, local_transpose: nextTrans };
+            writeSoloOverridesMap(all);
+            return all[key];
+        },
+        remove: function (songId) {
+            if (!songId) return;
+            const all = readSoloOverridesMap();
+            if (Object.prototype.hasOwnProperty.call(all, String(songId))) {
+                delete all[String(songId)];
+                writeSoloOverridesMap(all);
+            }
+        },
+        applyToSongs: function (songs) {
+            if (!Array.isArray(songs)) return songs;
+            const all = readSoloOverridesMap();
+            for (const s of songs) {
+                if (!s || !s.id) continue;
+                const ov = all[String(s.id)];
+                if (ov) {
+                    s.personal_capo = parseInt(ov.local_capo, 10) || 0;
+                    s.personal_transpose = parseInt(ov.local_transpose, 10) || 0;
+                } else {
+                    s.personal_capo = parseInt(s.personal_capo, 10) || 0;
+                    s.personal_transpose = parseInt(s.personal_transpose, 10) || 0;
+                }
+            }
+            return songs;
+        }
+    };
 
     let warned15ThisSession = false;
 
@@ -319,11 +396,18 @@
         // 3. Εφαρμογή ενημερώσεων & προσθηκών
         const addedIds = [];
         for (const item of toUpdate) {
+            const rawCapo = (item.raw && item.raw.personal_capo !== undefined && item.raw.personal_capo !== null && item.raw.personal_capo !== '')
+                ? (parseInt(item.raw.personal_capo, 10) || 0)
+                : ((item.raw && item.raw.capo !== undefined && item.raw.capo !== null && item.raw.capo !== '') ? (parseInt(item.raw.capo, 10) || 0) : 0);
             const prepared = { ...item.raw };
             if (!prepared.updated_at && item.impMs) prepared.updated_at = new Date(item.impMs).toISOString();
             const safe = typeof global.ensureSongStructure === 'function' ? global.ensureSongStructure(prepared) : prepared;
             global.normalizeSongForEdition(safe);
             safe.group_id = null;
+            if (rawCapo > 0 && global.SoloOverrides) {
+                global.SoloOverrides.set(safe.id, { local_capo: rawCapo });
+                safe.personal_capo = rawCapo;
+            }
             lib[item.index] = safe;
         }
 
@@ -332,6 +416,9 @@
             : () => 's_' + Date.now() + '_' + Math.random().toString(36).substring(2, 7);
 
         for (const item of toAdd) {
+            const rawCapo = (item.raw && item.raw.personal_capo !== undefined && item.raw.personal_capo !== null && item.raw.personal_capo !== '')
+                ? (parseInt(item.raw.personal_capo, 10) || 0)
+                : ((item.raw && item.raw.capo !== undefined && item.raw.capo !== null && item.raw.capo !== '') ? (parseInt(item.raw.capo, 10) || 0) : 0);
             const prepared = { ...item.raw };
             if (!prepared.id || String(prepared.id).startsWith('demo')) {
                 prepared.id = genId();
@@ -342,6 +429,10 @@
             const safe = typeof global.ensureSongStructure === 'function' ? global.ensureSongStructure(prepared) : prepared;
             global.normalizeSongForEdition(safe);
             safe.group_id = null;
+            if (rawCapo > 0 && global.SoloOverrides) {
+                global.SoloOverrides.set(safe.id, { local_capo: rawCapo });
+                safe.personal_capo = rawCapo;
+            }
             lib.push(safe);
             addedIds.push(safe.id);
         }
@@ -385,13 +476,15 @@
         return String(visibleCount);
     };
 
-    // ── Εφάπαξ συμπλήρωση παλιών τοπικών τραγουδιών χωρίς updated_at ──────────
+    // ── Εφάπαξ συμπλήρωση παλιών τοπικών τραγουδιών χωρίς updated_at + μετάβαση παλιού capo ──
     global.backfillSoloSongsMetadata = function () {
         try {
             const raw = localStorage.getItem('mnotes_data');
             if (!raw) return;
             const arr = JSON.parse(raw);
             if (!Array.isArray(arr)) return;
+            const ovMap = readSoloOverridesMap();
+            let ovChanged = false;
             let changed = false;
             for (const s of arr) {
                 if (!s || typeof s !== 'object') continue;
@@ -405,7 +498,19 @@
                     s.is_clone = false;
                     changed = true;
                 }
+                const legacyCapo = (s.capo !== undefined && s.capo !== null && s.capo !== '' && !isNaN(s.capo)) ? (parseInt(s.capo, 10) || 0) : 0;
+                if (legacyCapo > 0 && s.id && !ovMap[String(s.id)]) {
+                    ovMap[String(s.id)] = { local_capo: legacyCapo, local_transpose: 0 };
+                    s.personal_capo = legacyCapo;
+                    ovChanged = true;
+                }
+                if ('capo' in s || 'capo_print' in s) {
+                    delete s.capo;
+                    delete s.capo_print;
+                    changed = true;
+                }
             }
+            if (ovChanged) writeSoloOverridesMap(ovMap);
             if (changed) {
                 if (typeof global.safeSetLocal === 'function') global.safeSetLocal('mnotes_data', JSON.stringify(arr));
                 else localStorage.setItem('mnotes_data', JSON.stringify(arr));
@@ -471,7 +576,8 @@
             pruneSongTombstones: global.pruneSongTombstones,
             soloImportSongs: global.soloImportSongs,
             formatEditionSongCount: global.formatEditionSongCount,
-            backfillSoloSongsMetadata: global.backfillSoloSongsMetadata
+            backfillSoloSongsMetadata: global.backfillSoloSongsMetadata,
+            SoloOverrides: global.SoloOverrides
         };
     }
 })(typeof window !== 'undefined' ? window : globalThis);

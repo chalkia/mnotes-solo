@@ -254,6 +254,559 @@ async function handleLogout(reason = 'user') {
 }
 
 /* =========================================
+   PERSONAL TUNING / OVERRIDES / PREFERENCES (437)
+   ========================================= */
+const PRINT_MY_CAPO_LOCAL_KEY = 'mnotes_pref_print_my_capo';
+
+window.getPrintMyCapo = function () {
+    try {
+        if (typeof userProfile !== 'undefined' && userProfile && userProfile.preferences && typeof userProfile.preferences.printMyCapo === 'boolean') {
+            return userProfile.preferences.printMyCapo;
+        }
+    } catch (e) {}
+    try {
+        const raw = localStorage.getItem(PRINT_MY_CAPO_LOCAL_KEY);
+        if (raw === 'false') return false;
+        if (raw === 'true') return true;
+    } catch (e) {}
+    return true;
+};
+
+window.setPrintMyCapo = async function (enabled) {
+    const val = !!enabled;
+    if (typeof safeSetLocal === 'function') safeSetLocal(PRINT_MY_CAPO_LOCAL_KEY, val ? 'true' : 'false');
+    else { try { localStorage.setItem(PRINT_MY_CAPO_LOCAL_KEY, val ? 'true' : 'false'); } catch (e) {} }
+
+    const accChk = (typeof document !== 'undefined') ? document.getElementById('accPrintMyCapo') : null;
+    if (accChk && accChk.checked !== val) accChk.checked = val;
+
+    if (typeof userProfile !== 'undefined' && userProfile) {
+        userProfile.preferences = { ...(userProfile.preferences || {}), printMyCapo: val };
+        if (typeof currentUser !== 'undefined' && currentUser && typeof safeSetLocal === 'function') {
+            safeSetLocal(`mnotes_user_profile_${currentUser.id}`, JSON.stringify(userProfile));
+        }
+    }
+
+    const canCloud = (typeof currentUser !== 'undefined' && currentUser)
+        && (typeof canUserPerform === 'function' && canUserPerform('USE_SUPABASE'));
+    if (!canCloud) return { ok: true, local: true };
+
+    if (navigator.onLine && typeof supabaseClient !== 'undefined') {
+        try {
+            let serverPrefs = {};
+            const { data: profRow } = await supabaseClient
+                .from('profiles')
+                .select('preferences')
+                .eq('id', currentUser.id)
+                .maybeSingle();
+            if (profRow && profRow.preferences && typeof profRow.preferences === 'object') {
+                serverPrefs = profRow.preferences;
+            } else if (typeof userProfile !== 'undefined' && userProfile && userProfile.preferences) {
+                serverPrefs = userProfile.preferences;
+            }
+            const merged = { ...serverPrefs, printMyCapo: val };
+            const { error } = await supabaseClient
+                .from('profiles')
+                .update({ preferences: merged })
+                .eq('id', currentUser.id);
+            if (error) throw error;
+            if (typeof userProfile !== 'undefined' && userProfile) {
+                userProfile.preferences = merged;
+                if (typeof safeSetLocal === 'function') safeSetLocal(`mnotes_user_profile_${currentUser.id}`, JSON.stringify(userProfile));
+            }
+            return { ok: true };
+        } catch (err) {
+            console.warn('[Preferences] Cloud save failed, queueing:', err);
+        }
+    }
+    if (typeof addToSyncQueue === 'function') {
+        addToSyncQueue('SAVE_PREFERENCES', { printMyCapo: val });
+    }
+    return { ok: true, queued: true };
+};
+
+window.bakeTransposeIntoSongFields = function (song, netTranspose) {
+    const s = song || {};
+    const delta = parseInt(netTranspose, 10) || 0;
+    let body = s.body || "";
+    let intro = s.intro || "";
+    let interlude = s.interlude || "";
+    let key = s.key || "";
+    let attachments = Array.isArray(s.attachments) ? s.attachments.map(a => a ? { ...a } : a) : [];
+
+    if (delta !== 0 && typeof getNote === 'function') {
+        const chordRxStr = "([A-G][b#]?[a-zA-Z0-9#\\/+-]*|[a-g][b#]?)(?![a-z])";
+        const bracketRx = new RegExp(`\\[${chordRxStr}\\]`, 'g');
+        body = body.replace(bracketRx, (match, chord) => {
+            if (chord.toLowerCase().includes('horus') || chord.toLowerCase().includes('erse')) return match;
+            try { return `[${getNote(chord, delta, { ignorePreferences: true, baseKey: s.key, keyTranspose: delta })}]`; }
+            catch (e) { return match; }
+        });
+
+        const bangRx = new RegExp(`!${chordRxStr}`, 'g');
+        const reservedTags = ['cho', 'ver', 'bri', 'tab', 'com', 'str', 'strum', '/', 'soc', 'eoc', 'sov', 'eov', 'sob', 'eob', 'sot', 'eot'];
+        body = body.replace(bangRx, (match, chord) => {
+            const cleanChord = chord.toLowerCase();
+            if (reservedTags.some(tag => cleanChord.startsWith(tag))) return match;
+            try { return `!${getNote(chord, delta, { ignorePreferences: true, baseKey: s.key, keyTranspose: delta })}`; }
+            catch (e) { return match; }
+        });
+
+        const plainRx = new RegExp(chordRxStr, 'g');
+        intro = intro.replace(plainRx, (match) => {
+            try { return getNote(match, delta, { ignorePreferences: true, baseKey: s.key, keyTranspose: delta }); } catch (e) { return match; }
+        });
+        interlude = interlude.replace(plainRx, (match) => {
+            try { return getNote(match, delta, { ignorePreferences: true, baseKey: s.key, keyTranspose: delta }); } catch (e) { return match; }
+        });
+
+        if (key && key !== "-") {
+            try { key = getNote(key, delta, { ignorePreferences: true, baseKey: s.key, keyTranspose: delta }); } catch (e) {}
+        }
+
+        attachments = window.applyBakedTransposeToAttachments(attachments, delta);
+    }
+
+    return { body, intro, interlude, key, attachments };
+};
+
+window.applyBakedTransposeToAttachments = function (attachments, delta) {
+    const d = parseInt(delta, 10) || 0;
+    if (!Array.isArray(attachments)) return [];
+    if (d === 0) return attachments.map(a => (a ? { ...a } : a));
+    return attachments.map(att => {
+        if (!att || typeof att !== 'object') return att;
+        const isAbc = (typeof isAbcAttachment === 'function')
+            ? isAbcAttachment(att)
+            : Boolean(att.type === 'abc' || att.category === 'score' || att.file_type === 'score');
+        if (!isAbc) return { ...att };
+        let sum = (parseInt(att.transpose, 10) || 0) + d;
+        while (sum > 11) sum -= 12;
+        while (sum < -11) sum += 12;
+        const updated = { ...att };
+        if (sum === 0) delete updated.transpose;
+        else updated.transpose = sum;
+        return updated;
+    });
+};
+
+window.computeCloneOverrideTransfer = function (opts) {
+    const o = opts || {};
+    const capo = parseInt(o.srcCapo, 10) || 0;
+    const trans = o.targetTransposed ? 0 : (parseInt(o.srcTranspose, 10) || 0);
+    return { local_capo: capo, local_transpose: trans };
+};
+
+window.isOnlyTranspositionChange = function (existingSong, draftSong) {
+    if (!existingSong || !draftSong) return { matched: false, delta: 0 };
+    const normStr = (v) => String(v || '').trim();
+    const normTags = (v) => Array.isArray(v) ? v.map(x => String(x).trim()).filter(Boolean).sort().join('|') : '';
+    if (normStr(existingSong.title) !== normStr(draftSong.title)) return { matched: false, delta: 0 };
+    if (normStr(existingSong.artist) !== normStr(draftSong.artist)) return { matched: false, delta: 0 };
+    if (normStr(existingSong.notes) !== normStr(draftSong.notes)) return { matched: false, delta: 0 };
+    if (normStr(existingSong.video) !== normStr(draftSong.video)) return { matched: false, delta: 0 };
+    if (normTags(existingSong.tags) !== normTags(draftSong.tags)) return { matched: false, delta: 0 };
+
+    const targetBody = normStr(draftSong.body);
+    const targetIntro = normStr(draftSong.intro);
+    const targetInter = normStr(draftSong.interlude);
+    const targetKey = normStr(draftSong.key);
+
+    if (typeof getNote !== 'function') return { matched: false, delta: 0 };
+
+    // Ελέγχουμε d από 0..11 και -1..-11 (0 πρώτα, ή ταύτιση key)
+    const deltas = [0];
+    for (let d = 1; d <= 11; d++) deltas.push(d, -d);
+    for (const d of deltas) {
+        const baked = window.bakeTransposeIntoSongFields(existingSong, d);
+        if (normStr(baked.body) === targetBody
+            && normStr(baked.intro) === targetIntro
+            && normStr(baked.interlude) === targetInter
+            && (targetKey === normStr(baked.key) || (!targetKey && !normStr(baked.key)))) {
+            return { matched: true, delta: d };
+        }
+    }
+    return { matched: false, delta: 0 };
+};
+
+function getOverridesCacheKey() {
+    const uid = (typeof currentUser !== 'undefined' && currentUser && currentUser.id) ? currentUser.id : 'guest';
+    return `mnotes_overrides_${uid}`;
+}
+
+function readLocalOverridesCache() {
+    try {
+        const raw = localStorage.getItem(getOverridesCacheKey());
+        const parsed = raw ? JSON.parse(raw) : {};
+        return (parsed && typeof parsed === 'object') ? parsed : {};
+    } catch (e) {
+        return {};
+    }
+}
+
+function writeLocalOverridesCache(mapOrArray) {
+    try {
+        let obj = {};
+        if (Array.isArray(mapOrArray)) {
+            for (const row of mapOrArray) {
+                if (!row || !row.song_id) continue;
+                obj[row.song_id] = {
+                    song_id: row.song_id,
+                    group_id: row.group_id ?? null,
+                    local_capo: parseInt(row.local_capo, 10) || 0,
+                    local_transpose: parseInt(row.local_transpose, 10) || 0,
+                    personal_notes: row.personal_notes || row.notes || '',
+                    diverged_at: row.diverged_at || null
+                };
+            }
+        } else if (mapOrArray && typeof mapOrArray === 'object') {
+            obj = mapOrArray;
+        }
+        if (typeof safeSetLocal === 'function') safeSetLocal(getOverridesCacheKey(), JSON.stringify(obj));
+        else localStorage.setItem(getOverridesCacheKey(), JSON.stringify(obj));
+    } catch (e) {}
+}
+
+window.applyOverridesToSongs = function (songs, serverOverrides, opts) {
+    if (!Array.isArray(songs)) return [];
+    const fromServer = Array.isArray(serverOverrides);
+    const ovMap = new Map();
+
+    if (fromServer) {
+        for (const row of serverOverrides) {
+            if (row && row.song_id) ovMap.set(row.song_id, { ...row });
+        }
+    } else {
+        const cached = readLocalOverridesCache();
+        for (const [sid, row] of Object.entries(cached)) {
+            if (sid && row) ovMap.set(sid, { ...row, song_id: sid });
+        }
+        if (typeof window.SoloOverrides !== 'undefined' && typeof window.SoloOverrides.readAll === 'function') {
+            const soloAll = window.SoloOverrides.readAll();
+            for (const [sid, sRow] of Object.entries(soloAll || {})) {
+                if (!sid || !sRow) continue;
+                const prev = ovMap.get(sid) || { song_id: sid };
+                ovMap.set(sid, { ...prev, ...sRow, song_id: sid });
+            }
+        }
+    }
+
+    // Εφαρμογή εκκρεμών SAVE_TUNING / SAVE_OVERRIDE από τη sync queue ώστε οι τοπικές αλλαγές να μην σβηστούν offline
+    try {
+        const q = JSON.parse(localStorage.getItem('mnotes_sync_queue') || '[]');
+        if (Array.isArray(q)) {
+            for (const item of q) {
+                if (!item || !item.data || !item.data.song_id) continue;
+                if (item.type === 'SAVE_TUNING' || item.type === 'SAVE_OVERRIDE') {
+                    const prev = ovMap.get(item.data.song_id) || { song_id: item.data.song_id };
+                    ovMap.set(item.data.song_id, { ...prev, ...item.data });
+                }
+            }
+        }
+    } catch (e) {}
+
+    return songs.map(song => {
+        if (!song || !song.id) return song;
+        const ov = ovMap.get(song.id);
+        if (ov) {
+            if (ov.personal_notes !== undefined || ov.notes !== undefined) {
+                song.personal_notes = ov.personal_notes || ov.notes || song.personal_notes || "";
+            }
+            if (ov.local_transpose !== undefined && ov.local_transpose !== null) {
+                song.personal_transpose = parseInt(ov.local_transpose, 10) || 0;
+            } else if (fromServer) {
+                song.personal_transpose = 0;
+            }
+            if (ov.local_capo !== undefined && ov.local_capo !== null) {
+                song.personal_capo = parseInt(ov.local_capo, 10) || 0;
+            } else if (fromServer) {
+                song.personal_capo = 0;
+            }
+            if (Array.isArray(ov.recordings) && ov.recordings.length > 0) song.recordings = ov.recordings;
+            if (Array.isArray(ov.attachments) && ov.attachments.length > 0) song.attachments = ov.attachments;
+            if (Array.isArray(ov.rhythms) && ov.rhythms.length > 0) song.rhythms = ov.rhythms;
+            song.has_override = true;
+        } else if (fromServer) {
+            song.personal_transpose = 0;
+            song.personal_capo = 0;
+            if (!song.personal_notes) song.has_override = false;
+        }
+        return song;
+    });
+};
+
+window.upsertTuningOverride = async function (songIdOrOpts, groupId, fields) {
+    let songId = songIdOrOpts;
+    let gId = groupId;
+    let f = fields;
+    if (songIdOrOpts && typeof songIdOrOpts === 'object') {
+        songId = songIdOrOpts.songId || songIdOrOpts.song_id;
+        gId = songIdOrOpts.groupId !== undefined ? songIdOrOpts.groupId : songIdOrOpts.group_id;
+        f = songIdOrOpts;
+    }
+    groupId = gId;
+    if (!songId) return { ok: false, error: new Error('Missing songId') };
+    f = f || {};
+    const hasCapo = Object.prototype.hasOwnProperty.call(f, 'local_capo');
+    const hasTrans = Object.prototype.hasOwnProperty.call(f, 'local_transpose');
+    const cleanCapo = hasCapo ? (parseInt(f.local_capo, 10) || 0) : undefined;
+    const cleanTrans = hasTrans ? (parseInt(f.local_transpose, 10) || 0) : undefined;
+
+    // 1. Ενημέρωση τοπικής μνήμης (library + overrides cache + mnotes_data)
+    const cache = readLocalOverridesCache();
+    const prevEntry = cache[songId] || { song_id: songId, group_id: (groupId === 'personal' || !groupId) ? null : groupId };
+    if (hasCapo) prevEntry.local_capo = cleanCapo;
+    if (hasTrans) prevEntry.local_transpose = cleanTrans;
+    cache[songId] = prevEntry;
+    writeLocalOverridesCache(cache);
+
+    const updateSongListObj = (list) => {
+        if (!Array.isArray(list)) return false;
+        let changed = false;
+        for (const s of list) {
+            if (!s || s.id !== songId) continue;
+            if (hasCapo) s.personal_capo = cleanCapo;
+            if (hasTrans) s.personal_transpose = cleanTrans;
+            if ((s.personal_capo || 0) !== 0 || (s.personal_transpose || 0) !== 0 || (s.personal_notes && s.personal_notes.trim() !== '')) {
+                s.has_override = true;
+            }
+            changed = true;
+        }
+        return changed;
+    };
+
+    if (typeof window.library !== 'undefined') updateSongListObj(window.library);
+    if (typeof library !== 'undefined' && library !== window.library) updateSongListObj(library);
+    if (typeof window.persistContextLibrary === 'function' && typeof window.library !== 'undefined') {
+        window.persistContextLibrary(window.library);
+    }
+    try {
+        const rawP = localStorage.getItem('mnotes_data');
+        if (rawP) {
+            const pArr = JSON.parse(rawP);
+            if (updateSongListObj(pArr)) {
+                if (typeof safeSetLocal === 'function') safeSetLocal('mnotes_data', JSON.stringify(pArr));
+                else localStorage.setItem('mnotes_data', JSON.stringify(pArr));
+            }
+        }
+    } catch (e) {}
+
+    // 2. Solo ή Guest / χωρίς Supabase
+    if (typeof window.SoloOverrides !== 'undefined' && typeof window.SoloOverrides.set === 'function') {
+        const soloPatch = {};
+        if (hasCapo) soloPatch.local_capo = cleanCapo;
+        if (hasTrans) soloPatch.local_transpose = cleanTrans;
+        window.SoloOverrides.set(songId, soloPatch);
+    }
+
+    const canCloud = (typeof currentUser !== 'undefined' && currentUser)
+        && (typeof canUserPerform === 'function' && canUserPerform('USE_SUPABASE'))
+        && !String(songId).startsWith('demo');
+
+    if (!canCloud) {
+        return { ok: true, local: true };
+    }
+
+    // 3. Επιλεκτικό payload ΜΟΝΟ με local_capo / local_transpose — ποτέ attachments/recordings/rhythms
+    const dbGroupId = (typeof window.normalizeDbGroupId === 'function')
+        ? window.normalizeDbGroupId(groupId)
+        : ((groupId === 'personal' || !groupId) ? null : groupId);
+
+    const payload = {
+        user_id: currentUser.id,
+        song_id: songId,
+        group_id: dbGroupId
+    };
+    if (hasCapo) payload.local_capo = cleanCapo;
+    if (hasTrans) payload.local_transpose = cleanTrans;
+
+    const enqueueTuning = () => {
+        try {
+            let q = JSON.parse(localStorage.getItem('mnotes_sync_queue') || '[]');
+            if (!Array.isArray(q)) q = [];
+            const existingIdx = q.findIndex(it => it && it.type === 'SAVE_TUNING' && it.data && it.data.song_id === songId);
+            if (existingIdx > -1) {
+                q[existingIdx].data = { ...q[existingIdx].data, ...payload };
+                q[existingIdx].timestamp = Date.now();
+                if (typeof safeSetLocal === 'function') safeSetLocal('mnotes_sync_queue', JSON.stringify(q));
+                else localStorage.setItem('mnotes_sync_queue', JSON.stringify(q));
+                if (typeof updateOfflineState === 'function') updateOfflineState();
+            } else if (typeof addToSyncQueue === 'function') {
+                addToSyncQueue('SAVE_TUNING', payload);
+            }
+        } catch (e) {
+            if (typeof addToSyncQueue === 'function') addToSyncQueue('SAVE_TUNING', payload);
+        }
+    };
+
+    if (navigator.onLine && typeof supabaseClient !== 'undefined') {
+        const { error } = await supabaseClient
+            .from('personal_overrides')
+            .upsert(payload, { onConflict: 'user_id,song_id' });
+        if (error) {
+            console.error('[Tuning Override] Upsert error:', error);
+            enqueueTuning();
+            return { ok: false, queued: true, error };
+        }
+        return { ok: true };
+    } else {
+        enqueueTuning();
+        return { ok: true, queued: true };
+    }
+};
+
+window.getStageTuningState = function (song) {
+    const s = song || ((typeof currentSongId !== 'undefined' && currentSongId && Array.isArray(window.library))
+        ? window.library.find(x => x && x.id === currentSongId)
+        : null);
+    const savedTranspose = s ? (parseInt(s.personal_transpose, 10) || 0) : 0;
+    const savedCapo = s ? (parseInt(s.personal_capo, 10) || 0) : 0;
+    const curTranspose = (typeof state !== 'undefined' && state) ? (parseInt(state.t, 10) || 0) : 0;
+    const curCapo = (typeof state !== 'undefined' && state) ? (parseInt(state.c, 10) || 0) : 0;
+    const keyChanged = curTranspose !== savedTranspose;
+    const capoChanged = curCapo !== savedCapo;
+    return {
+        song: s,
+        savedTranspose,
+        savedCapo,
+        curTranspose,
+        curCapo,
+        keyChanged,
+        capoChanged,
+        dirty: Boolean(s && (keyChanged || capoChanged))
+    };
+};
+
+window.saveStageTuning = async function () {
+    const st = window.getStageTuningState();
+    const s = st.song;
+    if (!s || !st.dirty) return { ok: true, noop: true };
+
+    const isClone = Boolean(s.is_clone || (s.parent_id && !s.group_id));
+    const isBandMaster = Boolean(s.group_id) && !isClone;
+
+    // Βοηθητικό ανανέωσης οθόνης χωρίς αλλαγή view
+    const refreshStageAfterSave = () => {
+        if (typeof parseSongLogic === 'function') parseSongLogic(s);
+        if (typeof renderPlayer === 'function') renderPlayer(s);
+        if (typeof updateTransDisplay === 'function') updateTransDisplay();
+        if (typeof renderSidebar === 'function') renderSidebar();
+        if (typeof window.syncDrawerControlsState === 'function') window.syncDrawerControlsState();
+    };
+
+    try {
+        // 1. Αλλαγή ΜΟΝΟ capo (προσωπική, σε προσωπικό, κλώνο ή μπάντα)
+        if (st.capoChanged && !st.keyChanged) {
+            await window.upsertTuningOverride(s.id, s.group_id ?? null, { local_capo: st.curCapo });
+            refreshStageAfterSave();
+            if (typeof showToast === 'function') showToast(t('msg_capo_saved', 'Το capo αποθηκεύτηκε'), 'success');
+            return { ok: true, scope: 'capo' };
+        }
+
+        // 2. Αλλαγή τόνου (με ή χωρίς capo) σε προσωπικό τραγούδι ή προσωπικό κλώνο
+        if (!isBandMaster) {
+            const delta = st.curTranspose;
+            if (delta !== 0) {
+                const baked = window.bakeTransposeIntoSongFields(s, delta);
+                s.body = baked.body;
+                s.intro = baked.intro;
+                s.interlude = baked.interlude;
+                s.key = baked.key;
+                s.attachments = baked.attachments;
+                s.updated_at = new Date().toISOString();
+                if (typeof state !== 'undefined') state.t = 0;
+
+                if (typeof saveToLocalStorage === 'function') saveToLocalStorage(s);
+                else if (typeof window.persistContextLibrary === 'function') window.persistContextLibrary(window.library);
+
+                if (typeof canUserPerform === 'function' && canUserPerform('USE_SUPABASE') && !String(s.id).startsWith('demo')) {
+                    if (typeof saveToCloud === 'function') await saveToCloud(s, null);
+                }
+            }
+
+            const ovFields = {};
+            if (st.capoChanged) ovFields.local_capo = st.curCapo;
+            if (st.savedTranspose !== 0) ovFields.local_transpose = 0;
+            if (Object.keys(ovFields).length > 0) {
+                await window.upsertTuningOverride(s.id, null, ovFields);
+            }
+            s.personal_transpose = 0;
+            s.personal_capo = st.curCapo;
+
+            refreshStageAfterSave();
+            if (typeof showToast === 'function') showToast(t('msg_tuning_saved', 'Ο τόνος και το capo αποθηκεύτηκαν'), 'success');
+            return { ok: true, scope: 'personal_bake' };
+        }
+
+        // 3. Αλλαγή τόνου σε Band Master
+        const isAdmin = (typeof roleCan === 'function') && roleCan('EDIT_BAND_MASTER');
+        let targetChoice = 'personal';
+
+        if (isAdmin && st.curTranspose !== 0) {
+            if (window.mDialog && typeof window.mDialog.choice === 'function') {
+                targetChoice = await window.mDialog.choice({
+                    title: t('dlg_save_tuning_title', 'Αποθήκευση τόνου'),
+                    message: t('dlg_save_tuning_msg', 'Θέλεις ο νέος τόνος να αποθηκευτεί για όλη τη μπάντα ή μόνο για σένα;'),
+                    options: [
+                        { id: 'band', label: t('btn_save_for_band', 'Για όλη τη μπάντα'), primary: true },
+                        { id: 'personal', label: t('btn_save_for_me_only', 'Μόνο για μένα') }
+                    ]
+                });
+            } else {
+                const yesBand = (typeof mConfirm === 'function')
+                    ? await mConfirm(t('dlg_save_tuning_msg', 'Θέλεις ο νέος τόνος να αποθηκευτεί για όλη τη μπάντα ή μόνο για σένα;'))
+                    : false;
+                targetChoice = yesBand ? 'band' : 'personal';
+            }
+            if (!targetChoice || targetChoice === 'cancel') return { ok: false, cancelled: true };
+        }
+
+        if (targetChoice === 'band') {
+            const delta = st.curTranspose;
+            const baked = window.bakeTransposeIntoSongFields(s, delta);
+            s.body = baked.body;
+            s.intro = baked.intro;
+            s.interlude = baked.interlude;
+            s.key = baked.key;
+            s.attachments = baked.attachments;
+            s.updated_at = new Date().toISOString();
+            if (typeof state !== 'undefined') state.t = 0;
+
+            if (typeof saveToCloud === 'function') await saveToCloud(s, s.group_id);
+            if (typeof window.persistContextLibrary === 'function') window.persistContextLibrary(window.library);
+
+            const ovFields = {};
+            if (st.capoChanged) ovFields.local_capo = st.curCapo;
+            if (st.savedTranspose !== 0) ovFields.local_transpose = 0;
+            if (Object.keys(ovFields).length > 0) {
+                await window.upsertTuningOverride(s.id, s.group_id, ovFields);
+            }
+            s.personal_transpose = 0;
+            s.personal_capo = st.curCapo;
+
+            refreshStageAfterSave();
+            if (typeof showToast === 'function') showToast(t('msg_master_updated', 'Το Master τραγούδι της μπάντας ενημερώθηκε! 🎸'), 'success');
+            return { ok: true, scope: 'band' };
+        }
+
+        // 'personal' (μέλος ή owner που επέλεξε «Μόνο για μένα»)
+        const ovFields = { local_transpose: st.curTranspose };
+        if (st.capoChanged) ovFields.local_capo = st.curCapo;
+        await window.upsertTuningOverride(s.id, s.group_id, ovFields);
+        s.personal_transpose = st.curTranspose;
+        s.personal_capo = st.curCapo;
+
+        refreshStageAfterSave();
+        if (typeof showToast === 'function') showToast(t('msg_tuning_saved', 'Ο τόνος και το capo αποθηκεύτηκαν'), 'success');
+        return { ok: true, scope: 'personal_override' };
+    } catch (err) {
+        console.error('[Stage Save Tuning] Error:', err);
+        if (typeof showToast === 'function') showToast(t('msg_err_save', 'Σφάλμα κατά την αποθήκευση'), 'error');
+        return { ok: false, error: err };
+    }
+};
+
+/* =========================================
    USER & CONTEXT MANAGEMENT 
    ========================================= */
 async function initUserData() {
@@ -298,6 +851,17 @@ async function initUserData() {
             }
             userProfile = profile;
             userProfile.subscription_tier = fetchedTier;
+
+            // Συγχρονισμός προτιμήσεων (profiles.preferences) εφόσον δεν εκκρεμεί SAVE_PREFERENCES
+            try {
+                const pendingQ = JSON.parse(localStorage.getItem('mnotes_sync_queue') || '[]');
+                const hasPendingPref = Array.isArray(pendingQ) && pendingQ.some(it => it && it.type === 'SAVE_PREFERENCES');
+                if (!hasPendingPref && profile.preferences && typeof profile.preferences.printMyCapo === 'boolean') {
+                    safeSetLocal(PRINT_MY_CAPO_LOCAL_KEY, profile.preferences.printMyCapo ? 'true' : 'false');
+                    const accChk = document.getElementById('accPrintMyCapo');
+                    if (accChk) accChk.checked = profile.preferences.printMyCapo;
+                }
+            } catch (e) {}
 
             console.log("====================================");
             console.log("🕵️‍♂️ [GOD MODE DETECTOR] Ας δούμε την αλήθεια:");
@@ -685,6 +1249,7 @@ async function loadContextData(options = {}) {
         const localDataRaw = localStorage.getItem(storageKey);
         if (localDataRaw) {
             allLocalSongs = JSON.parse(localDataRaw).map(ensureSongStructure);
+            allLocalSongs = window.applyOverridesToSongs(allLocalSongs, null);
 
             // Το φιλτράρισμα γίνεται ΜΟΝΟ για το UI - ΔΕΝ πειράζει το allLocalSongs
             // Η λογική "τι εμφανίζεται" ανήκει εξ ολοκλήρου στο renderSidebar (library.js)
@@ -700,8 +1265,24 @@ async function loadContextData(options = {}) {
             if (typeof populateTags === 'function') populateTags();
         }
 
+        let userAllOverrides = null;
         if (navigator.onLine && typeof canUserPerform === 'function' && canUserPerform('USE_SUPABASE')) {
             if (typeof processSyncQueue === 'function') await processSyncQueue();
+
+            // 437: Φέρνουμε ΟΛΑ τα overrides του χρήστη (user_id = me, χωρίς φίλτρο group_id)
+            // ώστε και τα προσωπικά τραγούδια και οι κλώνοι μέσα στη μπάντα να βρίσκουν το capo/τόνο τους.
+            try {
+                const { data: fetchedOv, error: ovErr } = await supabaseClient
+                    .from('personal_overrides')
+                    .select('*')
+                    .eq('user_id', currentUser.id);
+                if (!ovErr && Array.isArray(fetchedOv)) {
+                    userAllOverrides = fetchedOv;
+                    writeLocalOverridesCache(fetchedOv);
+                }
+            } catch (e) {
+                console.warn('[Overrides Fetch] Error:', e);
+            }
 
             // 🛡️ [V2.4.2] FULL SYNC SAFETY NET (SMART SYNC):
             // Αντί να ελέγχουμε απλά αν τα τραγούδια είναι < 20, συγκρίνουμε το πραγματικό πλήθος
@@ -774,15 +1355,7 @@ async function loadContextData(options = {}) {
 
             } else {
                 const cloudDeltas = await fetchBandSongs(dbCtxGroupId, lastSyncISO);
-
-                let ovQuery = supabaseClient
-                    .from('personal_overrides')
-                    .select('*')
-                    .eq('user_id', currentUser.id);
-                ovQuery = (typeof window.applyLibraryScope === 'function')
-                    ? window.applyLibraryScope(ovQuery, dbCtxGroupId, currentUser.id)
-                    : ovQuery.eq('group_id', dbCtxGroupId);
-                const { data: overrides } = await ovQuery;
+                const overrides = Array.isArray(userAllOverrides) ? userAllOverrides : [];
 
                 if (cloudDeltas.length > 0) {
                     console.log(`🔄 [SYNC] Βρέθηκαν ${cloudDeltas.length} αλλαγές στη Μπάντα.`);
@@ -890,7 +1463,7 @@ async function loadContextData(options = {}) {
                                                         song_id:     cloudSong.id,
                                                         group_id:    dbCtxGroupId,
                                                         diverged_at: new Date().toISOString()
-                                                    }, { onConflict: 'user_id, song_id, group_id' });
+                                                    }, { onConflict: 'user_id,song_id' });
                                                 }
                                             }
                                         }
@@ -905,22 +1478,7 @@ async function loadContextData(options = {}) {
                     if (personalDataChanged) safeSetLocal('mnotes_data', JSON.stringify(myPersonalData));
                 }
 
-                currentLibrary = currentLibrary.map(song => {
-                    const userOverride = overrides?.find(o => o.song_id === song.id);
-                    if (userOverride) {
-                        song.personal_notes = userOverride.personal_notes || userOverride.notes || "";
-                        song.personal_transpose = userOverride.local_transpose || 0;
-                        song.personal_capo = userOverride.local_capo || 0;
-                        
-                        // ✅ Merge ή Override συνδέσεων: Αν υπάρχει override, το προτιμάμε
-                        if (userOverride.recordings && userOverride.recordings.length > 0) song.recordings = userOverride.recordings;
-                        if (userOverride.attachments && userOverride.attachments.length > 0) song.attachments = userOverride.attachments;
-                        if (userOverride.rhythms && userOverride.rhythms.length > 0) song.rhythms = userOverride.rhythms;
-                        
-                        song.has_override = true;
-                    }
-                    return song;
-                });
+                currentLibrary = window.applyOverridesToSongs(currentLibrary, overrides);
             }
 
             safeSetLocal(syncTimeKey, syncAttemptTime);
@@ -940,11 +1498,17 @@ async function loadContextData(options = {}) {
         // Ώστε το badge ⚠️ να εμφανίζεται ακόμα κι αν ο χρήστης δεν έχει επισκεφτεί μπάντα
         if (ctxGroupId === 'personal' && currentUser && navigator.onLine && typeof supabaseClient !== 'undefined') {
             try {
-                const { data: divergedRows } = await supabaseClient
-                    .from('personal_overrides')
-                    .select('song_id, group_id, diverged_at')
-                    .eq('user_id', currentUser.id)
-                    .not('diverged_at', 'is', null);
+                let divergedRows = Array.isArray(userAllOverrides)
+                    ? userAllOverrides.filter(o => o && o.diverged_at)
+                    : null;
+                if (!divergedRows) {
+                    const { data: fetchedDiv } = await supabaseClient
+                        .from('personal_overrides')
+                        .select('song_id, group_id, diverged_at')
+                        .eq('user_id', currentUser.id)
+                        .not('diverged_at', 'is', null);
+                    divergedRows = fetchedDiv || [];
+                }
 
                 if (divergedRows && divergedRows.length > 0) {
                     // song_id στο personal_overrides = το band song id = parent_id του κλώνου
@@ -988,6 +1552,12 @@ async function loadContextData(options = {}) {
             } catch (err) {
                 console.error("Hybrid View Error:", err);
             }
+        }
+
+        // 437: Εφαρμογή overrides ΣΕ ΟΛΗ την library (και στους κλώνους της Hybrid View)
+        currentLibrary = window.applyOverridesToSongs(currentLibrary, userAllOverrides);
+        if (dbCtxGroupId === null) {
+            allLocalSongs = window.applyOverridesToSongs(allLocalSongs, userAllOverrides);
         }
 
         // ΕΔΩ ΔΕΝ κάνουμε setItem στο mnotes_band_xx με τους κλώνους μέσα! 
@@ -1226,8 +1796,14 @@ window.processImportedData = async function (data) {
         resolvedSongs = window.resolveImportedSongIdentities(newSongs, idCtx);
     }
 
+    const importedCapos = [];
+
     for (let song of resolvedSongs) {
+        const rawImpCapo = (song && song.personal_capo !== undefined && song.personal_capo !== null && song.personal_capo !== '')
+            ? (parseInt(song.personal_capo, 10) || 0)
+            : ((song && song.capo !== undefined && song.capo !== null && song.capo !== '') ? (parseInt(song.capo, 10) || 0) : 0);
         let cleanSong = typeof ensureSongStructure === 'function' ? ensureSongStructure(song) : song;
+        if (rawImpCapo > 0) cleanSong.personal_capo = rawImpCapo;
 
         if (!cleanSong.id || String(cleanSong.id).startsWith('demo')) {
             cleanSong.id = "s_" + Date.now() + "_" + Math.random().toString(36).substring(2,7);
@@ -1278,6 +1854,10 @@ window.processImportedData = async function (data) {
             needsSync = true;
         }
 
+        if (needsSync && rawImpCapo > 0) {
+            importedCapos.push({ id: cleanSong.id, capo: rawImpCapo });
+        }
+
         if (needsSync && isProCloud && currentUser) {
             if (typeof window.enqueueOrBatchImportedSong === 'function') {
                 window.enqueueOrBatchImportedSong(cleanSong, {
@@ -1314,6 +1894,11 @@ window.processImportedData = async function (data) {
     if (importCount > 0 || updateCount > 0) {
         library = window.library;
         if (typeof saveData === 'function') saveData();
+        if (importedCapos.length > 0 && typeof window.upsertTuningOverride === 'function') {
+            for (const cItem of importedCapos) {
+                try { await window.upsertTuningOverride(cItem.id, null, { local_capo: cItem.capo }); } catch (e) {}
+            }
+        }
         if (typeof applySortAndRender === 'function') applySortAndRender();
 
         if (cloudUploadFailed) {
@@ -1449,33 +2034,29 @@ async function appendJsonbFallback(isGlobal, field, item) {
         const dbGroupId = (typeof window.normalizeDbGroupId === 'function')
             ? window.normalizeDbGroupId(currentGroupId)
             : (currentGroupId === 'personal' ? null : currentGroupId);
-        let ovQuery = supabaseClient.from('personal_overrides')
+        const { data, error: selErr } = await supabaseClient.from('personal_overrides')
             .select('id, ' + field)
-            .eq('user_id', currentUser.id).eq('song_id', currentSongId);
-        ovQuery = (typeof window.applyLibraryScope === 'function')
-            ? window.applyLibraryScope(ovQuery, dbGroupId, currentUser.id)
-            : (dbGroupId === null ? ovQuery.is('group_id', null) : ovQuery.eq('group_id', dbGroupId));
-        const { data, error: selErr } = await ovQuery.maybeSingle();
+            .eq('user_id', currentUser.id)
+            .eq('song_id', currentSongId)
+            .maybeSingle();
         if (selErr) {
             console.error("[JSONB Fallback] Read error:", selErr);
             return { ok: false, error: selErr };
         }
         const arr = (data && Array.isArray(data[field])) ? data[field].slice() : [];
         arr.push(item);
-        const payload = {}; payload[field] = arr;
-        if (data) {
-            const { error: updErr } = await supabaseClient.from('personal_overrides').update(payload).eq('id', data.id);
-            if (updErr) {
-                console.error("[JSONB Fallback] Update error:", updErr);
-                return { ok: false, error: updErr };
-            }
-        } else {
-            const { error: insErr } = await supabaseClient.from('personal_overrides').insert([Object.assign(
-                { user_id: currentUser.id, song_id: currentSongId, group_id: dbGroupId }, payload)]);
-            if (insErr) {
-                console.error("[JSONB Fallback] Insert error:", insErr);
-                return { ok: false, error: insErr };
-            }
+        const payload = {
+            user_id: currentUser.id,
+            song_id: currentSongId,
+            group_id: dbGroupId
+        };
+        payload[field] = arr;
+        const { error: upsErr } = await supabaseClient
+            .from('personal_overrides')
+            .upsert(payload, { onConflict: 'user_id,song_id' });
+        if (upsErr) {
+            console.error("[JSONB Fallback] Upsert error:", upsErr);
+            return { ok: false, error: upsErr };
         }
         return { ok: true };
     }
@@ -1558,9 +2139,9 @@ async function saveAsOverride(songData) {
 
     const pTrans = state.t || 0;
 
-    let pCapo = (s && s.personal_capo !== undefined) ? s.personal_capo : 0;
-    if (songData && songData.capo !== undefined) {
-        pCapo = parseInt(songData.capo, 10) || 0;
+    let pCapo = (s && s.personal_capo !== undefined && s.personal_capo !== null) ? (parseInt(s.personal_capo, 10) || 0) : 0;
+    if (songData && songData.personal_capo !== undefined && songData.personal_capo !== null) {
+        pCapo = parseInt(songData.personal_capo, 10) || 0;
     }
     if (s) {
         s.personal_transpose = pTrans;
@@ -1589,7 +2170,7 @@ async function saveAsOverride(songData) {
     if (navigator.onLine) {
         const { error } = await supabaseClient
             .from('personal_overrides')
-            .upsert(payload, { onConflict: 'user_id, song_id, group_id' });
+            .upsert(payload, { onConflict: 'user_id,song_id' });
 
         if (error) {
             console.error("Override Save Error:", error);
@@ -1679,8 +2260,6 @@ async function saveSong(manualSongData = null) {
             conductorNotes: preservedConductorNotes,
             notes: personalNotes,
             video: document.getElementById('inpVideo')?.value.trim() || "",
-            capo: document.getElementById('inpCapo')?.value.trim() || "",
-            capo_print: false,
             tags: tagsArray,
             recordings: existingSong ? (existingSong.recordings || []) : [],
             attachments: nextAttachments,
@@ -1776,6 +2355,10 @@ async function saveSong(manualSongData = null) {
                 const idx = library.findIndex(s => s.id === currentSongId);
                 if (idx > -1) library[idx] = { ...library[idx], ...songData };
                 window.persistContextLibrary(library);
+                const pendingTrAdmin = window.mNotes?.ui?.editor?._pendingScoreTranspose;
+                if (pendingTrAdmin && String(pendingTrAdmin.songId) === String(songData.id) && (parseInt(pendingTrAdmin.delta, 10) || 0) !== 0 && existingSong && (parseInt(existingSong.personal_transpose, 10) || 0) !== 0) {
+                    try { await window.upsertTuningOverride(songData.id, currentGroupId, { local_transpose: 0 }); } catch (e) {}
+                }
                 if (cloudRes && cloudRes.failedPermanent) {
                     showToast(t('msg_sync_failed_permanent', "Αποθηκεύτηκε στη συσκευή, αλλά το Cloud απέρριψε την εγγραφή. Δες Ρυθμίσεις."), 'error');
                 } else if (cloudRes && cloudRes.queued) {
@@ -1806,10 +2389,34 @@ async function saveSong(manualSongData = null) {
             } else {
                 // 👥 ΑΠΛΟ ΜΕΛΟΣ: 
 
-                // Αν επεξεργάζεται το Master, δημιουργούμε αυτόματα προσωπικό κλώνο
+                // Αν επεξεργάζεται το Master
                 if (isMasterSong) {
+                    // Κανόνας 437: Αν άλλαξε ΜΟΝΟ τόνο (όχι περιεχόμενο), αποθηκεύουμε στο personal_overrides ΧΩΡΙΣ κλώνο
+                    const transCheck = (typeof window.isOnlyTranspositionChange === 'function')
+                        ? window.isOnlyTranspositionChange(existingSong, songData)
+                        : { matched: false, delta: 0 };
+                    if (transCheck.matched) {
+                        await window.upsertTuningOverride(existingSong.id, currentGroupId, { local_transpose: transCheck.delta });
+                        existingSong.personal_transpose = transCheck.delta;
+                        if (typeof state !== 'undefined') state.t = transCheck.delta;
+                        try { localStorage.removeItem('mnotes_draft_' + existingSong.id); } catch (e) {}
+                        if (typeof loadSong === 'function') loadSong(existingSong.id);
+                        if (typeof switchView === 'function') switchView('view-details');
+                        if (typeof hasUnsavedChanges !== 'undefined') hasUnsavedChanges = false;
+                        showToast(t('msg_tuning_saved', 'Ο τόνος και το capo αποθηκεύτηκαν'), 'success');
+                        return true;
+                    }
+
                     console.log("🛡️ Member edited Master body. Forcing personal clone creation...");
                     if (typeof window.createNewVersion === 'function') {
+                        const prevCapo = parseInt(existingSong.personal_capo, 10) || 0;
+                        const prevTrans = parseInt(existingSong.personal_transpose, 10) || 0;
+                        const pendTr = window.mNotes?.ui?.editor?._pendingScoreTranspose;
+                        const deltaSt = (pendTr && String(pendTr.songId) === String(existingSong.id))
+                            ? (parseInt(pendTr.delta, 10) || 0)
+                            : 0;
+                        const hadBakedShift = Boolean(deltaSt !== 0 || prevTrans !== (parseInt(state?.t, 10) || 0));
+
                         // Η createNewVersion θα δημιουργήσει κλώνο στα προσωπικά με νέο ID και θα αλλάξει το currentSongId
                         await window.createNewVersion();
                         
@@ -1819,7 +2426,19 @@ async function saveSong(manualSongData = null) {
                         songData.parent_id = internalId; // Το παλιό master ID
                         songData.is_clone = true;
                         
-                        if (typeof saveAsOverride === 'function') await saveAsOverride({ ...songData });
+                        const ovTransfer = window.computeCloneOverrideTransfer({
+                            srcCapo: prevCapo,
+                            srcTranspose: prevTrans,
+                            targetTransposed: hadBakedShift
+                        });
+                        songData.personal_capo = ovTransfer.local_capo;
+                        songData.personal_transpose = ovTransfer.local_transpose;
+
+                        await window.upsertTuningOverride(songData.id, null, ovTransfer);
+                        if (typeof state !== 'undefined') {
+                            state.c = ovTransfer.local_capo;
+                            state.t = ovTransfer.local_transpose;
+                        }
                         
                         await saveToCloud(songData, null);
                         
@@ -1845,7 +2464,10 @@ async function saveSong(manualSongData = null) {
                     }
                 } else {
                     // Απλό μέλος επεξεργάζεται τον δικό του κλώνο
-                    if (typeof saveAsOverride === 'function') await saveAsOverride({ ...songData });
+                    await window.upsertTuningOverride(songData.id, null, {
+                        local_capo: existingSong ? (parseInt(existingSong.personal_capo, 10) || 0) : (parseInt(state?.c, 10) || 0),
+                        local_transpose: 0
+                    });
                     
                     await saveToCloud(songData, null);
                     const idx = library.findIndex(s => s.id === currentSongId);
@@ -2089,7 +2711,7 @@ async function cloneToPersonal(opts = {}) {
     let personalCopy;
     let isUpdate = false;
 
-    if (choice === 'replace' && existingPersonal) {
+        if (choice === 'replace' && existingPersonal) {
         isUpdate = true;
         personalCopy = {
             ...existingPersonal,
@@ -2101,10 +2723,10 @@ async function cloneToPersonal(opts = {}) {
             conductor_notes: sourceSong.conductor_notes || existingPersonal.conductor_notes || "",
             video: sourceSong.video || existingPersonal.video || "",
             tags: sourceSong.tags || existingPersonal.tags || [],
-            capo: (sourceSong.capo !== undefined && sourceSong.capo !== null) ? sourceSong.capo : existingPersonal.capo,
-            capo_print: (sourceSong.capo_print !== undefined && sourceSong.capo_print !== null) ? sourceSong.capo_print : existingPersonal.capo_print,
             updated_at: new Date().toISOString()
         };
+        delete personalCopy.capo;
+        delete personalCopy.capo_print;
     } else {
         const newId = "s_" + Date.now() + "_" + Math.random().toString(36).substring(2,7);
         personalCopy = {
@@ -2125,8 +2747,11 @@ async function cloneToPersonal(opts = {}) {
             // Είναι διευθύνσεις, όχι αντίγραφα — δεν κοστίζουν αποθηκευτικό χώρο.
             has_override: false, // Καθαρισμός override fields
             personal_notes: "",
-            personal_transpose: 0
+            personal_transpose: parseInt(sourceSong.personal_transpose, 10) || 0,
+            personal_capo: parseInt(sourceSong.personal_capo, 10) || 0
         };
+        delete personalCopy.capo;
+        delete personalCopy.capo_print;
     }
 
     try {
@@ -2147,6 +2772,22 @@ async function cloneToPersonal(opts = {}) {
             throw new Error(typeof t === 'function' ? t('msg_transfer_offline', "Η μεταφορά απαιτεί σύνδεση στο διαδίκτυο.") : "Offline");
         } else if (typeof addToSyncQueue === 'function') {
             addToSyncQueue('SAVE_SONG', personalCopy);
+        }
+
+        // Κανόνας 437: μεταφορά προσωπικού capo & τόνου στον προσωπικό προορισμό
+        if (!isUpdate) {
+            const srcCapo = parseInt(sourceSong.personal_capo, 10) || 0;
+            const srcTrans = parseInt(sourceSong.personal_transpose, 10) || 0;
+            if (srcCapo !== 0 || srcTrans !== 0) {
+                const ovTransfer = window.computeCloneOverrideTransfer({
+                    srcCapo,
+                    srcTranspose: srcTrans,
+                    targetTransposed: false
+                });
+                personalCopy.personal_capo = ovTransfer.local_capo;
+                personalCopy.personal_transpose = ovTransfer.local_transpose;
+                try { await window.upsertTuningOverride(personalCopy.id, null, ovTransfer); } catch (e) {}
+            }
         }
 
         if (isUpdate) {
@@ -2296,8 +2937,6 @@ function ensureSongStructure(song) {
         video: song.video || "",
         tags: Array.isArray(song.playlists) ? song.playlists : (song.tags || []),
         notes: song.notes || "",
-        capo: (song.capo !== undefined && song.capo !== null && song.capo !== "" && !isNaN(song.capo)) ? parseInt(song.capo, 10) : null,
-        capo_print: !!song.capo_print,
 
         created_at: song.created_at || (window.getCreationTimeFromId && window.getCreationTimeFromId(song.id) ? new Date(window.getCreationTimeFromId(song.id)).toISOString() : null),
         updated_at: song.updated_at || song.updatedAt || new Date().toISOString(),
@@ -2315,15 +2954,11 @@ function ensureSongStructure(song) {
         rhythms: Array.isArray(song.rhythms) ? song.rhythms : [],
 
         personal_notes: song.personal_notes || "",
+        personal_transpose: (song.personal_transpose !== undefined && song.personal_transpose !== null && !isNaN(song.personal_transpose)) ? parseInt(song.personal_transpose, 10) : 0,
+        personal_capo: (song.personal_capo !== undefined && song.personal_capo !== null && !isNaN(song.personal_capo)) ? parseInt(song.personal_capo, 10) : 0,
         has_override: !!song.has_override
     };
 
-    if (typeof song.personal_transpose !== 'undefined' && song.personal_transpose !== null) {
-        cleaned.personal_transpose = song.personal_transpose;
-    }
-    if (typeof song.personal_capo !== 'undefined' && song.personal_capo !== null) {
-        cleaned.personal_capo = song.personal_capo;
-    }
     if (song.custom_chords) {
         cleaned.custom_chords = song.custom_chords;
     }
@@ -2661,9 +3296,23 @@ async function processSyncQueue() {
                     console.log(`ℹ️ [SYNC QUEUE] Δεν βρέθηκαν clones για migration του Master ${songId}`);
                 }
 
-            } else if (item.type === 'SAVE_OVERRIDE') {
-                const { error: overrideErr } = await supabaseClient.from('personal_overrides').upsert(item.data);
+            } else if (item.type === 'SAVE_TUNING' || item.type === 'SAVE_OVERRIDE') {
+                const { error: overrideErr } = await supabaseClient
+                    .from('personal_overrides')
+                    .upsert(item.data, { onConflict: 'user_id,song_id' });
                 if (overrideErr) throw overrideErr;
+            } else if (item.type === 'SAVE_PREFERENCES') {
+                const { data: profRow } = await supabaseClient
+                    .from('profiles')
+                    .select('preferences')
+                    .eq('id', currentUser.id)
+                    .maybeSingle();
+                const merged = { ...((profRow && profRow.preferences) || {}), ...(item.data || {}) };
+                const { error: prefErr } = await supabaseClient
+                    .from('profiles')
+                    .update({ preferences: merged })
+                    .eq('id', currentUser.id);
+                if (prefErr) throw prefErr;
             }
         } catch (itemErr) {
             console.error(`⚠️ [SYNC QUEUE] Σφάλμα σε item τύπου ${item.type}:`, itemErr);
@@ -2731,8 +3380,6 @@ async function transferSong(targetContext, action, opts = {}) {
         key: sourceSong.key,
         intro: sourceSong.intro,
         interlude: sourceSong.interlude,
-        capo: sourceSong.capo,
-        capo_print: sourceSong.capo_print,
         notes: sourceSong.notes || "",
         video: sourceSong.video || "",
         tags: sourceSong.tags || [],
@@ -2865,7 +3512,7 @@ async function transferSong(targetContext, action, opts = {}) {
             safeSetLocal(cacheKey, JSON.stringify(targetBandSongs));
 
             let ovResult = null;
-            try { ovResult = await migrateAttachmentsToOverrides(sourceSong, dbTargetContext); }
+            try { ovResult = await migrateAttachmentsToOverrides(sourceSong, dbTargetContext, newSongData.id); }
             catch (ovErr) { ovResult = { error: ovErr }; }
 
             if (!silent) {
@@ -2898,11 +3545,16 @@ async function transferSong(targetContext, action, opts = {}) {
 }
 window.transferSong = transferSong;
 
-async function migrateAttachmentsToOverrides(sourceSong, newGroupId) {
+async function migrateAttachmentsToOverrides(sourceSong, newGroupId, targetSongId) {
     let recs = sourceSong.recordings || [];
     let docs = sourceSong.attachments || [];
+    const srcCapo = parseInt(sourceSong.personal_capo, 10) || 0;
+    const srcTrans = parseInt(sourceSong.personal_transpose, 10) || 0;
+    const destSongId = targetSongId || sourceSong.id;
 
-    if (recs.length === 0 && docs.length === 0 && !sourceSong.personal_notes) return { error: null };
+    if (recs.length === 0 && docs.length === 0 && !sourceSong.personal_notes && srcCapo === 0 && srcTrans === 0) {
+        return { error: null };
+    }
 
     const dbGroupId = (typeof window.normalizeDbGroupId === 'function')
         ? window.normalizeDbGroupId(newGroupId)
@@ -2910,16 +3562,17 @@ async function migrateAttachmentsToOverrides(sourceSong, newGroupId) {
 
     const payload = {
         user_id: currentUser.id,
-        song_id: sourceSong.id,
+        song_id: destSongId,
         group_id: dbGroupId,
-        recordings: recs.map(r => ({ ...r, origin: 'private' })),
-        attachments: docs.map(d => ({ ...d, origin: 'private' })),
-        local_transpose: state.t || 0,
-        local_capo: 0, // Το capo είναι πάντα εφήμερο, δεν αποθηκεύεται
-        personal_notes: document.getElementById('inpPersonalNotes')?.value || ""
+        local_transpose: srcTrans,
+        local_capo: srcCapo
     };
+    if (recs.length > 0) payload.recordings = recs.map(r => ({ ...r, origin: 'private' }));
+    if (docs.length > 0) payload.attachments = docs.map(d => ({ ...d, origin: 'private' }));
+    const pNotes = document.getElementById('inpPersonalNotes')?.value || sourceSong.personal_notes || "";
+    if (pNotes) payload.personal_notes = pNotes;
 
-    const { error } = await supabaseClient.from('personal_overrides').upsert(payload, { onConflict: 'user_id, song_id, group_id' });
+    const { error } = await supabaseClient.from('personal_overrides').upsert(payload, { onConflict: 'user_id,song_id' });
     return { error: error || null };
 }
 
@@ -3043,15 +3696,12 @@ async function promoteItem(songId, itemType, itemObjStr) {
                 await supabaseClient.from('songs').update({ [itemType]: globalItems }).eq('id', songId);
             }
 
-            let ovQuery = supabaseClient
+            const { data: myOverride } = await supabaseClient
                 .from('personal_overrides')
                 .select(`id, ${itemType}`)
                 .eq('user_id', currentUser.id)
-                .eq('song_id', songId);
-            ovQuery = (typeof window.applyLibraryScope === 'function')
-                ? window.applyLibraryScope(ovQuery, dbGroupId, currentUser.id)
-                : ovQuery.eq('group_id', dbGroupId);
-            const { data: myOverride } = await ovQuery.maybeSingle();
+                .eq('song_id', songId)
+                .maybeSingle();
 
             if (myOverride && myOverride[itemType]) {
                 let personalItems = myOverride[itemType].filter(i => i.id !== itemObj.id);
@@ -3358,6 +4008,19 @@ async function deleteCurrentSong() {
         }
         // ─────────────────────────────────────────────────────────────────────────────────
 
+        // Κανόνας 437: Διαγραφή κλώνου -> στον master μεταφέρεται ΜΟΝΟ το local_capo (το diverged_at του master μένει ανέγγιχτο)
+        if (isMyClone && s.parent_id) {
+            const cloneCapo = parseInt(s.personal_capo, 10) || 0;
+            const masterSong = library.find(x => x.id === s.parent_id);
+            if (cloneCapo > 0 || (masterSong && (masterSong.personal_capo || 0) !== cloneCapo)) {
+                try {
+                    await window.upsertTuningOverride(s.parent_id, masterSong ? masterSong.group_id : null, { local_capo: cloneCapo });
+                } catch (capoErr) {
+                    console.warn('[Delete Clone] Capo transfer to master failed:', capoErr);
+                }
+            }
+        }
+
         if (canUserPerform('USE_SUPABASE') && !String(currentSongId).startsWith('demo')) {
             const payload = { is_deleted: true, updated_at: new Date().toISOString() };
 
@@ -3399,6 +4062,9 @@ async function deleteCurrentSong() {
             : new Set([currentSongId, ...personalVersions.map(v => v.id)]);
 
         const removedSongsForCleanup = (window.library || []).filter(x => allToRemove.has(x.id));
+        if (typeof window.SoloOverrides !== 'undefined' && typeof window.SoloOverrides.remove === 'function') {
+            allToRemove.forEach(remId => window.SoloOverrides.remove(remId));
+        }
 
         // 🚀 [V2.1.7] In-place ενημέρωση της βιβλιοθήκης για να συγχρονιστούν όλες οι αναφορές (Badges, Counts κλπ)
         const updatedLibrary = window.library.filter(x => !allToRemove.has(x.id));
@@ -3923,6 +4589,17 @@ window.createNewVersion = async function () {
         is_deleted: false,
         updated_at: new Date().toISOString()
     });
+
+    // Κανόνας 437: αντιγραφή override στον νέο κλώνο
+    const srcCapo = parseInt(song.personal_capo, 10) || 0;
+    const srcTrans = parseInt(song.personal_transpose, 10) || 0;
+    if (srcCapo !== 0 || srcTrans !== 0) {
+        newVersion.personal_capo = srcCapo;
+        newVersion.personal_transpose = srcTrans;
+        try {
+            await window.upsertTuningOverride(newVersion.id, null, { local_capo: srcCapo, local_transpose: srcTrans });
+        } catch (e) {}
+    }
 
     // Προσθήκη στην τρέχουσα μνήμη (Hybrid View)
     library.push(newVersion);
@@ -4598,6 +5275,17 @@ if (typeof module !== 'undefined' && module.exports) {
         removeFailedSyncItem,
         saveToCloud,
         processSyncQueue,
-        forceFullSync: window.forceFullSync
+        forceFullSync: window.forceFullSync,
+        getPrintMyCapo: window.getPrintMyCapo,
+        setPrintMyCapo: window.setPrintMyCapo,
+        bakeTransposeIntoSongFields: window.bakeTransposeIntoSongFields,
+        applyBakedTransposeToAttachments: window.applyBakedTransposeToAttachments,
+        isOnlyTranspositionChange: window.isOnlyTranspositionChange,
+        computeCloneOverrideTransfer: window.computeCloneOverrideTransfer,
+        applyOverridesToSongs: window.applyOverridesToSongs,
+        upsertTuningOverride: window.upsertTuningOverride,
+        getStageTuningState: window.getStageTuningState,
+        saveStageTuning: window.saveStageTuning,
+        ensureSongStructure
     };
 }

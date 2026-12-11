@@ -251,11 +251,13 @@ function parseChordPro(rawText, fileName) {
     }
 
     // §Σ3.4: Πάντα στην Προσωπική Βιβλιοθήκη (group_id = null)
+    // 437: το capo του αρχείου ChordPro γίνεται προσωπικό capo (personal_capo), ποτέ songs.capo
+    const parsedCapoVal = (capo !== null && !isNaN(capo) && capo > 0) ? parseInt(capo, 10) : 0;
     const songData = {
         title: title || "Untitled",
         artist: artist || "",
         key: key || "",
-        capo: capo,
+        personal_capo: parsedCapoVal,
         video: video || "",
         intro: intro || "",
         rhythm: rhythm,
@@ -802,6 +804,7 @@ async function importJSON(input) {
             // ✨ 2. ΚΑΛΑΘΙΑ ΟΜΑΔΙΚΟΥ UPLOAD (Batching)
             let batchCloudPayloads = []; 
             let batchOfflineQueue = [];
+            let importedOverrides = [];
             const isProCloud = (typeof canUserPerform === 'function') && canUserPerform('USE_SUPABASE');
 
             // Επίλυση κωδικών (id, parent_id, is_clone) βάσει προσωπικών του χρήστη
@@ -815,8 +818,16 @@ async function importJSON(input) {
                 if (typeof convertBracketsToBang === 'function' && song.body) {
                     song.body = convertBracketsToBang(song.body);
                 }
-                
+
+                const rawImpCapo = (song && song.personal_capo !== undefined && song.personal_capo !== null && song.personal_capo !== '')
+                    ? (parseInt(song.personal_capo, 10) || 0)
+                    : ((song && song.capo !== undefined && song.capo !== null && song.capo !== '') ? (parseInt(song.capo, 10) || 0) : 0);
+
                 let safeSong = typeof ensureSongStructure === 'function' ? ensureSongStructure(song) : song;
+                if (rawImpCapo > 0) {
+                    safeSong.personal_capo = rawImpCapo;
+                    safeSong.has_override = true;
+                }
                 // Διασφαλίζουμε ότι τα imported τραγούδια δεν φέρουν ποτέ is_deleted=true
                 safeSong.is_deleted = false;
                 
@@ -907,6 +918,13 @@ async function importJSON(input) {
                         batchCloudPayloads: batchCloudPayloads,
                         batchOfflineQueue: batchOfflineQueue
                     });
+                    if (rawImpCapo > 0) {
+                        importedOverrides.push({
+                            songId: safeSong.id,
+                            groupId: safeSong.group_id || null,
+                            local_capo: rawImpCapo
+                        });
+                    }
                 }
             }
 
@@ -916,6 +934,15 @@ async function importJSON(input) {
 
             // ✨ 3. ΟΜΑΔΙΚΟ UPLOAD ΣΤΗ SUPABASE
             const uploadRes = await window.uploadImportedSongsBatch(batchCloudPayloads, batchOfflineQueue);
+
+            // 437: Αποθήκευση τυχόν capo από το εισαγόμενο αρχείο στο προσωπικό στρώμα του χρήστη (μετά το songs insert για FK)
+            if (importedOverrides.length > 0 && typeof window.upsertTuningOverride === 'function') {
+                for (const ov of importedOverrides) {
+                    await window.upsertTuningOverride(ov.songId, ov.groupId, {
+                        local_capo: ov.local_capo
+                    });
+                }
+            }
 
             if (typeof loadContextData === 'function') {
                 await loadContextData(); 
@@ -999,18 +1026,17 @@ function exportJSON() {
 
     const cleanSongs = songsToExport.map(s => {
         let clean = { ...s };
-        // Διαγράφουμε πεδία που δεν πρέπει να εξάγονται (για εξοικονόμηση χώρου/privacy)
+        // Διαγράφουμε πεδία που δεν πρέπει να εξάγονται (για εξοικονόμηση χώρου/privacy & 437 χωρίς capo)
         delete clean.attachments;
         delete clean.recordings;
         delete clean.group_id;
         delete clean.user_id;
-        
-        // Αν είμαστε σε μπάντα, σβήνουμε τα προσωπικά πεδία
-        if (!isPersonal) {
-            delete clean.personal_transpose;
-            delete clean.personal_notes;
-            delete clean.has_override;
-        }
+        delete clean.capo;
+        delete clean.capo_print;
+        delete clean.personal_capo;
+        delete clean.personal_transpose;
+        delete clean.personal_notes;
+        delete clean.has_override;
 
         // Το parent_id ΔΙΑΤΗΡΕΙΤΑΙ για να μην χαλάει η ιεραρχία των κλώνων
         return clean;

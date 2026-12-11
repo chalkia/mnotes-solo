@@ -68,12 +68,17 @@ window.mNotes.ui.export = window.mNotes.ui.export || {};
         var showSongNumbers = true;
         var showCoverPage = true;
         var printLyricsOnly = false;
+        var initialPrintMyCapo = (typeof window.getPrintMyCapo === 'function')
+            ? !!window.getPrintMyCapo()
+            : (localStorage.getItem('mnotes_pref_print_my_capo') !== 'false');
 
-        var fullHtmlBody = "";
         const chordRx = getChordRxStr();
 
-        // Cover Page Generation
-        if (showCoverPage) {
+        function buildPrintPagesHtml(printMyCapoFlag) {
+            var fullHtmlBody = "";
+
+            // Cover Page Generation
+            if (showCoverPage) {
             var activeListName = "";
             if (typeof viewMode !== 'undefined' && viewMode === 'setlist') {
                 if (window.mNotes && window.mNotes.logic && window.mNotes.logic.setlists && typeof window.mNotes.logic.setlists.getActiveName === 'function') {
@@ -165,8 +170,8 @@ window.mNotes.ui.export = window.mNotes.ui.export || {};
             var bodyRaw = s.body || "";
             var displayKey = s.key || "-";
             var personalTranspose = s.personal_transpose || 0;
-            var effCapo = (s.personal_capo !== undefined && s.personal_capo !== null && s.personal_capo !== 0) ? s.personal_capo : (parseInt(s.capo, 10) || 0);
-            var capoPrint = s.capo_print ? effCapo : 0;
+            var effCapo = (s.personal_capo !== undefined && s.personal_capo !== null) ? (parseInt(s.personal_capo, 10) || 0) : 0;
+            var capoPrint = printMyCapoFlag ? effCapo : 0;
             
             if (typeof getNote === 'function' && displayKey !== "-") {
                 displayKey = getNote(displayKey, personalTranspose, { baseKey: displayKey, keyTranspose: personalTranspose }); 
@@ -371,12 +376,42 @@ window.mNotes.ui.export = window.mNotes.ui.export || {};
                 </div>
             `;
         });
+            return fullHtmlBody;
+        }
+
+        var fullHtmlBody = buildPrintPagesHtml(initialPrintMyCapo);
+        const capoToggleLabel = (typeof t === 'function') ? t('lbl_print_my_capo', 'Τύπωνε το capo μου') : 'Τύπωνε το capo μου';
+        const printBtnLabel = (typeof t === 'function' && t('btn_print', 'Εκτύπωση')) || 'Εκτύπωση';
 
         const printWin = window.open('', '', 'width=900,height=800');
+        if (!printWin || !printWin.document) return;
+        if (typeof printWin.document.open === 'function') printWin.document.open();
         printWin.document.write(`<html><head><title>mNotes PDF</title>`);
         printWin.document.write(`<link rel="stylesheet" href="css/print.css">`);
-        printWin.document.write(`</head><body>${fullHtmlBody}</body></html>`);
+        printWin.document.write(`<style>@media print { .no-print { display: none !important; } } .print-toolbar { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 16px; background:#f4f4f6; border-bottom:1px solid #ddd; font-family:sans-serif; font-size:14px; position:sticky; top:0; z-index:10; } .print-toolbar label { display:inline-flex; align-items:center; gap:8px; cursor:pointer; font-weight:600; color:#222; } .print-toolbar button { padding:6px 14px; border-radius:6px; border:1px solid #ccc; background:#fff; cursor:pointer; font-weight:600; }</style>`);
+        printWin.document.write(`</head><body><div class="print-toolbar no-print"><label><input type="checkbox" id="printWinCapoToggle"${initialPrintMyCapo ? ' checked' : ''}><span>${capoToggleLabel}</span></label><button type="button" id="btnPrintNow">${printBtnLabel}</button></div><div id="printPagesRoot">${fullHtmlBody}</div></body></html>`);
         printWin.document.close();
+        if (typeof printWin.document.getElementById === 'function') {
+            const capoToggleEl = printWin.document.getElementById('printWinCapoToggle');
+            const pagesRootEl = printWin.document.getElementById('printPagesRoot');
+            if (capoToggleEl && pagesRootEl) {
+                capoToggleEl.addEventListener('change', () => {
+                    const nextVal = !!capoToggleEl.checked;
+                    if (typeof window.setPrintMyCapo === 'function') {
+                        window.setPrintMyCapo(nextVal);
+                    } else {
+                        try { localStorage.setItem('mnotes_pref_print_my_capo', nextVal ? 'true' : 'false'); } catch (e) {}
+                    }
+                    pagesRootEl.innerHTML = buildPrintPagesHtml(nextVal);
+                });
+            }
+            const btnPrintNow = printWin.document.getElementById('btnPrintNow');
+            if (btnPrintNow) {
+                btnPrintNow.addEventListener('click', () => {
+                    try { printWin.print(); } catch (e) {}
+                });
+            }
+        }
         printWin.focus();
         setTimeout(() => { printWin.print(); }, 500);
     };

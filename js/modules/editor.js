@@ -97,42 +97,19 @@ window.mNotes.ui.editor = window.mNotes.ui.editor || {};
                 let editInter = s.interlude || "";
                 let newKey = s.key || "";
                 
-                let netTranspose = parseInt(state.t || 0, 10); 
-                
-                if (netTranspose !== 0 && typeof getNote === 'function') {
-                    const chordRxStr = "([A-G][b#]?[a-zA-Z0-9#\\/+-]*|[a-g][b#]?)(?![a-z])";
-                    
-                    const bracketRx = new RegExp(`\\[${chordRxStr}\\]`, 'g');
-                    editBody = editBody.replace(bracketRx, (match, chord) => {
-                        if (chord.toLowerCase().includes('horus') || chord.toLowerCase().includes('erse')) return match;
-                        try { return `[${getNote(chord, netTranspose, { ignorePreferences: true, baseKey: s.key, keyTranspose: netTranspose })}]`; } 
-                        catch(e) { return match; }
-                    });
+                let netTranspose = parseInt(state.t || 0, 10);
 
-                    const bangRx = new RegExp(`!${chordRxStr}`, 'g');
-                    const reservedTags = ['cho', 'ver', 'bri', 'tab', 'com', 'str', 'strum', '/', 'soc', 'eoc', 'sov', 'eov', 'sob', 'eob', 'sot', 'eot'];
-                    editBody = editBody.replace(bangRx, (match, chord) => {
-                        let cleanChord = chord.toLowerCase();
-                        if (reservedTags.some(t => cleanChord.startsWith(t))) return match;
-                        try { return `!${getNote(chord, netTranspose, { ignorePreferences: true, baseKey: s.key, keyTranspose: netTranspose })}`; } 
-                        catch(e) { return match; }
-                    });
-
-                    const plainRx = new RegExp(chordRxStr, 'g');
-                    editIntro = editIntro.replace(plainRx, (match) => {
-                        try { return getNote(match, netTranspose, { ignorePreferences: true, baseKey: s.key, keyTranspose: netTranspose }); } catch(e) { return match; }
-                    });
-                    editInter = editInter.replace(plainRx, (match) => {
-                        try { return getNote(match, netTranspose, { ignorePreferences: true, baseKey: s.key, keyTranspose: netTranspose }); } catch(e) { return match; }
-                    });
-
-                    if (newKey && newKey !== "-") {
-                        try { newKey = getNote(newKey, netTranspose, { ignorePreferences: true, baseKey: s.key, keyTranspose: netTranspose }); } catch(e) {}
+                if (netTranspose !== 0) {
+                    if (typeof window.bakeTransposeIntoSongFields === 'function') {
+                        const baked = window.bakeTransposeIntoSongFields({ body: editBody, intro: editIntro, interlude: editInter, key: newKey, attachments: s.attachments }, netTranspose);
+                        editBody = baked.body;
+                        editIntro = baked.intro;
+                        editInter = baked.interlude;
+                        newKey = baked.key;
                     }
-                    
                     state.t = 0;
                     if (typeof updateTransDisplay === 'function') updateTransDisplay();
-                } 
+                }
                 
                 const savedDraftStr = localStorage.getItem('mnotes_draft_' + s.id);
                 let draft = null;
@@ -156,7 +133,6 @@ window.mNotes.ui.editor = window.mNotes.ui.editor || {};
                 if (typeof window.updateHighlights === 'function') window.updateHighlights();
                 editor.updateIntroInterVisibility(draft || s);
                 document.getElementById('inpPersonalNotes').value = draft ? draft.notes : (s.notes || ""); 
-                document.getElementById('inpCapo').value = draft ? (draft.capo || "") : (s.capo || "");
 
                 editor.tags = draft ? (draft.tags || []) : (Array.isArray(s.tags) ? s.tags : []);
                 editor.renderTags();
@@ -376,8 +352,6 @@ window.mNotes.ui.editor = window.mNotes.ui.editor || {};
             intro: document.getElementById('inpIntro')?.value || "",
             inter: document.getElementById('inpInter')?.value || "",
             notes: document.getElementById('inpPersonalNotes')?.value || "",
-            capo: document.getElementById('inpCapo')?.value || "",
-            capo_print: false,
             pendingScoreTranspose: (editor._pendingScoreTranspose && String(editor._pendingScoreTranspose.songId) === String(currentSongId))
                 ? editor._pendingScoreTranspose
                 : null

@@ -64,7 +64,8 @@
             normalized === 'songs.json' ||
             normalized === 'setlists.json' ||
             normalized === 'tombstones.json' ||
-            normalized === 'assets.json') {
+            normalized === 'assets.json' ||
+            normalized === 'solo_overrides.json') {
             return true;
         }
         if (normalized.startsWith('attachments/') && normalized.length > 'attachments/'.length) {
@@ -164,6 +165,9 @@
         zipEntries['tombstones.json'] = fflate.strToU8(JSON.stringify(tombstones, null, 2));
         if (assets) {
             zipEntries['assets.json'] = fflate.strToU8(JSON.stringify(assets, null, 2));
+        }
+        if (options.soloOverrides && typeof options.soloOverrides === 'object' && Object.keys(options.soloOverrides).length > 0) {
+            zipEntries['solo_overrides.json'] = fflate.strToU8(JSON.stringify(options.soloOverrides, null, 2));
         }
 
         // Attachments
@@ -356,6 +360,18 @@
             }
         }
 
+        let soloOverrides = null;
+        if (unzipped['solo_overrides.json']) {
+            try {
+                const parsedOv = JSON.parse(fflate.strFromU8(unzipped['solo_overrides.json']));
+                if (parsedOv && typeof parsedOv === 'object' && !Array.isArray(parsedOv)) {
+                    soloOverrides = parsedOv;
+                }
+            } catch (e) {
+                throw new Error('Το solo_overrides.json δεν είναι έγκυρο JSON: ' + e.message);
+            }
+        }
+
         return {
             manifest,
             songs,
@@ -363,7 +379,8 @@
             tombstones,
             files,
             rhythms,
-            assets
+            assets,
+            soloOverrides
         };
     }
 
@@ -797,7 +814,7 @@
         'id', 'group_id', 'user_id', 'title', 'artist', 'shared_data', 'updated_at',
         'rhythm_id', 'recordings', 'attachments', 'body', 'key', 'intro', 'interlude',
         'notes', 'video', 'tags', 'parent_id', 'is_clone', 'is_deleted',
-        'conductor_notes', 'rhythms', 'migrated_from', 'capo', 'capo_print'
+        'conductor_notes', 'rhythms', 'migrated_from'
     ];
     const SONGS_COLUMNS_SET = new Set(SONGS_COLUMNS);
 
@@ -927,16 +944,7 @@
                 }
             });
 
-            // Ειδικός καθαρισμός τύπων
-            if (cleanSong.capo !== undefined && cleanSong.capo !== null && cleanSong.capo !== '') {
-                const parsedCapo = parseInt(cleanSong.capo, 10);
-                cleanSong.capo = isNaN(parsedCapo) ? null : parsedCapo;
-            } else if (cleanSong.capo === '') {
-                cleanSong.capo = null;
-            }
-            if (cleanSong.capo_print !== undefined) {
-                cleanSong.capo_print = !!cleanSong.capo_print;
-            }
+            // Ειδικός καθαρισμός τύπων (437: αγνοεί τυχόν songs.capo/capo_print)
             if (cleanSong.is_deleted !== undefined) {
                 cleanSong.is_deleted = !!cleanSong.is_deleted;
             }

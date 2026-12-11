@@ -2,8 +2,46 @@
   "_comment": "Σημειώσεις έκδοσης, ΟΡΑΤΕΣ ΣΤΟΝ ΧΡΗΣΤΗ / User-facing Release Notes. Νεότερη έκδοση πρώτη / Newest first. type: new | fix | improved",
   "releases": [
     {
-      "version": "2.9.0",
-      "date": "2026-12-06",
+      "version": "2.9.4",
+      "date": "2026-12-11",
+      "title": {
+        "el": "Προσωπικό Capo, Αποθήκευση Τόνου στη Σκηνή & Εκτύπωση Capo",
+        "en": "Personal Capo, Stage Key/Capo Save & Print Toggle"
+      },
+      "title_solo": {
+        "el": "Αποθήκευση Τόνου & Capo στη Σκηνή",
+        "en": "Save Key & Capo on Stage"
+      },
+      "items": [
+        {
+          "type": "new",
+          "editions": ["pro", "solo"],
+          "text": {
+            "el": "Νέο κουμπί αποθήκευσης τόνου & capo απευθείας από τη Σκηνή (και το συρτάρι κινητού) — σώζει το προσωπικό σου capo χωρίς να επηρεάζει τα υπόλοιπα μέλη της μπάντας.",
+            "en": "New Stage button (desktop & mobile drawer) to save your current key & capo directly — keeps your personal capo separate from bandmates."
+          }
+        },
+        {
+          "type": "improved",
+          "editions": ["pro"],
+          "text": {
+            "el": "Ο Owner/Maestro μπορεί να αποθηκεύσει τον νέο τόνο «Για όλη τη μπάντα» ή «Μόνο για μένα», ενώ τα μέλη σώζουν προσωπικό τόνο & capo χωρίς περιττούς κλώνους.",
+            "en": "Band Owners/Maestros can save a key change for the whole band or personally, while members keep their own key & capo without creating unnecessary clones."
+          }
+        },
+        {
+          "type": "new",
+          "editions": ["pro"],
+          "text": {
+            "el": "Επιλογή «Τύπωνε το capo μου» στον Λογαριασμό (με συγχρονισμό) και στο παράθυρο εκτύπωσης PDF, με άμεση προεπισκόπηση.",
+            "en": "Synced 'Print my capo' setting in Account and live toggle inside the PDF print preview window."
+          }
+        }
+      ]
+    },
+    {
+      "version": "2.9.3",
+      "date": "2026-12-11",
       "title": {
         "el": "Αρχεία Cloud στο mStudio, Band Sync με φίλτρα, Μεταφορά Λίστας & Σταθερότητα",
         "en": "mStudio Cloud Files, Band Sync Filters, Setlist Transfer & Stability"

@@ -281,6 +281,12 @@
         const cleanSongs = [];
         for (const s of rawSongs) {
             const songClone = JSON.parse(JSON.stringify(s));
+            delete songClone.capo;
+            delete songClone.capo_print;
+            delete songClone.personal_capo;
+            delete songClone.personal_transpose;
+            delete songClone.personal_notes;
+            delete songClone.has_override;
             if (Array.isArray(songClone.attachments)) {
                 for (const att of songClone.attachments) {
                     if (!att || !att.url) continue;
@@ -350,6 +356,18 @@
         }
 
         const exportedIds = new Set(cleanSongs.map(s => String(s.id)));
+        const soloOvApi = (policyApi && policyApi.SoloOverrides) || root.SoloOverrides || null;
+        const rawOverrides = soloOvApi && typeof soloOvApi.readAll === 'function' ? soloOvApi.readAll() : {};
+        const exportedOverrides = {};
+        for (const sid of exportedIds) {
+            const entry = rawOverrides && rawOverrides[sid];
+            if (entry && ((parseInt(entry.local_capo, 10) || 0) !== 0 || (parseInt(entry.local_transpose, 10) || 0) !== 0)) {
+                exportedOverrides[sid] = {
+                    local_capo: parseInt(entry.local_capo, 10) || 0,
+                    local_transpose: parseInt(entry.local_transpose, 10) || 0
+                };
+            }
+        }
         const formattedSetlistsRes = pkg.buildSetlistsWithMissingRefs(rawSetlists, exportedIds);
         const formattedSetlists = Array.isArray(formattedSetlistsRes)
             ? formattedSetlistsRes
@@ -364,7 +382,8 @@
             tombstones,
             assets: assetsMeta,
             files,
-            rhythms: rhythmFiles
+            rhythms: rhythmFiles,
+            soloOverrides: exportedOverrides
         });
 
         const filename = formatBackupFilename(o.now instanceof Date ? o.now : new Date());
@@ -522,6 +541,26 @@
                 else if (typeof localStorage !== 'undefined') {
                     try { localStorage.setItem('mnotes_data', JSON.stringify(libAfter)); } catch (_) {}
                 }
+            }
+        }
+
+        // Κανόνας 437: Επαναφορά προσωπικού στρώματος capo / τόνου από solo_overrides.json
+        const soloOvApi = (policyApi && policyApi.SoloOverrides) || root.SoloOverrides || null;
+        if (parsed.soloOverrides && typeof parsed.soloOverrides === 'object' && soloOvApi && typeof soloOvApi.set === 'function') {
+            const activeIds = new Set(libAfter.filter(s => s && !s.is_deleted).map(s => String(s.id)));
+            for (const [origId, ov] of Object.entries(parsed.soloOverrides)) {
+                if (!ov || !activeIds.has(String(origId))) continue;
+                soloOvApi.set(String(origId), {
+                    local_capo: parseInt(ov.local_capo, 10) || 0,
+                    local_transpose: parseInt(ov.local_transpose, 10) || 0
+                });
+            }
+            if (typeof soloOvApi.applyToSongs === 'function') {
+                soloOvApi.applyToSongs(libAfter);
+            }
+            if (typeof root.saveData === 'function') root.saveData();
+            else if (typeof localStorage !== 'undefined') {
+                try { localStorage.setItem('mnotes_data', JSON.stringify(libAfter)); } catch (_) {}
             }
         }
 

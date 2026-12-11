@@ -1473,7 +1473,18 @@ const TRANSLATIONS = {
         lbl_trash_name: "Trash",
         lbl_transfer_lib_prefix: "Library: ",
         lbl_transfer_members_prefix: "Members: ",
-        msg_confirm_save_unbalanced_markup: "⚠️ Unbalanced markup detected ({open} unclosed, {extra} extra closers, e.g. [ without ]).\n\nContinue saving anyway?"
+        msg_confirm_save_unbalanced_markup: "⚠️ Unbalanced markup detected ({open} unclosed, {extra} extra closers, e.g. [ without ]).\n\nContinue saving anyway?",
+        btn_save_tuning: "Save Key / Capo",
+        title_save_tuning: "Save current key & capo",
+        msg_tuning_saved: "Key & Capo saved.",
+        msg_capo_saved: "Capo saved.",
+        dlg_save_tuning_title: "Save Key Change",
+        dlg_save_tuning_msg: "Save the new key for the whole band or only for yourself?",
+        btn_save_for_band: "For whole band",
+        btn_save_for_me_only: "Only for me",
+        lbl_stage_personal_trans: "Key",
+        lbl_print_my_capo: "Print my capo",
+        btn_print: "Print"
     },
 
     el: {
@@ -2933,7 +2944,18 @@ const TRANSLATIONS = {
         lbl_trash_name: "Κάδος",
         lbl_transfer_lib_prefix: "Βιβλιοθήκη: ",
         lbl_transfer_members_prefix: "Μέλη: ",
-        msg_confirm_save_unbalanced_markup: "⚠️ Εντοπίστηκε ασύμμετρη σήμανση ({open} ανοιχτά, {extra} περίσσια κλεισίματα — π.χ. [ χωρίς ]).\n\nΘέλετε να συνεχίσετε την αποθήκευση;"
+        msg_confirm_save_unbalanced_markup: "⚠️ Εντοπίστηκε ασύμμετρη σήμανση ({open} ανοιχτά, {extra} περίσσια κλεισίματα — π.χ. [ χωρίς ]).\n\nΘέλετε να συνεχίσετε την αποθήκευση;",
+        btn_save_tuning: "Αποθήκευση τόνου / capo",
+        title_save_tuning: "Αποθήκευση τρέχοντος τόνου & capo",
+        msg_tuning_saved: "Αποθηκεύτηκαν τόνος & capo.",
+        msg_capo_saved: "Το capo αποθηκεύτηκε.",
+        dlg_save_tuning_title: "Αποθήκευση Τόνου",
+        dlg_save_tuning_msg: "Να αποθηκευτεί η αλλαγή τόνου για όλη τη μπάντα ή μόνο για σένα;",
+        btn_save_for_band: "Για όλη τη μπάντα",
+        btn_save_for_me_only: "Μόνο για μένα",
+        lbl_stage_personal_trans: "Τόνος",
+        lbl_print_my_capo: "Τύπωνε το capo μου",
+        btn_print: "Εκτύπωση"
     }
 };
 

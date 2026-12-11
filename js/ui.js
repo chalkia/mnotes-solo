@@ -507,8 +507,8 @@ function loadSong(id, forceMaster = false, preventMobileSwitch = false) {
 
     const hasVisualMem = !!(window.mNotes?.ui?.visuals?.hasSongMemory && window.mNotes.ui.visuals.hasSongMemory(s.id));
     if (typeof autoLoadAttachmentsForSong === 'function') autoLoadAttachmentsForSong(s, { skipFloatingAutoLoad: hasVisualMem });
-    state.t = (s.personal_transpose !== undefined && s.personal_transpose !== null) ? s.personal_transpose : (s.transpose || 0);
-    state.c = (s.personal_capo !== undefined && s.personal_capo !== null && s.personal_capo !== 0) ? s.personal_capo : (parseInt(s.capo, 10) || 0);
+    state.t = (s.personal_transpose !== undefined && s.personal_transpose !== null) ? (parseInt(s.personal_transpose, 10) || 0) : 0;
+    state.c = (s.personal_capo !== undefined && s.personal_capo !== null) ? (parseInt(s.personal_capo, 10) || 0) : 0;
     if(typeof parseSongLogic === 'function') parseSongLogic(s);
     renderPlayer(s);
     if (s.rhythm && s.rhythm.bpm && typeof BasicMetronome !== 'undefined') {

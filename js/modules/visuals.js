@@ -1094,8 +1094,11 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
                 state.c = 0;
             }
         } 
-        else if (s.personal_transpose || s.personal_transpose === 0) {
-            if (typeof state !== 'undefined') state.t = s.personal_transpose;
+        else {
+            if (typeof state !== 'undefined') {
+                state.t = parseInt(s.personal_transpose, 10) || 0;
+                state.c = parseInt(s.personal_capo, 10) || 0;
+            }
         }
 
         if (typeof renderPlayer === 'function') renderPlayer(s);
@@ -1151,7 +1154,7 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
         };
 
         if (isBandMaster) {
-            const hasOverrides = s.has_override || (s.personal_notes && s.personal_notes.trim() !== "") || (s.personal_transpose && s.personal_transpose !== 0);
+            const hasOverrides = s.has_override || (s.personal_notes && s.personal_notes.trim() !== "") || (s.personal_transpose && s.personal_transpose !== 0) || (s.personal_capo && s.personal_capo !== 0);
             const myClone = window.library.find(c => c.parent_id === s.id && c.is_clone && (window.currentUser && c.user_id === window.currentUser.id));
             if (hasOverrides || showingOriginal || myClone) {
                 showBadge();
