@@ -2,6 +2,32 @@
   "_comment": "Σημειώσεις έκδοσης, ΟΡΑΤΕΣ ΣΤΟΝ ΧΡΗΣΤΗ / User-facing Release Notes. Νεότερη έκδοση πρώτη / Newest first. type: new | fix | improved",
   "releases": [
     {
+      "version": "2.9.5",
+      "date": "2026-12-12",
+      "title": {
+        "el": "mStudio ABC: Ακρόαση Νότας & Επιλογή/Αναπαραγωγή Τμήματος",
+        "en": "mStudio ABC: Note Audition & Section Selection Playback"
+      },
+      "items": [
+        {
+          "type": "new",
+          "editions": ["pro"],
+          "text": {
+            "el": "Στον επεξεργαστή ABC του mStudio, το δεύτερο κλικ σε μια επιλεγμένη νότα ή συγχορδία την ακούει μεμονωμένα στη σωστή διάρκεια, όργανο και μετατόπιση.",
+            "en": "In the mStudio ABC editor, a second click on a selected note or chord auditions it in isolation at the current tempo, instrument, and transposition."
+          }
+        },
+        {
+          "type": "new",
+          "editions": ["pro"],
+          "text": {
+            "el": "Επιλογή τμήματος στο πεντάγραμμο (με σύρσιμο πλαισίου ή κλικ + Shift+κλικ σε μία ή περισσότερες γραμμές) και αναπαραγωγή μόνο του επιλεγμένου μέρους με δρομέα και προαιρετική επανάληψη.",
+            "en": "Select a passage directly on the staff (via drag-box marquee or click + Shift+click across lines) and play only that section with cursor follow and optional looping."
+          }
+        }
+      ]
+    },
+    {
       "version": "2.9.4",
       "date": "2026-12-11",
       "title": {
