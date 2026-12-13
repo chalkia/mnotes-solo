@@ -6730,6 +6730,96 @@ body.play-mode #compactBarTwinWarn {
 }
 .fw-controls button.fw-btn-expand { color: var(--accent); }
 .fw-controls button.fw-btn-close { color: var(--danger, #e05252); }
+.fw-controls button.fw-btn-lock.is-active {
+    background: var(--accent);
+    color: #111111;
+}
+.fw-opacity-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0 4px;
+    height: 28px;
+    color: var(--text-muted);
+    cursor: pointer;
+}
+.fw-opacity-wrap i {
+    font-size: 0.72rem;
+}
+.fw-opacity-slider {
+    width: 54px;
+    height: 18px;
+    accent-color: var(--accent);
+    cursor: pointer;
+    margin: 0;
+}
+@media (max-width: 600px) {
+    .fw-opacity-slider { width: 42px; }
+}
+.floating-window.is-minimized .fw-opacity-wrap,
+.floating-window.is-minimized .fw-btn-lock {
+    display: none !important;
+}
+
+/* 443-8: Ημιδιαφανές αιωρούμενο παράθυρο & διαπερατότητα (η κεφαλίδα μένει πάντα αδιαφανής & ενεργή) */
+.floating-window.is-translucent {
+    background: transparent !important;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.14);
+}
+.floating-window.is-translucent .fw-header {
+    opacity: 1 !important;
+    pointer-events: auto !important;
+}
+.floating-window.is-translucent .fw-body {
+    opacity: 1;
+    background: transparent !important;
+}
+.floating-window.is-translucent .fw-abc-wrap,
+.floating-window.is-translucent .fw-abc-paper,
+.floating-window.is-translucent .fw-pdf-wrap,
+.floating-window.is-translucent .fw-pdf-stage,
+.floating-window.is-translucent .fw-img-wrap {
+    background: transparent !important;
+    box-shadow: none !important;
+}
+.floating-window.is-translucent .fw-abc-paper,
+.floating-window.is-translucent .fw-pdf-stage,
+.floating-window.is-translucent .fw-img-wrap {
+    opacity: var(--fw-body-opacity, 1);
+}
+.floating-window.is-translucent .fw-pdf-stage canvas {
+    box-shadow: none !important;
+}
+body.theme-light .floating-window.is-translucent .fw-abc-paper,
+body.theme-light .floating-window.is-translucent .fw-pdf-stage,
+body.theme-light .floating-window.is-translucent .fw-img-wrap {
+    mix-blend-mode: multiply;
+}
+body:not(.theme-light) .floating-window.is-translucent .fw-abc-paper,
+body:not(.theme-light) .floating-window.is-translucent .fw-pdf-stage,
+body:not(.theme-light) .floating-window.is-translucent .fw-img-wrap {
+    mix-blend-mode: screen;
+}
+body:not(.theme-light) .floating-window.is-translucent .fw-abc-paper svg,
+body:not(.theme-light) .floating-window.is-translucent .fw-pdf-stage canvas,
+body:not(.theme-light) .floating-window.is-translucent .fw-img-wrap img {
+    filter: invert(1) contrast(1.08);
+}
+body:not(.theme-light) .floating-window.is-translucent .fw-abc-paper svg .abcjs-chord,
+body:not(.theme-light) .floating-window.is-translucent .fw-abc-paper svg .abcjs-annotation {
+    fill: #0ea5e9;
+}
+.floating-window.is-pass-through {
+    pointer-events: none !important;
+}
+.floating-window.is-pass-through .fw-body,
+.floating-window.is-pass-through .fw-resizer {
+    pointer-events: none !important;
+}
+.floating-window.is-pass-through .fw-header,
+.floating-window.is-pass-through .fw-header * {
+    pointer-events: auto !important;
+}
 .fw-body {
     flex: 1;
     min-height: 0;

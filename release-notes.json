@@ -2,6 +2,52 @@
   "_comment": "Σημειώσεις έκδοσης, ΟΡΑΤΕΣ ΣΤΟΝ ΧΡΗΣΤΗ / User-facing Release Notes. Νεότερη έκδοση πρώτη / Newest first. type: new | fix | improved",
   "releases": [
     {
+      "version": "2.9.8",
+      "date": "2026-12-13",
+      "title": {
+        "el": "Νέο Παράθυρο Εκτύπωσης PDF, Ημιδιαφανή Αιωρούμενα & Καθαρότερες Ρυθμίσεις",
+        "en": "New PDF Print Modal, Translucent Floating Score & Cleaner Settings"
+      },
+      "title_solo": {
+        "el": "Ημιδιαφανή Αιωρούμενα & Καθαρότερες Ρυθμίσεις",
+        "en": "Translucent Floating Score & Cleaner Settings"
+      },
+      "items": [
+        {
+          "type": "new",
+          "editions": ["pro"],
+          "text": {
+            "el": "Λίστες → Εξαγωγή PDF: νέο παράθυρο επιλογών πριν την εκτύπωση (Μόνο στίχοι, Τύπωνε το capo μου, Εξώφυλλο, Πίνακας περιεχομένων με Τονικότητα, Αρίθμηση τραγουδιών), με συγχρονισμό προτιμήσεων στον λογαριασμό.",
+            "en": "Setlists → Export PDF: new print options modal before printing (Lyrics only, Print my capo, Cover page, Table of contents with Key, Song numbering), synced across your devices."
+          }
+        },
+        {
+          "type": "new",
+          "editions": ["pro", "solo"],
+          "text": {
+            "el": "Ημιδιαφανές & διαπερατό αιωρούμενο παράθυρο: ρύθμιση διαφάνειας στην κεφαλίδα (με αυτόματη εξαφάνιση φόντου παρτιτούρας) και διακόπτης 🔒 «Διαπερατό» ώστε τα κλικ και η κύλιση να περνούν στους στίχους.",
+            "en": "Translucent & pass-through floating window: opacity slider in the header (blending out paper background) and 🔒 pass-through toggle so clicks and scrolling reach the lyrics underneath."
+          }
+        },
+        {
+          "type": "improved",
+          "editions": ["pro", "solo"],
+          "text": {
+            "el": "Απλούστερες Ρυθμίσεις: οι παρτιτούρες !score μέσα στο τραγούδι εμφανίζονται πλέον πάντα inline, ενώ στην Solo τα αποθηκευμένα capo φορτώνουν σωστά κατά την εκκίνηση.",
+            "en": "Cleaner Settings: inline !score notation now always renders inside the song, and Solo properly restores saved capo settings on startup."
+          }
+        },
+        {
+          "type": "improved",
+          "editions": ["pro"],
+          "text": {
+            "el": "Όταν διαγράφεται τραγούδι από τη μπάντα και υπάρχει ίδιο στα Προσωπικά, εμφανίζεται μία φορά ξεκάθαρη επιλογή (Αντικατάσταση δικού μου / Κράτηση ως κλώνου / Άφησέ το) με τίτλο και καλλιτέχνη.",
+            "en": "When a band song is deleted and matches one in Personal, a single clear prompt shows title & artist with Replace mine / Keep as clone / Leave it options."
+          }
+        }
+      ]
+    },
+    {
       "version": "2.9.7",
       "date": "2026-12-13",
       "title": {

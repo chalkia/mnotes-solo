@@ -52,7 +52,133 @@ window.mNotes.ui.export = window.mNotes.ui.export || {};
         });
     };
 
-    exportMod.printPDF = function() {
+    function resolveActiveSongVariant(songId) {
+        let s = library.find(x => x && x.id === songId);
+        if (!s) return null;
+        if (typeof window.getVersionGroup === 'function') {
+            const group = window.getVersionGroup(s.id);
+            if (group.length > 1) {
+                const masterId = group[0].id;
+                const activeVersions = JSON.parse(localStorage.getItem('mnotes_active_version') || '{}');
+                const rememberedId = activeVersions[masterId];
+                const activeSong = rememberedId ? library.find(x => x && x.id === rememberedId) : null;
+                if (activeSong) s = activeSong;
+            }
+        }
+        return s;
+    }
+
+    function resolveEffectivePrintPrefs(opts) {
+        let base = null;
+        if (typeof window.getPrintPreferences === 'function') {
+            base = window.getPrintPreferences();
+        } else {
+            let legacy = {};
+            try { legacy = JSON.parse(localStorage.getItem('mnotes_settings') || '{}') || {}; } catch (e) {}
+            if ((!legacy || Object.keys(legacy).length === 0) && typeof userSettings !== 'undefined' && userSettings) {
+                legacy = userSettings;
+            }
+            const capoPref = (typeof window.getPrintMyCapo === 'function')
+                ? !!window.getPrintMyCapo()
+                : (localStorage.getItem('mnotes_pref_print_my_capo') !== 'false');
+            base = {
+                lyricsOnly: legacy.printLyricsOnly === true,
+                printMyCapo: capoPref,
+                cover: (legacy.pdfCoverPage === false) ? 'none' : 'simple',
+                toc: legacy.pdfTableOfContents !== false,
+                tocKey: true,
+                songNumbers: legacy.pdfPageNumbers !== false
+            };
+        }
+        const o = (opts && typeof opts === 'object') ? opts : {};
+        return {
+            lyricsOnly: (typeof o.lyricsOnly === 'boolean') ? o.lyricsOnly : !!base.lyricsOnly,
+            printMyCapo: (typeof o.printMyCapo === 'boolean') ? o.printMyCapo : !!base.printMyCapo,
+            cover: (o.cover === 'none' || o.cover === 'simple') ? o.cover : (base.cover === 'none' ? 'none' : 'simple'),
+            toc: (typeof o.toc === 'boolean') ? o.toc : !!base.toc,
+            tocKey: (typeof o.tocKey === 'boolean') ? o.tocKey : (base.tocKey !== false),
+            songNumbers: (typeof o.songNumbers === 'boolean') ? o.songNumbers : !!base.songNumbers
+        };
+    }
+
+    exportMod.closePrintOptionsModal = function() {
+        const modal = (typeof document !== 'undefined' && document.getElementById) ? document.getElementById('printOptionsModal') : null;
+        if (modal) modal.style.display = 'none';
+    };
+
+    exportMod.openPrintOptionsModal = function() {
+        const modal = document.getElementById('printOptionsModal');
+        if (!modal) return exportMod.executePrintPDF({});
+
+        const prefs = resolveEffectivePrintPrefs();
+        const elLyrics = document.getElementById('printOptLyricsOnly');
+        const elCapo = document.getElementById('printOptMyCapo');
+        const elCover = document.getElementById('printOptCover');
+        const elToc = document.getElementById('printOptToc');
+        const elTocKey = document.getElementById('printOptTocKey');
+        const elTocKeyRow = document.getElementById('printOptTocKeyRow');
+        const elNums = document.getElementById('printOptSongNumbers');
+        const btnConfirm = document.getElementById('btnConfirmPrintPdf');
+
+        if (elLyrics) elLyrics.checked = !!prefs.lyricsOnly;
+        if (elCapo) elCapo.checked = !!prefs.printMyCapo;
+        if (elCover) elCover.value = (prefs.cover === 'none') ? 'none' : 'simple';
+        if (elToc) elToc.checked = !!prefs.toc;
+        if (elTocKey) elTocKey.checked = prefs.tocKey !== false;
+        if (elNums) elNums.checked = !!prefs.songNumbers;
+
+        const syncTocKeyEnabled = () => {
+            const tocOn = !elToc || !!elToc.checked;
+            if (elTocKey) elTocKey.disabled = !tocOn;
+            if (elTocKeyRow) elTocKeyRow.style.opacity = tocOn ? '1' : '0.45';
+        };
+        if (elToc) elToc.onchange = syncTocKeyEnabled;
+        syncTocKeyEnabled();
+
+        if (btnConfirm) {
+            btnConfirm.onclick = () => {
+                const chosen = {
+                    lyricsOnly: elLyrics ? !!elLyrics.checked : false,
+                    printMyCapo: elCapo ? !!elCapo.checked : true,
+                    cover: (elCover && elCover.value === 'none') ? 'none' : 'simple',
+                    toc: elToc ? !!elToc.checked : true,
+                    tocKey: elTocKey ? !!elTocKey.checked : true,
+                    songNumbers: elNums ? !!elNums.checked : true
+                };
+                if (typeof window.savePrintPreferences === 'function') {
+                    window.savePrintPreferences(chosen);
+                }
+                exportMod.closePrintOptionsModal();
+                exportMod.executePrintPDF(chosen);
+            };
+        }
+
+        modal.style.display = 'flex';
+    };
+
+    exportMod.printPDF = function(opts) {
+        if (typeof canUserPerform === 'function' && !canUserPerform('PRINT')) {
+            if (typeof onSongLimitReached === 'function') onSongLimitReached('print');
+            else if (typeof promptUpgrade === 'function') promptUpgrade(t('msg_print_setlist_pdf'));
+            return;
+        }
+
+        if (!liveSetlist || liveSetlist.length === 0) {
+            showToast(t('msg_list_empty'), "warning");
+            return;
+        }
+
+        const isSoloEd = (typeof window !== 'undefined' && (typeof window.currentEdition === 'function' ? window.currentEdition() === 'solo' : window.MNOTES_EDITION === 'solo'));
+        const modalEl = (typeof document !== 'undefined' && document.getElementById) ? document.getElementById('printOptionsModal') : null;
+        if (!(opts && opts.immediate) && !isSoloEd && modalEl) {
+            exportMod.openPrintOptionsModal();
+            return;
+        }
+
+        exportMod.executePrintPDF(opts);
+    };
+
+    exportMod.executePrintPDF = function(opts) {
         if (typeof canUserPerform === 'function' && !canUserPerform('PRINT')) {
             if (typeof onSongLimitReached === 'function') onSongLimitReached('print');
             else if (typeof promptUpgrade === 'function') promptUpgrade(t('msg_print_setlist_pdf'));
@@ -64,13 +190,13 @@ window.mNotes.ui.export = window.mNotes.ui.export || {};
             return;
         }
 
+        const eff = resolveEffectivePrintPrefs(opts);
         var showToC = true;
+        var showTocKey = false;
         var showSongNumbers = true;
         var showCoverPage = true;
         var printLyricsOnly = false;
-        var initialPrintMyCapo = (typeof window.getPrintMyCapo === 'function')
-            ? !!window.getPrintMyCapo()
-            : (localStorage.getItem('mnotes_pref_print_my_capo') !== 'false');
+        var initialPrintMyCapo = eff.printMyCapo;
 
         const chordRx = getChordRxStr();
 
@@ -120,27 +246,25 @@ window.mNotes.ui.export = window.mNotes.ui.export || {};
                 <div class="song-page page-break">
                     <img src="icon-192solo.png" class="logo" alt="Logo">
                     <h1>${t('lbl_toc')}</h1>
-                    <ul style="font-size: 18px; line-height: 1.6; margin-top: 40px; list-style-type: none; padding-left: 0;">
+                    <ul class="print-toc-list" style="font-size: 18px; line-height: 1.6; margin-top: 40px; list-style-type: none; padding-left: 0;">
             `;
             liveSetlist.forEach((item, index) => {
             let songId = typeof item === 'object' ? item.id : item;
-            let s = library.find(x => x.id === songId);
+            let s = resolveActiveSongVariant(songId);
             if (s) {
-                // 🔖 Χρησιμοποίησε την ενεργή έκδοση αν υπάρχει
-                if (typeof window.getVersionGroup === 'function') {
-                    const group = window.getVersionGroup(s.id);
-                    if (group.length > 1) {
-                        const masterId = group[0].id;
-                        const activeVersions = JSON.parse(localStorage.getItem('mnotes_active_version') || '{}');
-                        const rememberedId = activeVersions[masterId];
-                        const activeSong = rememberedId ? library.find(x => x.id === rememberedId) : null;
-                        if (activeSong) s = activeSong;
-                    }
-                }
                 let sTitle = s.title || t('lbl_untitled');
                 let sArtist = s.artist ? `<span style="color:#666; font-size:14px;"> - ${s.artist}</span>` : "";
+                let realKey = (s.key && s.key !== '-') ? s.key : '';
+                let pTrans = s.personal_transpose || 0;
+                if (realKey && typeof getNote === 'function') {
+                    realKey = getNote(realKey, pTrans, { baseKey: realKey, keyTranspose: pTrans });
+                }
+                let tocKeyBadge = (showTocKey && realKey && realKey !== '-')
+                    ? ` <span class="toc-key-badge" style="margin-left:8px; font-weight:700; color:#333;">(${realKey})</span>`
+                    : '';
+                let tocNum = showSongNumbers ? `<strong>${index + 1}.</strong> ` : '';
                 tocHtml += `<li style="margin-bottom: 10px; border-bottom: 1px dashed #ccc; padding-bottom: 5px;">
-                                <strong>${index + 1}.</strong> ${sTitle} ${sArtist}
+                                ${tocNum}${sTitle} ${sArtist}${tocKeyBadge}
                             </li>`;
             }
         });
@@ -150,20 +274,8 @@ window.mNotes.ui.export = window.mNotes.ui.export || {};
 
         liveSetlist.forEach((item, index) => {
             let songId = typeof item === 'object' ? item.id : item;
-            let s = library.find(x => x.id === songId);
+            let s = resolveActiveSongVariant(songId);
             if (!s) return;
-
-            // 🔖 Χρησιμοποίησε την ενεργή έκδοση αν υπάρχει
-            if (typeof window.getVersionGroup === 'function') {
-                const group = window.getVersionGroup(s.id);
-                if (group.length > 1) {
-                    const masterId = group[0].id;
-                    const activeVersions = JSON.parse(localStorage.getItem('mnotes_active_version') || '{}');
-                    const rememberedId = activeVersions[masterId];
-                    const activeSong = rememberedId ? library.find(x => x.id === rememberedId) : null;
-                    if (activeSong) s = activeSong;
-                }
-            }
 
             var title = s.title || t('lbl_untitled');
             var artist = s.artist || "";
@@ -227,9 +339,9 @@ window.mNotes.ui.export = window.mNotes.ui.export || {};
                 if (line.includes('|') && isChordsOnly) rowClass += ' chords-grid-row';
                 var rowHtml = `<div class="${rowClass}">`;
 
-                if ((line.indexOf('!') === -1 && line.indexOf('[') === -1) || ((typeof isLyricsMode !== 'undefined' && isLyricsMode) || printLyricsOnly)) { 
+                if ((line.indexOf('!') === -1 && line.indexOf('[') === -1) || printLyricsOnly) { 
                     let pureText = line;
-                    if ((typeof isLyricsMode !== 'undefined' && isLyricsMode) || printLyricsOnly) {
+                    if (printLyricsOnly) {
                         pureText = rawLyrics.replace(/\s{2,}/g, ' ').trim();
                     }
                     let safeText = pureText.replace(/ /g, '&nbsp;'); 

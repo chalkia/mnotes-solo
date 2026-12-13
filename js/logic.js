@@ -257,31 +257,24 @@ async function handleLogout(reason = 'user') {
    PERSONAL TUNING / OVERRIDES / PREFERENCES (437)
    ========================================= */
 const PRINT_MY_CAPO_LOCAL_KEY = 'mnotes_pref_print_my_capo';
+const PRINT_PREFS_LOCAL_KEY = 'mnotes_print_prefs';
 
-window.getPrintMyCapo = function () {
-    try {
-        if (typeof userProfile !== 'undefined' && userProfile && userProfile.preferences && typeof userProfile.preferences.printMyCapo === 'boolean') {
-            return userProfile.preferences.printMyCapo;
-        }
-    } catch (e) {}
-    try {
-        const raw = localStorage.getItem(PRINT_MY_CAPO_LOCAL_KEY);
-        if (raw === 'false') return false;
-        if (raw === 'true') return true;
-    } catch (e) {}
-    return true;
-};
+function normalizePrintPreferencesObj(raw, fallbackLyricsOnly) {
+    const src = (raw && typeof raw === 'object') ? raw : {};
+    return {
+        lyricsOnly: (typeof src.lyricsOnly === 'boolean') ? src.lyricsOnly : !!fallbackLyricsOnly,
+        printMyCapo: (typeof src.printMyCapo === 'boolean') ? src.printMyCapo : true,
+        cover: (src.cover === 'none') ? 'none' : 'simple',
+        toc: (typeof src.toc === 'boolean') ? src.toc : true,
+        tocKey: (typeof src.tocKey === 'boolean') ? src.tocKey : true,
+        songNumbers: (typeof src.songNumbers === 'boolean') ? src.songNumbers : true
+    };
+}
 
-window.setPrintMyCapo = async function (enabled) {
-    const val = !!enabled;
-    if (typeof safeSetLocal === 'function') safeSetLocal(PRINT_MY_CAPO_LOCAL_KEY, val ? 'true' : 'false');
-    else { try { localStorage.setItem(PRINT_MY_CAPO_LOCAL_KEY, val ? 'true' : 'false'); } catch (e) {} }
-
-    const accChk = (typeof document !== 'undefined') ? document.getElementById('accPrintMyCapo') : null;
-    if (accChk && accChk.checked !== val) accChk.checked = val;
-
+async function persistProfilePreferencesPatch(patch) {
+    const cleanPatch = (patch && typeof patch === 'object') ? patch : {};
     if (typeof userProfile !== 'undefined' && userProfile) {
-        userProfile.preferences = { ...(userProfile.preferences || {}), printMyCapo: val };
+        userProfile.preferences = { ...(userProfile.preferences || {}), ...cleanPatch };
         if (typeof currentUser !== 'undefined' && currentUser && typeof safeSetLocal === 'function') {
             safeSetLocal(`mnotes_user_profile_${currentUser.id}`, JSON.stringify(userProfile));
         }
@@ -304,7 +297,7 @@ window.setPrintMyCapo = async function (enabled) {
             } else if (typeof userProfile !== 'undefined' && userProfile && userProfile.preferences) {
                 serverPrefs = userProfile.preferences;
             }
-            const merged = { ...serverPrefs, printMyCapo: val };
+            const merged = { ...serverPrefs, ...cleanPatch };
             const { error } = await supabaseClient
                 .from('profiles')
                 .update({ preferences: merged })
@@ -320,9 +313,113 @@ window.setPrintMyCapo = async function (enabled) {
         }
     }
     if (typeof addToSyncQueue === 'function') {
-        addToSyncQueue('SAVE_PREFERENCES', { printMyCapo: val });
+        addToSyncQueue('SAVE_PREFERENCES', cleanPatch);
     }
     return { ok: true, queued: true };
+}
+
+window.getPrintMyCapo = function () {
+    try {
+        if (typeof userProfile !== 'undefined' && userProfile && userProfile.preferences) {
+            if (userProfile.preferences.print && typeof userProfile.preferences.print.printMyCapo === 'boolean') {
+                return userProfile.preferences.print.printMyCapo;
+            }
+            if (typeof userProfile.preferences.printMyCapo === 'boolean') {
+                return userProfile.preferences.printMyCapo;
+            }
+        }
+    } catch (e) {}
+    try {
+        const rawPrint = localStorage.getItem(PRINT_PREFS_LOCAL_KEY);
+        if (rawPrint) {
+            const parsedPrint = JSON.parse(rawPrint);
+            if (parsedPrint && typeof parsedPrint.printMyCapo === 'boolean') return parsedPrint.printMyCapo;
+        }
+    } catch (e) {}
+    try {
+        const raw = localStorage.getItem(PRINT_MY_CAPO_LOCAL_KEY);
+        if (raw === 'false') return false;
+        if (raw === 'true') return true;
+    } catch (e) {}
+    return true;
+};
+
+window.setPrintMyCapo = async function (enabled) {
+    const val = !!enabled;
+    if (typeof safeSetLocal === 'function') safeSetLocal(PRINT_MY_CAPO_LOCAL_KEY, val ? 'true' : 'false');
+    else { try { localStorage.setItem(PRINT_MY_CAPO_LOCAL_KEY, val ? 'true' : 'false'); } catch (e) {} }
+
+    const patch = { printMyCapo: val };
+    try {
+        const existingPrint = (typeof userProfile !== 'undefined' && userProfile && userProfile.preferences && userProfile.preferences.print && typeof userProfile.preferences.print === 'object')
+            ? userProfile.preferences.print
+            : JSON.parse(localStorage.getItem(PRINT_PREFS_LOCAL_KEY) || 'null');
+        if (existingPrint && typeof existingPrint === 'object') {
+            const nextPrint = normalizePrintPreferencesObj({ ...existingPrint, printMyCapo: val }, existingPrint.lyricsOnly);
+            if (typeof safeSetLocal === 'function') safeSetLocal(PRINT_PREFS_LOCAL_KEY, JSON.stringify(nextPrint));
+            else { try { localStorage.setItem(PRINT_PREFS_LOCAL_KEY, JSON.stringify(nextPrint)); } catch (e) {} }
+            patch.print = nextPrint;
+        }
+    } catch (e) {}
+
+    return await persistProfilePreferencesPatch(patch);
+};
+
+window.getPrintPreferences = function () {
+    let saved = null;
+    try {
+        if (typeof userProfile !== 'undefined' && userProfile && userProfile.preferences && userProfile.preferences.print && typeof userProfile.preferences.print === 'object') {
+            saved = userProfile.preferences.print;
+        }
+    } catch (e) {}
+    if (!saved) {
+        try {
+            const raw = localStorage.getItem(PRINT_PREFS_LOCAL_KEY);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (parsed && typeof parsed === 'object') saved = parsed;
+            }
+        } catch (e) {}
+    }
+    if (saved) {
+        const norm = normalizePrintPreferencesObj(saved, false);
+        // Συμφιλίωση αν άλλαξε μόνο το printMyCapo στο popup παράθυρο εκτύπωσης
+        if (typeof saved.printMyCapo !== 'boolean') norm.printMyCapo = window.getPrintMyCapo();
+        return norm;
+    }
+
+    // Πρώτη χρήση χωρίς αποθηκευμένες προτιμήσεις εκτύπωσης: μετάβαση από legacy mnotes_settings
+    let legacy = {};
+    try {
+        legacy = JSON.parse(localStorage.getItem('mnotes_settings') || '{}') || {};
+    } catch (e) {}
+    const stageLyrics = (typeof window !== 'undefined' && window.stageViewMode !== undefined)
+        ? (window.stageViewMode === 'lyrics')
+        : (typeof isLyricsMode !== 'undefined' && !!isLyricsMode);
+    const initialLyricsOnly = (typeof legacy.printLyricsOnly === 'boolean') ? legacy.printLyricsOnly : stageLyrics;
+    return normalizePrintPreferencesObj({
+        lyricsOnly: initialLyricsOnly,
+        printMyCapo: window.getPrintMyCapo(),
+        cover: (legacy.pdfCoverPage === false) ? 'none' : 'simple',
+        toc: (typeof legacy.pdfTableOfContents === 'boolean') ? legacy.pdfTableOfContents : true,
+        tocKey: true,
+        songNumbers: (typeof legacy.pdfPageNumbers === 'boolean') ? legacy.pdfPageNumbers : true
+    }, initialLyricsOnly);
+};
+
+window.savePrintPreferences = async function (nextOpts) {
+    const cur = window.getPrintPreferences();
+    const nextPrint = normalizePrintPreferencesObj({ ...cur, ...(nextOpts || {}) }, cur.lyricsOnly);
+    if (typeof safeSetLocal === 'function') {
+        safeSetLocal(PRINT_PREFS_LOCAL_KEY, JSON.stringify(nextPrint));
+        safeSetLocal(PRINT_MY_CAPO_LOCAL_KEY, nextPrint.printMyCapo ? 'true' : 'false');
+    } else {
+        try {
+            localStorage.setItem(PRINT_PREFS_LOCAL_KEY, JSON.stringify(nextPrint));
+            localStorage.setItem(PRINT_MY_CAPO_LOCAL_KEY, nextPrint.printMyCapo ? 'true' : 'false');
+        } catch (e) {}
+    }
+    return await persistProfilePreferencesPatch({ print: nextPrint, printMyCapo: nextPrint.printMyCapo });
 };
 
 window.bakeTransposeIntoSongFields = function (song, netTranspose) {
@@ -856,10 +953,14 @@ async function initUserData() {
             try {
                 const pendingQ = JSON.parse(localStorage.getItem('mnotes_sync_queue') || '[]');
                 const hasPendingPref = Array.isArray(pendingQ) && pendingQ.some(it => it && it.type === 'SAVE_PREFERENCES');
-                if (!hasPendingPref && profile.preferences && typeof profile.preferences.printMyCapo === 'boolean') {
-                    safeSetLocal(PRINT_MY_CAPO_LOCAL_KEY, profile.preferences.printMyCapo ? 'true' : 'false');
-                    const accChk = document.getElementById('accPrintMyCapo');
-                    if (accChk) accChk.checked = profile.preferences.printMyCapo;
+                if (!hasPendingPref && profile.preferences) {
+                    if (profile.preferences.print && typeof profile.preferences.print === 'object') {
+                        const syncedPrint = normalizePrintPreferencesObj(profile.preferences.print, false);
+                        safeSetLocal(PRINT_PREFS_LOCAL_KEY, JSON.stringify(syncedPrint));
+                        safeSetLocal(PRINT_MY_CAPO_LOCAL_KEY, syncedPrint.printMyCapo ? 'true' : 'false');
+                    } else if (typeof profile.preferences.printMyCapo === 'boolean') {
+                        safeSetLocal(PRINT_MY_CAPO_LOCAL_KEY, profile.preferences.printMyCapo ? 'true' : 'false');
+                    }
                 }
             } catch (e) {}
 
@@ -1363,42 +1464,140 @@ async function loadContextData(options = {}) {
                     let myPersonalData = JSON.parse(localStorage.getItem('mnotes_data') || "[]");
                     let personalDataChanged = false;
 
+                    const seenDelKey = currentUser ? `mnotes_seen_deleted_masters_${currentUser.id}` : null;
+                    let seenDelList = [];
+                    if (seenDelKey) {
+                        try {
+                            const rawSeen = localStorage.getItem(seenDelKey);
+                            const parsedSeen = rawSeen ? JSON.parse(rawSeen) : [];
+                            if (Array.isArray(parsedSeen)) seenDelList = parsedSeen.map(String);
+                        } catch (_) {}
+                    }
+                    const seenDelSet = new Set(seenDelList);
+                    const normTitleArtist = (str) => String(str || '')
+                        .trim()
+                        .normalize('NFD')
+                        .replace(/[\u0300-\u036f]/g, '')
+                        .toLowerCase()
+                        .replace(/ς/g, 'σ')
+                        .replace(/\s+/g, ' ');
+                    const formatSongLabel = (song) => {
+                        const ttl = String(song && song.title ? song.title : '').trim();
+                        const art = String(song && song.artist ? song.artist : '').trim();
+                        const quoted = (typeof currentLang !== 'undefined' && currentLang === 'en') ? `"${ttl}"` : `«${ttl}»`;
+                        return art ? `${quoted} (${art})` : quoted;
+                    };
+                    const markSeenDeletedMaster = (sid) => {
+                        const keyId = String(sid);
+                        if (seenDelSet.has(keyId)) return;
+                        seenDelSet.add(keyId);
+                        seenDelList.push(keyId);
+                        if (seenDelList.length > 500) {
+                            const dropped = seenDelList.splice(0, seenDelList.length - 500);
+                            dropped.forEach(d => seenDelSet.delete(d));
+                        }
+                        if (seenDelKey) safeSetLocal(seenDelKey, JSON.stringify(seenDelList));
+                    };
+
+                    const buildDeletedMasterPersonalCopy = (src) => {
+                        const copy = {
+                            ...src,
+                            id: "s_" + Date.now() + "_" + Math.random().toString(36).substring(2, 7),
+                            group_id: null,
+                            user_id: currentUser.id,
+                            is_clone: true,
+                            parent_id: src.id,
+                            conductorNotes: "",
+                            is_deleted: false,
+                            updated_at: new Date().toISOString()
+                        };
+                        delete copy.capo;
+                        delete copy.capo_print;
+                        return copy;
+                    };
+
                     for (const cloudSong of cloudDeltas) {
                         if (cloudSong.is_deleted) {
-                            // 🗑️ Διεγραμμένο τραγούδι: ρώτα για κλώνους ΜΟΝΟ αν υπήρχε τοπικά
-                            if (!String(cloudSong.id).startsWith('demo') && localMap.has(cloudSong.id)) {
-                                let existingClone = myPersonalData.find(s => s.parent_id === cloudSong.id);
-                                let existingIndependent = myPersonalData.find(s => s.title === cloudSong.title && s.parent_id !== cloudSong.id);
+                            // 🗑️ Διεγραμμένο τραγούδι: ρώτα ΜΟΝΟ μία φορά αν υπήρχε τοπικά
+                            if (!String(cloudSong.id).startsWith('demo') && localMap.has(cloudSong.id) && !seenDelSet.has(String(cloudSong.id))) {
+                                markSeenDeletedMaster(cloudSong.id);
+                                const songLabel = formatSongLabel(cloudSong);
+                                const targetTitle = normTitleArtist(cloudSong.title);
+                                const targetArtist = normTitleArtist(cloudSong.artist);
+                                let existingClone = myPersonalData.find(s => s && !s.is_deleted && s.parent_id === cloudSong.id);
+                                let existingIndependent = !existingClone
+                                    ? myPersonalData.find(s =>
+                                        s && !s.is_deleted && !s.group_id && s.parent_id !== cloudSong.id &&
+                                        normTitleArtist(s.title) === targetTitle &&
+                                        normTitleArtist(s.artist) === targetArtist
+                                    )
+                                    : null;
 
                                 if (existingClone) {
-                                    if (await mConfirm(t('msg_master_deleted_clone', `📢 Η μπάντα διέγραψε το "${cloudSong.title}".\nΈχεις ήδη έναν Κλώνο στα Προσωπικά σου.\nΘέλεις να τον ενημερώσεις με την τελευταία έκδοση;`))) {
+                                    const msgClone = t('msg_master_deleted_clone', `📢 Η μπάντα διέγραψε το {song}.\nΈχεις ήδη έναν Κλώνο στα Προσωπικά σου.\nΘέλεις να τον ενημερώσεις με την τελευταία έκδοση;`).replace('{song}', songLabel);
+                                    if (await mConfirm(msgClone)) {
+                                        existingClone.title = cloudSong.title;
+                                        existingClone.artist = cloudSong.artist || '';
                                         existingClone.body = cloudSong.body;
                                         existingClone.key = cloudSong.key;
+                                        existingClone.intro = cloudSong.intro || '';
+                                        existingClone.interlude = cloudSong.interlude || '';
+                                        existingClone.tags = Array.isArray(cloudSong.tags) ? [...cloudSong.tags] : [];
                                         existingClone.updated_at = new Date().toISOString();
                                         personalDataChanged = true;
                                         await supabaseClient.from('songs').upsert(window.sanitizeForDatabase(existingClone, currentUser.id, null));
                                     }
                                 } else if (existingIndependent) {
-                                    if (await mConfirm(t('msg_master_deleted_indep', `📢 Η μπάντα διέγραψε το "${cloudSong.title}".\nΒρέθηκε ίδιο στα Προσωπικά. Να αντικατασταθούν οι στίχοι σου;`))) {
+                                    const msgIndep = t('msg_master_deleted_indep', `📢 Η μπάντα διέγραψε το {song}.\nΒρέθηκε ίδιο στα Προσωπικά. Τι θέλεις να κάνεις;`).replace('{song}', songLabel);
+                                    let indepChoice = null;
+                                    if (window.mDialog && typeof window.mDialog.choice === 'function') {
+                                        indepChoice = await window.mDialog.choice({
+                                            title: t('dlg_master_deleted_title', 'Διαγραφή τραγουδιού μπάντας'),
+                                            message: msgIndep,
+                                            tone: 'warning',
+                                            cancelText: t('btn_deleted_leave_it', 'Άφησέ το'),
+                                            options: [
+                                                {
+                                                    id: 'replace',
+                                                    label: t('btn_deleted_replace_mine', 'Αντικατάσταση του δικού μου'),
+                                                    subtitle: t('sub_deleted_replace_mine', 'Παίρνει όλο το τραγούδι της μπάντας (και τον τόνο)'),
+                                                    primary: true
+                                                },
+                                                {
+                                                    id: 'keep_clone',
+                                                    label: t('btn_deleted_keep_clone', 'Κράτα την έκδοση της μπάντας ως κλώνο'),
+                                                    subtitle: t('sub_deleted_keep_clone', 'Το δικό σου μένει άθικτο, μπαίνει δίπλα ως προσωπικό αντίγραφο')
+                                                }
+                                            ]
+                                        });
+                                    } else if (await mConfirm(msgIndep)) {
+                                        indepChoice = 'replace';
+                                    }
+
+                                    if (indepChoice === 'replace') {
+                                        existingIndependent.title = cloudSong.title;
+                                        existingIndependent.artist = cloudSong.artist || '';
                                         existingIndependent.body = cloudSong.body;
                                         existingIndependent.key = cloudSong.key;
+                                        existingIndependent.intro = cloudSong.intro || '';
+                                        existingIndependent.interlude = cloudSong.interlude || '';
+                                        existingIndependent.tags = Array.isArray(cloudSong.tags) ? [...cloudSong.tags] : [];
+                                        existingIndependent.notes = cloudSong.notes || existingIndependent.notes || '';
+                                        existingIndependent.attachments = Array.isArray(cloudSong.attachments) ? [...cloudSong.attachments] : [];
+                                        existingIndependent.rhythms = Array.isArray(cloudSong.rhythms) ? [...cloudSong.rhythms] : [];
                                         existingIndependent.updated_at = new Date().toISOString();
                                         personalDataChanged = true;
                                         await supabaseClient.from('songs').upsert(window.sanitizeForDatabase(existingIndependent, currentUser.id, null));
+                                    } else if (indepChoice === 'keep_clone') {
+                                        const personalCopy = buildDeletedMasterPersonalCopy(cloudSong);
+                                        myPersonalData.push(personalCopy);
+                                        personalDataChanged = true;
+                                        await supabaseClient.from('songs').insert([window.sanitizeForDatabase(personalCopy, currentUser.id, null)]);
                                     }
                                 } else {
-                                    if (await mConfirm(t('msg_master_deleted_keep', `📢 Διεγράφη το "${cloudSong.title}". Θέλετε να κρατήσετε ένα προσωπικό αντίγραφο;`))) {
-                                        const personalCopy = {
-                                            ...cloudSong,
-                                            id: "s_" + Date.now() + "_" + Math.random().toString(36).substring(2,7),
-                                            group_id: null,
-                                            user_id: currentUser.id,
-                                            is_clone: true,
-                                            parent_id: cloudSong.id,
-                                            conductorNotes: "",
-                                            is_deleted: false,
-                                            updated_at: new Date().toISOString()
-                                        };
+                                    const msgKeep = t('msg_master_deleted_keep', `📢 Η μπάντα διέγραψε το {song}. Θέλεις να κρατήσεις ένα προσωπικό αντίγραφο;`).replace('{song}', songLabel);
+                                    if (await mConfirm(msgKeep)) {
+                                        const personalCopy = buildDeletedMasterPersonalCopy(cloudSong);
                                         myPersonalData.push(personalCopy);
                                         personalDataChanged = true;
                                         await supabaseClient.from('songs').insert([window.sanitizeForDatabase(personalCopy, currentUser.id, null)]);
@@ -5278,6 +5477,8 @@ if (typeof module !== 'undefined' && module.exports) {
         forceFullSync: window.forceFullSync,
         getPrintMyCapo: window.getPrintMyCapo,
         setPrintMyCapo: window.setPrintMyCapo,
+        getPrintPreferences: window.getPrintPreferences,
+        savePrintPreferences: window.savePrintPreferences,
         bakeTransposeIntoSongFields: window.bakeTransposeIntoSongFields,
         applyBakedTransposeToAttachments: window.applyBakedTransposeToAttachments,
         isOnlyTranspositionChange: window.isOnlyTranspositionChange,

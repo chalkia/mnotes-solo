@@ -737,7 +737,6 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
         const escHtml = (str) => String(str == null ? '' : str)
             .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
         const atts = (song && Array.isArray(song.attachments)) ? song.attachments : [];
-        const abcInlineEnabled = (typeof userSettings === 'undefined' || userSettings.abcInline !== false);
 
         text = text.replace(/!score\s+([^\n]*?)\s*!\//gi, function(match, innerRaw) {
             const raw = (innerRaw || '').trim();
@@ -769,13 +768,6 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
                     ? t('msg_missing_score', 'Λείπει η παρτιτούρα «{name}»').replace('{name}', escHtml(disp))
                     : `Λείπει η παρτιτούρα «${escHtml(disp)}»`;
                 finalHtml = `<div class="stage-inline-abc stage-inline-abc-missing"><i class="fas fa-exclamation-triangle"></i> <span>${missingMsg}</span></div>`;
-            } else if (!abcInlineEnabled) {
-                const dispName = escHtml(String(matched.name || scoreName || 'ABC').replace(/\.abc$/i, ''));
-                const safeUrl = String(matched.url || '').replace(/'/g, "\\'");
-                const safeTitle = String(matched.name || scoreName || 'ABC').replace(/'/g, "\\'");
-                const safeAttId = String(matched.asset_id || matched.id || scoreId || '').replace(/'/g, "\\'");
-                const savedTr = parseInt(matched.transpose, 10) || 0;
-                finalHtml = `<button type="button" class="stage-inline-abc stage-inline-abc-link" onclick="if(typeof showScoreInLayer==='function') showScoreInLayer('${safeUrl}','${safeTitle}',{id:'${safeAttId}',asset_id:'${safeAttId}',name:'${safeTitle}',url:'${safeUrl}',category:'score',transpose:${savedTr}})"><i class="fas fa-music"></i> <span>${dispName}</span></button>`;
             } else {
                 const dispName = escHtml(String(matched.name || scoreName || 'ABC').replace(/\.abc$/i, ''));
                 const safeUrl = escHtml(matched.url || '');

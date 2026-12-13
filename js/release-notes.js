@@ -51,9 +51,8 @@
     function filterReleaseItems(items, edition) {
         if (!Array.isArray(items)) return [];
         var ed = edition || (typeof window !== 'undefined' && window.MNOTES_EDITION) || 'pro';
-        if (ed !== 'solo') return items;
         return items.filter(function (it) {
-            return !(it && Array.isArray(it.editions) && it.editions.indexOf('solo') === -1);
+            return !(it && Array.isArray(it.editions) && it.editions.indexOf(ed) === -1);
         });
     }
 

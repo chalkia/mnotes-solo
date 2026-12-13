@@ -5,6 +5,70 @@
 const FloatingTools = {
     instances: {}, // map of id -> { el, isMinimized, url, title, kind, attObj, abcSource, pdfObj, pdfPage, pdfRendering, resizeObserver }
     _autoLoadTimers: [],
+    VIEW_PREFS_KEY: 'mnotes_fw_view_prefs',
+
+    getViewPrefs: function() {
+        let parsed = null;
+        try {
+            const raw = localStorage.getItem(this.VIEW_PREFS_KEY);
+            if (raw) parsed = JSON.parse(raw);
+        } catch (_) {}
+        const rawOp = parsed && Number(parsed.opacity);
+        const opacity = Number.isFinite(rawOp) ? Math.min(1, Math.max(0.3, Math.round(rawOp * 100) / 100)) : 1;
+        const passThrough = !!(parsed && parsed.passThrough);
+        return { opacity, passThrough };
+    },
+
+    setViewPrefs: function(patch) {
+        const cur = this.getViewPrefs();
+        const nextRawOp = (patch && patch.opacity !== undefined) ? Number(patch.opacity) : cur.opacity;
+        const opacity = Number.isFinite(nextRawOp) ? Math.min(1, Math.max(0.3, Math.round(nextRawOp * 100) / 100)) : cur.opacity;
+        const passThrough = (patch && patch.passThrough !== undefined) ? !!patch.passThrough : cur.passThrough;
+        const next = { opacity, passThrough };
+        try {
+            if (typeof safeSetLocal === 'function') safeSetLocal(this.VIEW_PREFS_KEY, JSON.stringify(next));
+            else localStorage.setItem(this.VIEW_PREFS_KEY, JSON.stringify(next));
+        } catch (_) {}
+        Object.keys(this.instances || {}).forEach(id => this.applyViewPrefs(id, next));
+        return next;
+    },
+
+    applyViewPrefs: function(viewerId, prefsObj) {
+        const inst = this.instances[viewerId];
+        if (!inst || !inst.el) return;
+        const prefs = prefsObj || this.getViewPrefs();
+        const el = inst.el;
+        const pct = Math.round((prefs.opacity || 1) * 100);
+        const isTranslucent = !inst.isMinimized && pct < 100;
+        el.classList.toggle('is-translucent', isTranslucent);
+        el.classList.toggle('is-pass-through', !inst.isMinimized && !!prefs.passThrough);
+        if (isTranslucent) {
+            el.style.setProperty('--fw-body-opacity', String(prefs.opacity));
+        } else {
+            el.style.removeProperty('--fw-body-opacity');
+        }
+        const slider = el.querySelector('.fw-opacity-slider');
+        if (slider && Number(slider.value) !== pct) {
+            slider.value = String(pct);
+        }
+        const lockBtn = el.querySelector('.fw-btn-lock');
+        if (lockBtn) {
+            lockBtn.classList.toggle('is-active', !!prefs.passThrough);
+            lockBtn.setAttribute('aria-pressed', prefs.passThrough ? 'true' : 'false');
+            const ico = lockBtn.querySelector('i');
+            if (ico) ico.className = prefs.passThrough ? 'fas fa-lock' : 'fas fa-unlock';
+        }
+    },
+
+    togglePassThrough: function(viewerId) {
+        const cur = this.getViewPrefs();
+        return this.setViewPrefs({ passThrough: !cur.passThrough });
+    },
+
+    setOpacityPercent: function(pct) {
+        const val = Math.min(100, Math.max(30, parseInt(pct, 10) || 100));
+        return this.setViewPrefs({ opacity: val / 100 });
+    },
 
     _esc: function(v) {
         if (typeof window.escHtml === 'function') return window.escHtml(v);
@@ -361,11 +425,20 @@ const FloatingTools = {
         const iconClass = kind === 'abc' ? 'fas fa-music' : (kind === 'image' ? 'fas fa-image' : 'fas fa-file-pdf');
 
         const expandBtnHtml = `<button type="button" class="fw-btn-expand" onclick="FloatingTools.expandToStage('${viewerId}')" title="${esc(typeof t === 'function' ? t('ttl_maximize_score', 'Μεγιστοποίηση στη Σκηνή') : 'Μεγιστοποίηση στη Σκηνή')}" aria-label="${esc(typeof t === 'function' ? t('ttl_maximize_score', 'Μεγιστοποίηση στη Σκηνή') : 'Μεγιστοποίηση στη Σκηνή')}"><i class="fas fa-expand"></i></button>`;
+        const opacityTitle = esc(typeof t === 'function' ? t('ttl_fw_opacity', 'Διαφάνεια παραθύρου') : 'Διαφάνεια παραθύρου');
+        const lockTitle = esc(typeof t === 'function' ? t('ttl_fw_passthrough', 'Διαπερατό (κλικ & κύλιση περνούν στους στίχους)') : 'Διαπερατό (κλικ & κύλιση περνούν στους στίχους)');
+        const viewPrefs = this.getViewPrefs();
+        const curPct = Math.round((viewPrefs.opacity || 1) * 100);
 
         viewer.innerHTML = `
             <div class="fw-header" id="${viewerId}-header">
                 <span class="fw-title"><i class="${iconClass}"></i> ${safeTitleHtml}</span>
                 <div class="fw-controls">
+                    <label class="fw-opacity-wrap" title="${opacityTitle}">
+                        <i class="fas fa-adjust" aria-hidden="true"></i>
+                        <input type="range" class="fw-opacity-slider" min="30" max="100" step="5" value="${curPct}" aria-label="${opacityTitle}" oninput="FloatingTools.setOpacityPercent(this.value)">
+                    </label>
+                    <button type="button" class="fw-btn-lock${viewPrefs.passThrough ? ' is-active' : ''}" onclick="FloatingTools.togglePassThrough('${viewerId}')" title="${lockTitle}" aria-label="${lockTitle}" aria-pressed="${viewPrefs.passThrough ? 'true' : 'false'}"><i class="fas ${viewPrefs.passThrough ? 'fa-lock' : 'fa-unlock'}" aria-hidden="true"></i></button>
                     ${expandBtnHtml}
                     <button type="button" class="fw-btn-min" onclick="FloatingTools.toggleMinimize('${viewerId}')" title="${esc(typeof t === 'function' ? t('ttl_minimize', 'Ελαχιστοποίηση') : 'Ελαχιστοποίηση')}" aria-label="${esc(typeof t === 'function' ? t('ttl_minimize', 'Ελαχιστοποίηση') : 'Ελαχιστοποίηση')}"><i class="fas fa-minus"></i></button>
                     <button type="button" class="fw-btn-close" onclick="FloatingTools.close('${viewerId}')" title="${esc(typeof t === 'function' ? t('btn_close', 'Κλείσιμο') : 'Κλείσιμο')}" aria-label="${esc(typeof t === 'function' ? t('btn_close', 'Κλείσιμο') : 'Κλείσιμο')}"><i class="fas fa-times"></i></button>
@@ -427,6 +500,7 @@ const FloatingTools = {
             }
         }
         this.clampToViewport(viewerId);
+        this.applyViewPrefs(viewerId);
         if (hiddenByVisualLayer) {
             viewer.dataset.hiddenByVisualLayer = '1';
             viewer.style.display = 'none';
@@ -895,6 +969,7 @@ const FloatingTools = {
             }
         }
         this.clampToViewport(viewerId);
+        this.applyViewPrefs(viewerId);
         if (!nextState) {
             requestAnimationFrame(() => this.refreshContent(viewerId));
         }
@@ -941,7 +1016,7 @@ const FloatingTools = {
 
         function dragMouseDown(e) {
             e = e || window.event;
-            if (e.target && e.target.closest && e.target.closest('button')) return;
+            if (e.target && e.target.closest && e.target.closest('button, input, .fw-opacity-wrap')) return;
             wasTouch = (e.type === 'touchstart');
             if (!wasTouch && Date.now() - lastTouchEndAt < 400) return;
             startX = e.clientX || (e.touches ? e.touches[0].clientX : 0);

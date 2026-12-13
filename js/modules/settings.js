@@ -460,11 +460,6 @@ window.mNotes.ui.settings = window.mNotes.ui.settings || {};
             countEl.innerText = personalSongs;
         }
 
-        const accCapoChk = document.getElementById('accPrintMyCapo');
-        if (accCapoChk && typeof window.getPrintMyCapo === 'function') {
-            accCapoChk.checked = !!window.getPrintMyCapo();
-        }
-
         // Υπολογισμός Storage (ίδια πραγματική μέτρηση με το auth.js από bucket audio_files)
         if (typeof updateStorageUI === 'function') {
             updateStorageUI();
@@ -521,32 +516,12 @@ window.mNotes.ui.settings = window.mNotes.ui.settings || {};
             try { userSettings = JSON.parse(localStorage.getItem('mnotes_settings')) || {}; }
             catch (e) { userSettings = {}; }
         }
-        const inlineOn = (userSettings.abcInline !== false);
-        const segInline = document.getElementById('setAbcInline');
-        if (segInline) {
-            segInline.querySelectorAll('.seg-btn').forEach(btn => {
-                btn.classList.toggle('active', btn.getAttribute('data-val') === (inlineOn ? 'yes' : 'no'));
-            });
-        }
         const openMode = (userSettings.scoreOpenMode === 'half') ? 'half' : 'full';
         const segMode = document.getElementById('setScoreOpenMode');
         if (segMode) {
             segMode.querySelectorAll('.seg-btn').forEach(btn => {
                 btn.classList.toggle('active', btn.getAttribute('data-mode') === openMode);
             });
-        }
-    };
-
-    settingsMod.setAbcInline = function(enabled) {
-        if (typeof userSettings === 'undefined' || !userSettings) {
-            try { userSettings = JSON.parse(localStorage.getItem('mnotes_settings')) || {}; }
-            catch (e) { userSettings = {}; }
-        }
-        userSettings.abcInline = !!enabled;
-        safeSetLocal('mnotes_settings', JSON.stringify(userSettings));
-        settingsMod.syncScoreSettingsUI();
-        if (typeof currentSongId !== 'undefined' && currentSongId && typeof loadSong === 'function') {
-            loadSong(currentSongId);
         }
     };
 
@@ -591,7 +566,6 @@ window.mNotes.ui.settings = window.mNotes.ui.settings || {};
 
     // --- Aliases ---
     window.setKeyBadgeAction = settingsMod.setKeyBadgeAction;
-    window.setAbcInline = settingsMod.setAbcInline;
     window.setScoreOpenMode = settingsMod.setScoreOpenMode;
     window.syncScoreSettingsUI = settingsMod.syncScoreSettingsUI;
     window.openSettings = settingsMod.open;

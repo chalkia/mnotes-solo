@@ -199,6 +199,14 @@ async function loadLibrary() {
         await window.migrateOldDemoSongs();
     }
 
+    if (Array.isArray(window.library) && window.library.length > 0) {
+        if (typeof window.applyOverridesToSongs === 'function') {
+            window.library = window.applyOverridesToSongs(window.library, null);
+        } else if (window.SoloOverrides && typeof window.SoloOverrides.applyToSongs === 'function') {
+            window.library = window.SoloOverrides.applyToSongs(window.library);
+        }
+    }
+
     library = window.library || [];
     
     if (library.length > 0) {
