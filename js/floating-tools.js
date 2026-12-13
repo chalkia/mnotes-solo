@@ -850,6 +850,10 @@ const FloatingTools = {
         if (inst.kind === 'abc' && inst.abcSource) {
             this._renderAbcAfterLayout(viewerId, 0);
         } else if (inst.kind === 'pdf' && inst.pdfObj) {
+            const stage = document.getElementById(`${viewerId}-pdf-stage`);
+            if (stage && stage.scrollTop > 0 && !inst._restoreScrollTop) {
+                inst._restoreScrollTop = stage.scrollTop;
+            }
             this._renderPdfPageInInstance(viewerId);
         }
     },

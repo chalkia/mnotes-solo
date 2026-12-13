@@ -360,9 +360,10 @@ window.mNotes.ui.utils = window.mNotes.ui.utils || {};
         const editorViewEl = document.getElementById('view-editor');
         const isEditorOpen = !!(editorViewEl && editorViewEl.classList.contains('active-view'));
         document.querySelectorAll('.floating-window').forEach(fw => {
-            const shouldShow = (tabName === 'stage') && !isEditorOpen;
+            const hiddenByLayer = !!window.isVisualLayerOpen || fw.dataset.hiddenByVisualLayer === '1';
+            const shouldShow = (tabName === 'stage') && !isEditorOpen && !hiddenByLayer;
             fw.style.display = shouldShow ? 'flex' : 'none';
-            if (shouldShow && typeof FloatingTools !== 'undefined' && typeof FloatingTools.refreshContent === 'function') {
+            if (shouldShow && !fw.classList.contains('is-minimized') && typeof FloatingTools !== 'undefined' && typeof FloatingTools.refreshContent === 'function') {
                 FloatingTools.refreshContent(fw.id);
             }
         });
@@ -1329,8 +1330,19 @@ window.mNotes.ui.utils = window.mNotes.ui.utils || {};
                 } else {
                     utilsMod.closeRightDrawer();
                     document.querySelectorAll('.col-nav, .col-tools, .col-stage').forEach(el => el.classList.remove('mobile-view-active'));
-                    if (typeof toViewer === 'function') toViewer(true);
+                    // Αλλαγή διάταξης ΜΟΝΟ: ποτέ toViewer/exitEditor/loadSong/autoLoad (442).
+                    // Επαναφέρουμε ορατότητα αιωρούμενων/προβολέα αν είχαν κρυφτεί σε άλλο mobile tab.
+                    const isEditorOpen = !!document.getElementById('view-editor')?.classList.contains('active-view');
+                    document.querySelectorAll('.floating-window').forEach(fw => {
+                        const hiddenByLayer = !!window.isVisualLayerOpen || fw.dataset.hiddenByVisualLayer === '1';
+                        fw.style.display = (!isEditorOpen && !hiddenByLayer) ? 'flex' : 'none';
+                    });
+                    const svl = document.getElementById('stageVisualLayer');
+                    if (svl && window.isVisualLayerOpen) {
+                        svl.style.display = 'flex';
+                    }
                 }
+                if (typeof fitToolsSections === 'function') fitToolsSections();
             } else {
                 utilsMod.closeRightDrawer();
             }

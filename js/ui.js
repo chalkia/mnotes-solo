@@ -467,7 +467,7 @@ function loadSong(id, forceMaster = false, preventMobileSwitch = false) {
         // (ΟΧΙ κατά την αρχική φόρτωση/restore όπου prevId είναι null)
         const isEditorOpen = document.getElementById('view-editor')?.classList.contains('active-view');
         if (isEditorOpen && typeof exitEditor === 'function') {
-            exitEditor();
+            exitEditor({ keepDraft: true });
         }
     }
 

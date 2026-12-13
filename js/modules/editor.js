@@ -158,12 +158,15 @@ window.mNotes.ui.editor = window.mNotes.ui.editor || {};
         }
     };
 
-    editor.exit = function() { 
+    editor.exit = function(opts) { 
+        const keepDraft = !!(opts && opts.keepDraft);
         editor._pendingScoreInsert = null;
         editor._pendingScoreTranspose = null;
         if (typeof saveAppState === 'function') saveAppState(currentGroupId, 'player');
         localStorage.setItem('mnotes_view_state', 'player');
-        localStorage.removeItem('mnotes_draft_' + currentSongId);
+        if (!keepDraft && currentSongId) {
+            localStorage.removeItem('mnotes_draft_' + currentSongId);
+        }
         
         let chordsGroup = document.getElementById('guitarChordsGroup');
         if (chordsGroup) chordsGroup.open = true;
@@ -352,6 +355,7 @@ window.mNotes.ui.editor = window.mNotes.ui.editor || {};
             intro: document.getElementById('inpIntro')?.value || "",
             inter: document.getElementById('inpInter')?.value || "",
             notes: document.getElementById('inpPersonalNotes')?.value || "",
+            tags: Array.isArray(editor.tags) ? editor.tags.slice() : [],
             pendingScoreTranspose: (editor._pendingScoreTranspose && String(editor._pendingScoreTranspose.songId) === String(currentSongId))
                 ? editor._pendingScoreTranspose
                 : null
@@ -522,6 +526,7 @@ window.mNotes.ui.editor = window.mNotes.ui.editor || {};
         if (!editor.tags.includes(tag)) {
             editor.tags.push(tag);
             editor.renderTags();
+            editor.autoSaveDraft();
         }
     };
 
@@ -541,6 +546,7 @@ window.mNotes.ui.editor = window.mNotes.ui.editor || {};
     editor.removeTag = function(tag) {
         editor.tags = editor.tags.filter(t => t !== tag);
         editor.renderTags();
+        editor.autoSaveDraft();
     };
 
     editor.renderTags = function() {

@@ -409,7 +409,6 @@ window.mNotes.ui.settings = window.mNotes.ui.settings || {};
             document.body.classList.remove('mobile-layout-active');
             if (window.innerWidth > 1024) {
                 document.querySelectorAll('.col-nav, .col-tools, .col-stage').forEach(el => el.classList.remove('mobile-view-active'));
-                if (typeof toViewer === 'function') toViewer(true);
             }
         }
 

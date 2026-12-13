@@ -2,6 +2,36 @@
   "_comment": "Σημειώσεις έκδοσης, ΟΡΑΤΕΣ ΣΤΟΝ ΧΡΗΣΤΗ / User-facing Release Notes. Νεότερη έκδοση πρώτη / Newest first. type: new | fix | improved",
   "releases": [
     {
+      "version": "2.9.7",
+      "date": "2026-12-13",
+      "title": {
+        "el": "Σταθερός Editor & Αιωρούμενα Παράθυρα στην Περιστροφή / Αλλαγή Μεγέθους",
+        "en": "Stable Editor & Floating Windows on Rotation / Resize"
+      },
+      "title_solo": {
+        "el": "Σταθερός Editor & Αιωρούμενα στην Περιστροφή",
+        "en": "Stable Editor & Floating Windows on Rotation"
+      },
+      "items": [
+        {
+          "type": "fix",
+          "editions": ["pro", "solo"],
+          "text": {
+            "el": "Κατά την περιστροφή οθόνης ή αλλαγή μεγέθους παραθύρου παραμένετε στον Επεξεργαστή με όλες τις μη αποθηκευμένες αλλαγές και το πρόχειρο άθικτα.",
+            "en": "Screen rotation or window resizing no longer exits the Editor — all unsaved edits and drafts stay intact."
+          }
+        },
+        {
+          "type": "fix",
+          "editions": ["pro", "solo"],
+          "text": {
+            "el": "Τα ελαχιστοποιημένα και ανοιχτά αιωρούμενα παράθυρα, καθώς και η πλήρης προβολή παρτιτούρας PDF, διατηρούν την κατάσταση και τη σελίδα τους στην περιστροφή χωρίς να επαναφορτώνονται.",
+            "en": "Minimized and open floating windows as well as fullscreen PDF score views preserve their exact state and page across orientation and viewport changes."
+          }
+        }
+      ]
+    },
+    {
       "version": "2.9.5",
       "date": "2026-12-12",
       "title": {

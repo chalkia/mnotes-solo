@@ -375,7 +375,7 @@ window.mNotes.ui.library = window.mNotes.ui.library || {};
                 
                 const isEditorOpen = document.getElementById('view-editor')?.classList.contains('active-view');
                 if (isEditorOpen && currentSongId !== s.id) {
-                    if (typeof exitEditor === 'function') exitEditor();
+                    if (typeof exitEditor === 'function') exitEditor({ keepDraft: true });
                 }
 
                 // 🔖 Αν είναι αποθηκευμένη επιλεγμένη έκδοση γι'αυτό το τραγούδι, φόρτωσέ την
@@ -726,8 +726,9 @@ window.mNotes.ui.library = window.mNotes.ui.library || {};
 
     libraryMod.toEditor = function() { if (typeof switchToEditor === 'function') switchToEditor(); };
     
-    libraryMod.toViewer = function(shouldLoad = true) { 
-        if (typeof exitEditor === 'function') exitEditor(); 
+    libraryMod.toViewer = function(shouldLoad = true, opts) { 
+        const discardDraft = !!(opts && opts.discardDraft);
+        if (typeof exitEditor === 'function') exitEditor({ keepDraft: !discardDraft }); 
         if (isMobileView()) {
             document.querySelectorAll('#rightDrawer .acc-group').forEach(grp => {
                 grp.classList.toggle('is-current-view', grp.dataset.sec === 'stage');
