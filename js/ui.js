@@ -429,6 +429,15 @@ function showTransferSetlistModal() {
     document.body.appendChild(overlay);
 }
 function loadSong(id, forceMaster = false, preventMobileSwitch = false) {
+    var s = library.find(x => x.id === id); 
+    
+    // [NEW] Fallback για Shared Setlists που έχουν απομονωμένα (isolated) τραγούδια
+    if (!s && typeof window.visiblePlaylist !== 'undefined') {
+        s = window.visiblePlaylist.find(x => x.id === id);
+    }
+    
+    if(!s) return;
+
     window.songSplitOverride = null; // 🚀 [V2.1.8] Reset override on song switch
     if (window.mRhythm && window.isRhythmPlaying) window.mRhythm.stop();
     if (typeof BasicMetronome !== 'undefined' && BasicMetronome.isPlaying) BasicMetronome.toggle();
@@ -448,14 +457,6 @@ function loadSong(id, forceMaster = false, preventMobileSwitch = false) {
     const prevId = currentSongId;
     currentSongId = id; 
     safeSetLocal('mnotes_last_song', id);
-    var s = library.find(x => x.id === id); 
-    
-    // [NEW] Fallback για Shared Setlists που έχουν απομονωμένα (isolated) τραγούδια
-    if (!s && typeof window.visiblePlaylist !== 'undefined') {
-        s = window.visiblePlaylist.find(x => x.id === id);
-    }
-    
-    if(!s) return;
     
     if (prevId && prevId !== id) {
         if (window.mNotes?.ui?.visuals?.captureSongMemory) {

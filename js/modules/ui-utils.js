@@ -577,11 +577,8 @@ window.mNotes.ui.utils = window.mNotes.ui.utils || {};
 
     utilsMod.switchDrawerSectionNav = function(secName) {
         if (!isMobileView()) return;
-        if (secName === 'stage' && typeof currentSongId !== 'undefined' && currentSongId) {
-            const titleEl = document.getElementById('mainAppTitle');
-            if (!titleEl || titleEl.innerText.trim() === '') {
-                if (typeof loadSong === 'function') loadSong(currentSongId);
-            }
+        if (secName === 'stage' && typeof window.ensureStageNotEmpty === 'function') {
+            window.ensureStageNotEmpty();
         }
         utilsMod.switchMobileTab(secName);
         utilsMod.syncDrawerAccordionToCurrentView(secName);
@@ -659,11 +656,8 @@ window.mNotes.ui.utils = window.mNotes.ui.utils || {};
 
     utilsMod.switchDrawerTab = function(tabName) {
         if (!isMobileView()) return;
-        if (tabName === 'stage' && typeof currentSongId !== 'undefined' && currentSongId) {
-            const titleEl = document.getElementById('mainAppTitle');
-            if (!titleEl || titleEl.innerText.trim() === '') {
-                if (typeof loadSong === 'function') loadSong(currentSongId);
-            }
+        if (tabName === 'stage' && typeof window.ensureStageNotEmpty === 'function') {
+            window.ensureStageNotEmpty();
         }
         utilsMod.switchMobileTab(tabName);
         utilsMod.syncDrawerAccordionToCurrentView(tabName);

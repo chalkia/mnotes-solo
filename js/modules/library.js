@@ -134,19 +134,27 @@ window.mNotes.ui.library = window.mNotes.ui.library || {};
         return null;
     }
 
-    function hasRenderedStageContent() {
+    function hasRenderedStageContent(expectedSong) {
         const headerEl = document.querySelector('.player-header-container');
         const fixedEl = document.getElementById('fixed-container');
-        const scrollEl = document.getElementById('scroll-container');
-        const introEl = document.getElementById('intro-container');
         const hasEmptyMarker = !!(fixedEl && fixedEl.querySelector('#emptyLibraryStage, #emptyFilterStage, [data-empty-stage="1"]'));
-        const hasHeader = !!(headerEl && headerEl.querySelector('.player-header'));
-        const hasBody = !!(
-            (fixedEl && !hasEmptyMarker && fixedEl.children.length > 0) ||
-            (scrollEl && scrollEl.children.length > 0) ||
-            (introEl && introEl.children.length > 0)
-        );
-        return hasHeader || hasBody;
+        if (hasEmptyMarker) return false;
+        const playerHdr = headerEl ? headerEl.querySelector('.player-header') : null;
+        if (!playerHdr) return false;
+
+        const titleEl = document.getElementById('mainAppTitle');
+        if (!titleEl) return false;
+        const norm = (str) => String(str || '').replace(/\s+/g, ' ').trim();
+        const titleText = norm(titleEl.innerText || titleEl.textContent);
+        if (!titleText) return false;
+
+        const expectedTitle = norm(expectedSong && expectedSong.title);
+        const mySongsLbl = norm(typeof t === 'function' ? t('lbl_my_songs', 'mNotes - Τα Τραγούδια μου') : 'mNotes - Τα Τραγούδια μου');
+        const placeholders = new Set(['mNotes', 'mNotes - Τα Τραγούδια μου', 'mNotes - My Songs', mySongsLbl].filter(Boolean));
+        if (placeholders.has(titleText) && titleText !== expectedTitle) return false;
+        if (expectedTitle && !titleText.includes(expectedTitle)) return false;
+
+        return true;
     }
 
     libraryMod.ensureStageNotEmpty = function() {
@@ -160,7 +168,7 @@ window.mNotes.ui.library = window.mNotes.ui.library || {};
             : window.currentSongId;
         const curSong = curId ? findPlayableSongById(curId, trashList) : null;
 
-        if (curSong && hasRenderedStageContent()) {
+        if (curSong && hasRenderedStageContent(curSong)) {
             window.__autoLoadLastTarget = null;
             return true;
         }
@@ -754,7 +762,9 @@ window.mNotes.ui.library = window.mNotes.ui.library || {};
                     console.log("🛡️ [Auto-Load] Αναγκαστική φόρτωση τραγουδιού στη σκηνή.");
                     if (typeof loadSong === 'function') loadSong(targetId, false, true);
                 } else {
-                    if (!isEditing && !hasRenderedStageContent()) {
+                    const curIdForStage = (typeof currentSongId !== 'undefined' && currentSongId) ? currentSongId : window.currentSongId;
+                    const curSongForStage = curIdForStage ? findPlayableSongById(curIdForStage, trashList) : null;
+                    if (!isEditing && !hasRenderedStageContent(curSongForStage)) {
                         libraryMod.ensureStageNotEmpty();
                     } else {
                         // Όλα καλά — καθαρίζουμε το φράγμα ώστε να ξαναλειτουργήσει η
@@ -869,6 +879,12 @@ window.mNotes.ui.library = window.mNotes.ui.library || {};
     libraryMod.refreshHeader = function() {
         const titleEl = document.getElementById('mainAppTitle'); 
         if (!titleEl) return;
+
+        // Μην αντικαθιστάς τον τίτλο τραγουδιού με το γενικό header όταν υπάρχει αποδοσμένο τραγούδι στη Σκηνή
+        const headerContainer = document.querySelector('.player-header-container');
+        const hasSongHeader = !!(headerContainer && headerContainer.querySelector('.player-header'));
+        const curId = (typeof currentSongId !== 'undefined' && currentSongId) ? currentSongId : window.currentSongId;
+        if (hasSongHeader && curId) return;
 
         if (currentGroupId === 'personal') {
             titleEl.innerText = t('lbl_my_songs');

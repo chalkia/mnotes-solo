@@ -1137,6 +1137,9 @@ async function switchContext(targetId) {
     
     // Ανανέωση του Sidebar Tab (Library/Setlist) για το νέο context
     if (typeof switchSidebarTab === 'function') switchSidebarTab(viewMode || 'library');
+    if (!currentSongId && localStorage.getItem('mnotes_view_state') !== 'editor' && typeof window.ensureStageNotEmpty === 'function') {
+        window.ensureStageNotEmpty();
+    }
 
     if (typeof updateBandHubUI === 'function') {
         updateBandHubUI();
@@ -1792,9 +1795,9 @@ async function loadContextData(options = {}) {
         if (library.length > 0) {
             const viewState = localStorage.getItem('mnotes_view_state');
             
-            const songStillExists = currentSongId ? library.find(s => s.id === currentSongId) : null;
+            const songStillExists = currentSongId ? library.find(s => s && s.id === currentSongId && !s.is_deleted) : null;
             if (!songStillExists && viewState !== 'editor') {
-                currentSongId = library[0].id;
+                currentSongId = null;
             }
             
             // Μην πετάς τον χρήστη έξω από τον Editor αν είχε μείνει εκεί!
