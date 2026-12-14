@@ -5904,6 +5904,35 @@ body.theme-light .mbtn-primary {
         display: flex;
     }
 }
+.empty-setlist-card {
+    display: flex;
+    list-style: none;
+    margin: 18px 12px;
+    padding: 20px 14px;
+    border-radius: 12px;
+    background: var(--bg-panel);
+    border: 1px solid var(--border-strong);
+    text-align: center;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+}
+.empty-setlist-card-icon {
+    font-size: 1.7rem;
+    color: var(--accent);
+    opacity: 0.85;
+}
+.empty-setlist-card-title {
+    font-size: 0.98rem;
+    font-weight: 700;
+    color: var(--text-main);
+}
+.empty-setlist-card-hint {
+    font-size: 0.84rem;
+    line-height: 1.45;
+    color: var(--text-muted);
+    max-width: 260px;
+}
 
 /* =========================================================
    HYBRID WORKSPACE RAIL & CONTEXT PILL (2.8 / Commit a3)

@@ -2,6 +2,36 @@
   "_comment": "Σημειώσεις έκδοσης, ΟΡΑΤΕΣ ΣΤΟΝ ΧΡΗΣΤΗ / User-facing Release Notes. Νεότερη έκδοση πρώτη / Newest first. type: new | fix | improved",
   "releases": [
     {
+      "version": "2.9.9",
+      "date": "2026-12-14",
+      "title": {
+        "el": "Σταθερή Σκηνή & Κάρτα Άδειας Λίστας",
+        "en": "Always-Ready Stage & Empty List Guidance"
+      },
+      "title_solo": {
+        "el": "Σταθερή Σκηνή & Κάρτα Άδειας Λίστας",
+        "en": "Always-Ready Stage & Empty List Guidance"
+      },
+      "items": [
+        {
+          "type": "improved",
+          "editions": ["pro", "solo"],
+          "text": {
+            "el": "Η Σκηνή δεν αδειάζει πλέον σε κενή λίστα, φίλτρο χωρίς αποτελέσματα ή διαγραφή: κρατά το τρέχον τραγούδι ή φορτώνει αυτόματα το πρώτο της Βιβλιοθήκης.",
+            "en": "The Stage no longer goes blank on empty lists, non-matching filters, or deletions: it keeps the current song or loads the first Library song automatically."
+          }
+        },
+        {
+          "type": "new",
+          "editions": ["pro", "solo"],
+          "text": {
+            "el": "Οι άδειες λίστες δείχνουν καθαρή κάρτα στη στήλη με οδηγία προσθήκης από τη Βιβλιοθήκη και κουμπί «Άνοιγμα Βιβλιοθήκης».",
+            "en": "Empty setlists now display a helpful sidebar card with instructions to add songs from your Library and an \"Open Library\" button."
+          }
+        }
+      ]
+    },
+    {
       "version": "2.9.8",
       "date": "2026-12-13",
       "title": {

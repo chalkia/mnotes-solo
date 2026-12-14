@@ -8,6 +8,215 @@ window.mNotes.ui.library = window.mNotes.ui.library || {};
 
 (function(libraryMod) {
 
+    function getTrashIds() {
+        return (typeof allSetlists !== 'undefined' && allSetlists["🗑️ Κάδος"])
+            ? (allSetlists["🗑️ Κάδος"].songs || [])
+            : [];
+    }
+
+    function songBelongsToCurrentContext(s, trashList, opts) {
+        if (!s || s.is_deleted) return false;
+        const excludeTrash = !opts || opts.excludeTrash !== false;
+        if (excludeTrash && trashList && trashList.includes(s.id)) return false;
+
+        const ctxGroupId = (typeof currentGroupId !== 'undefined' && currentGroupId) ? currentGroupId : 'personal';
+        const curUid = (typeof currentUser !== 'undefined' && currentUser) ? currentUser.id : null;
+
+        if (ctxGroupId === 'personal') {
+            if (!s.group_id) return true;
+            const known = (typeof groupsKnown !== 'undefined')
+                ? groupsKnown
+                : (typeof myGroups !== 'undefined' && myGroups.length > 0);
+            if (!known) return false;
+            return !myGroups.some(g => g.group_id === s.group_id);
+        }
+
+        if (s.is_clone && s.user_id !== curUid) return false;
+        if (s.group_id === ctxGroupId) return true;
+
+        // Hybrid View: προσωπικός κλώνος τραγουδιού μπάντας (group_id: null) με parent στην τρέχουσα μπάντα
+        if (s.is_clone && s.user_id === curUid && !s.group_id && s.parent_id && Array.isArray(library)) {
+            let curr = s;
+            let safety = 0;
+            while (curr && curr.parent_id && curr.parent_id !== curr.id && safety < 10) {
+                const parent = library.find(x => x && x.id === curr.parent_id);
+                if (!parent) break;
+                if (parent.group_id === ctxGroupId) return !parent.is_deleted;
+                curr = parent;
+                safety++;
+            }
+        }
+        return false;
+    }
+
+    function computeLibraryEntries(opts) {
+        const trashList = (opts && opts.trashList) ? opts.trashList : getTrashIds();
+        const excludeTrash = !opts || opts.excludeTrash !== false;
+        const applySearchFilter = !!(opts && opts.applyFilters && opts.matchesSearch && opts.matchesTag);
+        const listArr = Array.isArray(library) ? library : [];
+
+        const candidates = listArr.filter(s => {
+            if (!s || s.is_deleted) return false;
+            if (excludeTrash && trashList.includes(s.id)) return false;
+
+            const ctxGroupId = (typeof currentGroupId !== 'undefined' && currentGroupId) ? currentGroupId : 'personal';
+            if (ctxGroupId === 'personal') {
+                if (!songBelongsToCurrentContext(s, trashList, { excludeTrash })) return false;
+            } else {
+                if (s.group_id !== ctxGroupId) return false;
+                if (s.is_clone && s.user_id !== currentUser?.id) return false;
+            }
+
+            if (!applySearchFilter) return true;
+            return opts.matchesSearch(s) && opts.matchesTag(s);
+        });
+
+        const groups = {};
+        candidates.forEach(s => {
+            let masterId = s.id;
+            if (typeof window.normalizeSongForEdition !== 'function') {
+                let curr = s;
+                let safety = 0;
+                while (curr && curr.parent_id && curr.parent_id !== curr.id && safety < 10) {
+                    masterId = curr.parent_id;
+                    const next = listArr.find(x => x && x.id === masterId);
+                    if (!next) break;
+                    curr = next;
+                    safety++;
+                }
+            }
+            if (!groups[masterId]) groups[masterId] = [];
+            groups[masterId].push(s);
+        });
+
+        const entries = Object.values(groups).map(group => {
+            const representative = group.find(s => !s.parent_id && !s.is_clone) ||
+                group.sort((a, b) => window.getCreationTimeFromId(a.id) - window.getCreationTimeFromId(b.id))[0];
+            representative._versionCount = group.length;
+            return representative;
+        });
+
+        const sortSel = document.getElementById('sortFilter');
+        const sortMethod = sortSel ? sortSel.value : 'modified';
+
+        const getCreationTime = (s) => {
+            if (s.created_at) return new Date(s.created_at).getTime();
+            if (typeof window.getCreationTimeFromId === 'function') return window.getCreationTimeFromId(s.id);
+            return 0;
+        };
+        const getModifiedTime = (s) => (s.updated_at || s.updatedAt) ? new Date(s.updated_at || s.updatedAt).getTime() : getCreationTime(s);
+        const getLastEditTime = (s) => Math.max(getCreationTime(s), getModifiedTime(s));
+        const getLastViewedTime = (s) => s.last_viewed || getLastEditTime(s);
+
+        if (sortMethod === 'alpha') {
+            entries.sort((a, b) => String(a.title).localeCompare(String(b.title), 'el', { sensitivity: 'base' }));
+        } else if (sortMethod === 'created') {
+            entries.sort((a, b) => getCreationTime(b) - getCreationTime(a));
+        } else if (sortMethod === 'modified') {
+            entries.sort((a, b) => getLastEditTime(b) - getLastEditTime(a));
+        } else if (sortMethod === 'viewed') {
+            entries.sort((a, b) => getLastViewedTime(b) - getLastViewedTime(a));
+        }
+        return entries;
+    }
+
+    function findPlayableSongById(id, trashList) {
+        if (!id) return null;
+        const listArr = Array.isArray(library) ? library : [];
+        let s = listArr.find(x => x && x.id === id);
+        if (s) {
+            return songBelongsToCurrentContext(s, trashList, { excludeTrash: true }) ? s : null;
+        }
+        if (Array.isArray(window.visiblePlaylist)) {
+            s = window.visiblePlaylist.find(x => x && x.id === id);
+            if (s && !s.is_deleted && !(trashList && trashList.includes(s.id))) return s;
+        }
+        return null;
+    }
+
+    function hasRenderedStageContent() {
+        const headerEl = document.querySelector('.player-header-container');
+        const fixedEl = document.getElementById('fixed-container');
+        const scrollEl = document.getElementById('scroll-container');
+        const introEl = document.getElementById('intro-container');
+        const hasEmptyMarker = !!(fixedEl && fixedEl.querySelector('#emptyLibraryStage, #emptyFilterStage, [data-empty-stage="1"]'));
+        const hasHeader = !!(headerEl && headerEl.querySelector('.player-header'));
+        const hasBody = !!(
+            (fixedEl && !hasEmptyMarker && fixedEl.children.length > 0) ||
+            (scrollEl && scrollEl.children.length > 0) ||
+            (introEl && introEl.children.length > 0)
+        );
+        return hasHeader || hasBody;
+    }
+
+    libraryMod.ensureStageNotEmpty = function() {
+        if (document.getElementById('view-editor')?.classList.contains('active-view')) {
+            return false;
+        }
+
+        const trashList = getTrashIds();
+        const curId = (typeof currentSongId !== 'undefined' && currentSongId)
+            ? currentSongId
+            : window.currentSongId;
+        const curSong = curId ? findPlayableSongById(curId, trashList) : null;
+
+        if (curSong && hasRenderedStageContent()) {
+            window.__autoLoadLastTarget = null;
+            return true;
+        }
+
+        let targetSong = curSong;
+        if (!targetSong) {
+            let lastSavedId = null;
+            try { lastSavedId = localStorage.getItem('mnotes_last_song'); } catch (_) {}
+            targetSong = lastSavedId ? findPlayableSongById(lastSavedId, trashList) : null;
+        }
+        if (!targetSong && Array.isArray(window.visiblePlaylist)) {
+            for (const item of window.visiblePlaylist) {
+                const candidate = item && findPlayableSongById(item.id, trashList);
+                if (candidate) {
+                    targetSong = candidate;
+                    break;
+                }
+            }
+        }
+        if (!targetSong) {
+            const libEntries = computeLibraryEntries({ applyFilters: false, excludeTrash: true, trashList });
+            if (libEntries.length > 0) targetSong = libEntries[0];
+        }
+
+        if (targetSong) {
+            const targetId = targetSong.id;
+            if (window.__autoLoadLastTarget === targetId) {
+                if (!window.__autoLoadLoopReported) {
+                    window.__autoLoadLoopReported = true;
+                    console.warn('⚠️ [EnsureStage] ΒΡΟΧΟΣ — σταμάτησε στον στόχο:', targetId);
+                }
+                return false;
+            }
+            window.__autoLoadLastTarget = targetId;
+            console.log('🛡️ [EnsureStage] Φόρτωση τραγουδιού στη σκηνή:', targetId);
+            if (typeof loadSong === 'function') loadSong(targetId, false, true);
+            return true;
+        }
+
+        window.__autoLoadLastTarget = null;
+        if (typeof window.renderEmptyStage === 'function') {
+            window.renderEmptyStage();
+        }
+        return false;
+    };
+
+    libraryMod.openLibraryFromEmptySetlist = function() {
+        if (typeof switchSidebarTab === 'function') switchSidebarTab('library');
+        if (typeof isMobileView === 'function' && isMobileView()) {
+            if (typeof switchMobileTab === 'function') switchMobileTab('library');
+            if (typeof window.syncDrawerAccordionToCurrentView === 'function') {
+                window.syncDrawerAccordionToCurrentView('library');
+            }
+        }
+    };
+
     libraryMod.renderSidebar = function() {
         var list = document.getElementById('songList');
         if(!list) return;
@@ -125,98 +334,13 @@ window.mNotes.ui.library = window.mNotes.ui.library || {};
             window.setlistTotalCount = seqCounter - 1;
         } else {
             window.setlistTotalCount = 0;
-            const candidates = library.filter(s => {
-                if (s.is_deleted) return false;
-                if (trashList.includes(s.id) && !isViewingTrash) return false; 
-                
-                if (currentGroupId === 'personal') {
-                    // 🚀 [V2.1.9] Εμφάνιση αν δεν έχει group_id Ή αν το group_id είναι ορφανό (δεν ανήκει στις μπάντες μου)
-                    let isPersonal = false;
-                    if (!s.group_id) {
-                        isPersonal = true;
-                    } else {
-                        /* Διάκριση «ορφανό» από «δεν το ξέρω ακόμα». Όταν δεν
-                           ξέρουμε τις μπάντες (offline, πριν φορτώσει το
-                           group_members και χωρίς cache), ΔΕΝ θεωρούμε ορφανά
-                           όλα τα group_id: αυτό εμφάνιζε ολόκληρη τη μπάντα
-                           μέσα στα προσωπικά. Καλύτερα να λείπει ένα σπάνιο
-                           ορφανό, παρά να ξεχειλίζουν 66 ξένα στη σκηνή.
-                           Το groupsKnown ΔΕΝ είναι το ίδιο με length > 0: ο
-                           χρήστης χωρίς μπάντες ξέρει ότι δεν έχει.
-                           (09/09/2026) */
-                        const known = (typeof groupsKnown !== 'undefined')
-                            ? groupsKnown
-                            : (typeof myGroups !== 'undefined' && myGroups.length > 0);
-                        if (!known) {
-                            isPersonal = false;   // έχει group_id και δεν ξέρουμε: κρύψ' το
-                        } else {
-                            const isMyBand = myGroups.some(g => g.group_id === s.group_id);
-                            if (!isMyBand) isPersonal = true;
-                        }
-                    }
-                    if (!isPersonal) return false;
-                } else {
-                    if (s.group_id !== currentGroupId) return false; 
-                    if (s.is_clone && s.user_id !== currentUser?.id) return false; 
-                }
-
-                return matchesSearch(s) && matchesTag(s);
+            window.visiblePlaylist = computeLibraryEntries({
+                applyFilters: true,
+                excludeTrash: !isViewingTrash,
+                trashList,
+                matchesSearch,
+                matchesTag
             });
-
-            // 2. Ομαδοποίηση ανά "Master ID" για να φαίνεται μόνο ένα τραγούδι στη λίστα
-            const groups = {};
-            candidates.forEach(s => {
-                // Βρίσκουμε το Master ID (DNA)
-                let masterId = s.id;
-                if (typeof window.normalizeSongForEdition !== 'function') {
-                    let curr = s;
-                    let safety = 0;
-                    while (curr && curr.parent_id && curr.parent_id !== curr.id && safety < 10) {
-                        masterId = curr.parent_id;
-                        let next = library.find(x => x.id === masterId);
-                        if (!next) break;
-                        curr = next;
-                        safety++;
-                    }
-                }
-                
-                if (!groups[masterId]) groups[masterId] = [];
-                groups[masterId].push(s);
-            });
-
-            // 3. Επιλογή αντιπροσώπου για κάθε ομάδα
-            window.visiblePlaylist = Object.values(groups).map(group => {
-                // Προτεραιότητα: 1. Το Master της ομάδας, 2. Το παλαιότερο Clone
-                let representative = group.find(s => !s.parent_id && !s.is_clone) || 
-                                    group.sort((a,b) => window.getCreationTimeFromId(a.id) - window.getCreationTimeFromId(b.id))[0];
-                
-                // Προσθήκη metadata για το UI (πόσες εκδόσεις υπάρχουν)
-                representative._versionCount = group.length;
-                return representative;
-            });
-
-            // 4. Τελική ταξινόμηση βάσει της επιλογής του χρήστη
-            const sortSel = document.getElementById('sortFilter');
-            const sortMethod = sortSel ? sortSel.value : 'modified';
-            
-            const getCreationTime = (s) => {
-                if (s.created_at) return new Date(s.created_at).getTime();
-                if (typeof window.getCreationTimeFromId === 'function') return window.getCreationTimeFromId(s.id);
-                return 0;
-            };
-            const getModifiedTime = (s) => (s.updated_at || s.updatedAt) ? new Date(s.updated_at || s.updatedAt).getTime() : getCreationTime(s);
-            const getLastEditTime = (s) => Math.max(getCreationTime(s), getModifiedTime(s));
-            const getLastViewedTime = (s) => s.last_viewed || getLastEditTime(s);
-
-            if (sortMethod === 'alpha') {
-                window.visiblePlaylist.sort((a, b) => String(a.title).localeCompare(String(b.title), 'el', { sensitivity: 'base' }));
-            } else if (sortMethod === 'created') {
-                window.visiblePlaylist.sort((a, b) => getCreationTime(b) - getCreationTime(a));
-            } else if (sortMethod === 'modified') {
-                window.visiblePlaylist.sort((a, b) => getLastEditTime(b) - getLastEditTime(a));
-            } else if (sortMethod === 'viewed') {
-                window.visiblePlaylist.sort((a, b) => getLastViewedTime(b) - getLastViewedTime(a));
-            }
         }
 
         const countEl = document.getElementById('songCount');
@@ -252,6 +376,10 @@ window.mNotes.ui.library = window.mNotes.ui.library || {};
                 }
             }
 
+        const contextLibEntries = (viewMode === 'setlist' && !isViewingTrash && window.setlistTotalCount === 0)
+            ? computeLibraryEntries({ applyFilters: false, excludeTrash: true, trashList })
+            : [];
+
         if (window.visiblePlaylist.length === 0 && !library.some(s => s && !s.is_deleted)) {
             const emptyLi = document.createElement('li');
             emptyLi.className = 'empty-library-card';
@@ -262,7 +390,35 @@ window.mNotes.ui.library = window.mNotes.ui.library || {};
             list.appendChild(emptyLi);
         }
 
-        if (window.visiblePlaylist.length === 0 && (rawTxt.trim() !== '' || tag !== '') && library.some(s => s && !s.is_deleted)) {
+        if (viewMode === 'setlist' && !isViewingTrash && window.setlistTotalCount === 0 && contextLibEntries.length > 0) {
+            const isSoloEd = (typeof window.currentEdition === 'function' ? window.currentEdition() === 'solo' : window.MNOTES_EDITION === 'solo');
+            const isBandCtx = !isSoloEd && typeof currentGroupId !== 'undefined' && currentGroupId !== 'personal';
+            const canEditBandList = (typeof roleCan === 'function')
+                ? (roleCan('EDIT_BAND_SETLIST') && !roleCan('RESTRICTED_TO_READING'))
+                : true;
+            const listLocked = (typeof isSetlistLocked !== 'undefined' && !!isSetlistLocked) || !!window.isBandLocked;
+            const canEditList = isBandCtx ? (canEditBandList && !listLocked) : !listLocked;
+
+            const emptySetlistLi = document.createElement('li');
+            emptySetlistLi.className = 'empty-setlist-card';
+            const sTitleTxt = typeof t === 'function' ? t('msg_setlist_empty_title', 'Η λίστα είναι άδεια') : 'Η λίστα είναι άδεια';
+            let cardHtml = `
+                <i class="fas fa-list-ul empty-setlist-card-icon" aria-hidden="true"></i>
+                <div class="empty-setlist-card-title">${sTitleTxt}</div>
+            `;
+            if (canEditList) {
+                const sHintTxt = typeof t === 'function' ? t('msg_setlist_empty_hint', 'Πρόσθεσε τραγούδια από τη Βιβλιοθήκη: πάτησε τον κύκλο (○) δίπλα σε κάθε τραγούδι.') : 'Πρόσθεσε τραγούδια από τη Βιβλιοθήκη: πάτησε τον κύκλο (○) δίπλα σε κάθε τραγούδι.';
+                const sBtnTxt = typeof t === 'function' ? t('btn_open_library', 'Άνοιγμα Βιβλιοθήκης') : 'Άνοιγμα Βιβλιοθήκης';
+                cardHtml += `
+                    <div class="empty-setlist-card-hint">${sHintTxt}</div>
+                    <button type="button" class="mbtn mbtn-primary" onclick="if(typeof openLibraryFromEmptySetlist==='function') openLibraryFromEmptySetlist()">${sBtnTxt}</button>
+                `;
+            }
+            emptySetlistLi.innerHTML = cardHtml;
+            list.appendChild(emptySetlistLi);
+        }
+
+        if (window.visiblePlaylist.length === 0 && (rawTxt.trim() !== '' || tag !== '') && library.some(s => s && !s.is_deleted) && (viewMode !== 'setlist' || (window.setlistTotalCount || 0) > 0)) {
             const filterLi = document.createElement('li');
             filterLi.className = 'empty-filter-notice';
             filterLi.style.cssText = 'list-style:none; padding:18px 12px; text-align:center; color:var(--text-muted);';
@@ -598,16 +754,16 @@ window.mNotes.ui.library = window.mNotes.ui.library || {};
                     console.log("🛡️ [Auto-Load] Αναγκαστική φόρτωση τραγουδιού στη σκηνή.");
                     if (typeof loadSong === 'function') loadSong(targetId, false, true);
                 } else {
-                    // Όλα καλά — καθαρίζουμε το φράγμα ώστε να ξαναλειτουργήσει η
-                    // αυτόματη φόρτωση αργότερα, αν χρειαστεί πραγματικά.
-                    window.__autoLoadLastTarget = null;
+                    if (!isEditing && !hasRenderedStageContent()) {
+                        libraryMod.ensureStageNotEmpty();
+                    } else {
+                        // Όλα καλά — καθαρίζουμε το φράγμα ώστε να ξαναλειτουργήσει η
+                        // αυτόματη φόρτωση αργότερα, αν χρειαστεί πραγματικά.
+                        window.__autoLoadLastTarget = null;
+                    }
                 }
             } else {
-                const isEditing = document.getElementById('view-editor')?.classList.contains('active-view');
-                if (!isEditing && typeof window.renderEmptyStage === 'function') {
-                    window.__autoLoadLastTarget = null;
-                    window.renderEmptyStage();
-                }
+                libraryMod.ensureStageNotEmpty();
             }
         }, 200);
 
@@ -740,19 +896,7 @@ window.mNotes.ui.library = window.mNotes.ui.library || {};
         if (!isMobileView()) return;
         
         if (tabName === 'stage') {
-            const titleEl = document.getElementById('mainAppTitle');
-            const isStageEmpty = !titleEl || titleEl.innerText.trim() === '' || titleEl.innerText.trim() === 'mNotes';
-            
-            if (isStageEmpty) {
-                console.log("🛡️ [Anti-Empty] Stage was empty. Loading...");
-                if (currentSongId) {
-                    if (typeof loadSong === 'function') loadSong(currentSongId);
-                } else if (window.visiblePlaylist.length > 0) {
-                    if (typeof loadSong === 'function') loadSong(window.visiblePlaylist[0].id);
-                } else if (library.length > 0) {
-                    if (typeof loadSong === 'function') loadSong(library[0].id);
-                }
-            }
+            libraryMod.ensureStageNotEmpty();
         }
         
         if (typeof switchMobileTab === 'function') switchMobileTab(tabName);
@@ -763,6 +907,8 @@ window.mNotes.ui.library = window.mNotes.ui.library || {};
     };
 
     // --- Aliases ---
+    window.ensureStageNotEmpty = libraryMod.ensureStageNotEmpty;
+    window.openLibraryFromEmptySetlist = libraryMod.openLibraryFromEmptySetlist;
     window.renderSidebar = libraryMod.renderSidebar;
     window.saveData = libraryMod.saveData;
     window.filterByTag = libraryMod.filterByTag;

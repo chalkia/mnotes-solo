@@ -4316,6 +4316,8 @@ async function deleteCurrentSong() {
         if (window.visiblePlaylist && window.visiblePlaylist.length > 0) {
             const nextIdx = prevVisibleIdx >= 0 ? Math.min(prevVisibleIdx, window.visiblePlaylist.length - 1) : 0;
             loadSong(window.visiblePlaylist[nextIdx].id);
+        } else if (typeof window.ensureStageNotEmpty === 'function') {
+            window.ensureStageNotEmpty();
         } else if (typeof window.renderEmptyStage === 'function') {
             window.renderEmptyStage();
         }
@@ -4546,15 +4548,16 @@ async function emptyTrashSetlist() {
 
         if (trashList.includes(currentSongId)) {
             currentSongId = null;
-            if (library.length > 0) {
-                if (typeof loadSong === 'function') loadSong(library[0].id);
-            } else {
-                if (typeof toEditor === 'function') toEditor();
+            if (library.length === 0 && typeof toEditor === 'function') {
+                toEditor();
             }
         }
 
         if (typeof updateSetlistDropdown === 'function') updateSetlistDropdown();
         if (typeof renderSidebar === 'function') renderSidebar();
+        if (library.length > 0 && typeof window.ensureStageNotEmpty === 'function') {
+            window.ensureStageNotEmpty();
+        }
 
     } catch (err) {
         console.error("❌ [BULK DELETE ERROR]:", err);
@@ -4610,7 +4613,11 @@ window.cleanDuplicates = async function () {
     library = window.library;
     safeSetLocal('mnotes_data', JSON.stringify(library.filter(s => !s.group_id)));
     renderSidebar();
-    if (library.length > 0) loadSong(library[0].id);
+    if (typeof window.ensureStageNotEmpty === 'function') {
+        window.ensureStageNotEmpty();
+    } else if (library.length > 0) {
+        loadSong(library[0].id);
+    }
     showToast(`${typeof t === 'function' ? t('auto_msg_8', "🧹 Καθαρισμός: ") : "🧹 Καθαρισμός: "}${deleted}${typeof t === 'function' ? t('auto_msg_7', " διπλότυπα αφαιρέθηκαν.") : " διπλότυπα αφαιρέθηκαν."}`, 'success');
 };
 

@@ -180,9 +180,11 @@ window.mNotes.ui.editor = window.mNotes.ui.editor || {};
         }
 
         if (currentSongId) {
-            if (typeof loadSong === 'function') loadSong(currentSongId); 
+            if (typeof loadSong === 'function') loadSong(currentSongId);
+        } else if (typeof window.ensureStageNotEmpty === 'function') {
+            window.ensureStageNotEmpty();
         } else if (library.length > 0) {
-            if (typeof loadSong === 'function') loadSong(library[0].id); 
+            if (typeof loadSong === 'function') loadSong(library[0].id);
         }
     };
 
