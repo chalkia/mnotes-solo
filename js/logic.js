@@ -2687,13 +2687,18 @@ async function saveSong(manualSongData = null) {
             }
         }
 
-        const targetId = currentSongId;
-        if (typeof loadContextData === 'function') await loadContextData({ showToast: false });
+        const targetId = (manualSongData && manualSongData.id) ? manualSongData.id : currentSongId;
+        const editorEl = (typeof document !== 'undefined') ? document.getElementById('view-editor') : null;
+        const keepEditorOpen = !!(manualSongData && editorEl && editorEl.classList.contains('active-view'));
 
-        if (typeof loadSong === 'function') loadSong(targetId);
-        else if (typeof toViewer === 'function') toViewer(true);
+        if (!keepEditorOpen) {
+            if (typeof loadContextData === 'function') await loadContextData({ showToast: false });
 
-        if (typeof switchView === 'function') switchView('view-details');
+            if (typeof loadSong === 'function') loadSong(targetId);
+            else if (typeof toViewer === 'function') toViewer(true);
+
+            if (typeof switchView === 'function') switchView('view-details');
+        }
 
         lastSaveTimestamp = Date.now();
         if (typeof hasUnsavedChanges !== 'undefined') hasUnsavedChanges = false;
@@ -2840,25 +2845,27 @@ async function saveToCloud(songData, groupId) {
 function saveToLocalStorage(songData) {
     const isPersonal = currentGroupId === 'personal';
     const storageKey = isPersonal ? 'mnotes_data' : `mnotes_band_${currentGroupId}`;
+    const targetId = (songData && songData.id) ? songData.id : currentSongId;
 
-    const existingIdx = library.findIndex(s => s.id === currentSongId);
+    const existingIdx = library.findIndex(s => s.id === targetId);
     if (existingIdx > -1) {
-        library[existingIdx] = { ...library[existingIdx], ...songData, id: currentSongId };
-        console.log(`[LOCAL STORAGE] Ενημερώθηκε το υπάρχον τραγούδι: ${currentSongId}`);
+        library[existingIdx] = { ...library[existingIdx], ...songData, id: targetId };
+        console.log(`[LOCAL STORAGE] Ενημερώθηκε το υπάρχον τραγούδι: ${targetId}`);
     } else {
         const newSong = ensureSongStructure(songData);
         library.push(newSong);
-        currentSongId = newSong.id;
-        console.log(`[LOCAL STORAGE] Αποθηκεύτηκε νέο τραγούδι: ${currentSongId}`);
+        if (!songData || !songData.id) currentSongId = newSong.id;
+        console.log(`[LOCAL STORAGE] Αποθηκεύτηκε νέο τραγούδι: ${newSong.id}`);
     }
 
+    const saveId = targetId || currentSongId;
     const localDataRaw = localStorage.getItem(storageKey);
     let localData = localDataRaw ? JSON.parse(localDataRaw) : [];
-    const localIdx = localData.findIndex(s => s.id === currentSongId);
+    const localIdx = localData.findIndex(s => s.id === saveId);
     if (localIdx > -1) {
-        localData[localIdx] = { ...localData[localIdx], ...songData, id: currentSongId };
+        localData[localIdx] = { ...localData[localIdx], ...songData, id: saveId };
     } else {
-        localData.push(ensureSongStructure({...songData, id: currentSongId}));
+        localData.push(ensureSongStructure({...songData, id: saveId}));
     }
     safeSetLocal(storageKey, JSON.stringify(localData));
 }

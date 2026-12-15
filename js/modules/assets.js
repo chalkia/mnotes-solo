@@ -322,6 +322,14 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
             showToast(trAsset('msg_select_song_first', "Επιλέξτε τραγούδι πρώτα! / Select a song first!"));
             return;
         }
+        if (assets.currentType === 'visuals' && typeof window.soloCheckCanAddMediaForSong === 'function') {
+            const mediaChk = window.soloCheckCanAddMediaForSong(currentSongId);
+            if (mediaChk && !mediaChk.allowed) {
+                assets.closeManager();
+                if (typeof window.onSongLimitReached === 'function') window.onSongLimitReached('media_limit', mediaChk);
+                return;
+            }
+        }
         const selected = _amCachedAssets.filter(a => _amSelectedIds.has(a.id));
         if (selected.length === 0) return;
 
@@ -610,6 +618,14 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
 
     assets.attachExisting = async function(assetName, assetUrl, assetMeta) {
         if (!currentSongId) { showToast(t('msg_select_song_first', "Επιλέξτε τραγούδι πρώτα! / Select a song first!")); return; }
+        if (assets.currentType === 'visuals' && typeof window.soloCheckCanAddMediaForSong === 'function') {
+            const mediaChk = window.soloCheckCanAddMediaForSong(currentSongId);
+            if (mediaChk && !mediaChk.allowed) {
+                assets.closeManager();
+                if (typeof window.onSongLimitReached === 'function') window.onSongLimitReached('media_limit', mediaChk);
+                return false;
+            }
+        }
         
         const metaObj = (assetMeta && typeof assetMeta === 'object') ? assetMeta : { id: assetMeta };
         let assetType = assets.currentType;
@@ -629,6 +645,15 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
     assets.processAttachment = async function(targetSongId, type, name, url, assetId, extraMeta) {
         const targetSong = library.find(x => x.id === targetSongId);
         if (!targetSong) return false;
+
+        const isSoloMediaCheck = (type === 'audio' || type === 'document' || type === 'score');
+        if (isSoloMediaCheck && typeof window.soloCheckCanAddMediaForSong === 'function') {
+            const mediaChk = window.soloCheckCanAddMediaForSong(targetSongId);
+            if (mediaChk && !mediaChk.allowed) {
+                if (typeof window.onSongLimitReached === 'function') window.onSongLimitReached('media_limit', mediaChk);
+                return { ok: false, blockedBySoloLimit: true };
+            }
+        }
 
         const txtBpm = document.getElementById('txtBpm');
         let currentBpm = (txtBpm && parseInt(txtBpm.value, 10)) || 100;
@@ -877,13 +902,14 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
                     window.saveSong(song);
                 }
 
-                if (listType === 'attachments' && typeof window.soloOnDetachAttachment === 'function') {
+                if ((listType === 'attachments' || listType === 'recordings') && typeof window.soloOnDetachAttachment === 'function') {
                     window.soloOnDetachAttachment(removedItem, window.library);
                 }
                 
                 if (listType === 'recordings') assets.renderRecordings(list);
                 else if (listType === 'attachments') assets.renderAttachments(list);
                 else if (listType === 'rhythms' && window.mNotes && window.mNotes.ui.rhythm) window.mNotes.ui.rhythm.renderRhythmsList(list);
+                if (typeof window.soloRefreshMediaLimitUI === 'function') window.soloRefreshMediaLimitUI();
                 return true;
             }
         }
@@ -1176,6 +1202,7 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
         if (validRecs.length === 0) {
             listEl.classList.add('is-hidden');
             if (typeof window.fitToolsSections === 'function') window.fitToolsSections();
+            if (typeof window.soloRefreshMediaLimitUI === 'function') window.soloRefreshMediaLimitUI();
             return;
         }
         listEl.classList.remove('is-hidden');
@@ -1331,6 +1358,7 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
         });
 
         if (typeof window.fitToolsSections === 'function') window.fitToolsSections();
+        if (typeof window.soloRefreshMediaLimitUI === 'function') window.soloRefreshMediaLimitUI();
     };
 
     assets.renderAttachments = function(docs = []) {
@@ -1487,6 +1515,7 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
 
         if (!hasItems) listEl.innerHTML = `<div class="empty-state">${escHtml(t('msg_no_attachments'))}</div>`;
         if (typeof window.fitToolsSections === 'function') window.fitToolsSections();
+        if (typeof window.soloRefreshMediaLimitUI === 'function') window.soloRefreshMediaLimitUI();
     };
 
     assets.playAudio = async function(url, title = "Playing Audio...", index = -1) {
@@ -1678,6 +1707,17 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
             try { assets.mediaRecorder.stop(); } catch (_) {}
             teardownRecordingHardware();
             return;
+        }
+
+        if (isSolo && typeof window.soloCheckCanAddMediaForSong === 'function') {
+            const recSongId = (typeof currentSongId !== 'undefined') ? currentSongId : null;
+            const mediaChk = window.soloCheckCanAddMediaForSong(recSongId);
+            if (mediaChk && !mediaChk.allowed) {
+                if (typeof window.onSongLimitReached === 'function') {
+                    window.onSongLimitReached('media_limit', mediaChk);
+                }
+                return;
+            }
         }
 
         if (_recRequesting) return;
@@ -1901,6 +1941,16 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
         const targetSongId = currentSongId;
         const s = library.find(x => x.id === targetSongId);
         if (!s) return;
+
+        if (isSolo && typeof window.soloCheckCanAddMediaForSong === 'function') {
+            const mediaChk = window.soloCheckCanAddMediaForSong(s);
+            if (mediaChk && !mediaChk.allowed) {
+                if (typeof window.onSongLimitReached === 'function') {
+                    window.onSongLimitReached('media_limit', mediaChk);
+                }
+                return;
+            }
+        }
 
         const msgConfirm = isSolo
             ? t('msg_save_rec_local', 'Αποθήκευση ηχογράφησης στο "{title}" στη συσκευή;').replace('{title}', s.title)

@@ -18,9 +18,12 @@
 
     const MAX_IMAGE_INPUT_BYTES = 25 * 1024 * 1024; // 25 MB
     const MAX_PDF_BYTES = 10 * 1024 * 1024;         // 10 MB
+    const MAX_ABC_BYTES = 2 * 1024 * 1024;          // 2 MB
     const MAX_ATTACHMENTS_PER_SONG = 5;
+    const MAX_SONGS_WITH_MEDIA_FREE = 3;
 
     const LOCAL_URI_PREFIX = 'local://asset/';
+    const SOLO_ACCEPT_ATTR = '.pdf, application/pdf, .png, .jpg, .jpeg, .webp, image/png, image/jpeg, image/webp, .abc, text/vnd.abc, text/x-abc';
     const ORPHAN_GRACE_MS = 5 * 60 * 1000;
 
     const QUOTA_ERROR_MSG = 'Ο διαθέσιμος χώρος αποθήκευσης της συσκευής/φυλλομετρητή γέμισε. Δεν αποθηκεύτηκε το αρχείο. Διαγράψτε παλιά συνημμένα ή ελευθερώστε χώρο στη συσκευή.';
@@ -30,10 +33,146 @@
     let persistRequested = false;
     const activeObjectUrls = new Map();
 
+    function tr(key, fallback) {
+        if (typeof root.t === 'function') return root.t(key, fallback || '');
+        return fallback || '';
+    }
+
     function notify(msg, type) {
         if (typeof root.showToast === 'function') {
             root.showToast(msg, type || 'info');
         }
+    }
+
+    function songHasMedia(song) {
+        if (!song || typeof song !== 'object' || song.is_deleted) return false;
+        const hasAtt = Array.isArray(song.attachments) && song.attachments.length > 0;
+        const hasRec = Array.isArray(song.recordings) && song.recordings.length > 0;
+        return hasAtt || hasRec;
+    }
+
+    function countSongsWithMedia(songsPool) {
+        const pool = Array.isArray(songsPool) ? songsPool : (Array.isArray(root.library) ? root.library : []);
+        let count = 0;
+        for (const s of pool) {
+            if (songHasMedia(s)) count++;
+        }
+        return count;
+    }
+
+    function isFullSoloEdition() {
+        if (typeof root.getUserLimits === 'function') {
+            const lim = root.getUserLimits();
+            if (lim && typeof lim.maxSongs === 'number') return lim.maxSongs >= 999;
+        }
+        const prof = root.userProfile;
+        if (prof && (prof.subscription_tier === 'edition_solo_paid' || prof.tier === 'edition_solo_paid')) return true;
+        if (root.SoloAccount && typeof root.SoloAccount.getActiveGiftLicense === 'function' && root.SoloAccount.getActiveGiftLicense()) {
+            return true;
+        }
+        return false;
+    }
+
+    function canSongAddMedia(songOrId, songsPool) {
+        const pool = Array.isArray(songsPool) ? songsPool : (Array.isArray(root.library) ? root.library : []);
+        const used = countSongsWithMedia(pool);
+        if (isFullSoloEdition()) {
+            return { allowed: true, used, max: Infinity, isPaid: true, songAlreadyCounted: true };
+        }
+        let song = null;
+        if (songOrId && typeof songOrId === 'object') {
+            song = songOrId;
+        } else if (songOrId != null && songOrId !== '') {
+            song = pool.find(s => s && String(s.id) === String(songOrId)) || null;
+        }
+        const songAlreadyCounted = Boolean(song && songHasMedia(song));
+        const allowed = songAlreadyCounted || used < MAX_SONGS_WITH_MEDIA_FREE;
+        return {
+            allowed,
+            used,
+            max: MAX_SONGS_WITH_MEDIA_FREE,
+            isPaid: false,
+            songAlreadyCounted
+        };
+    }
+
+    function isAbcFileCandidate(file) {
+        if (!file) return false;
+        const fileName = String(file.name || '');
+        const ext = fileName.includes('.') ? fileName.split('.').pop().toLowerCase() : '';
+        const mime = String(file.type || '').toLowerCase().trim();
+        return ext === 'abc' || mime === 'text/vnd.abc' || mime === 'text/x-abc';
+    }
+
+    async function readFileAsText(file) {
+        if (typeof file === 'string') return file;
+        if (file && typeof file.content === 'string') return file.content;
+        if (file && typeof file.text === 'function') return await file.text();
+        if (file && typeof file.arrayBuffer === 'function') {
+            const buf = await file.arrayBuffer();
+            if (typeof TextDecoder !== 'undefined') return new TextDecoder('utf-8').decode(buf);
+            if (typeof Buffer !== 'undefined') return Buffer.from(buf).toString('utf8');
+        }
+        if (file && (file instanceof ArrayBuffer || ArrayBuffer.isView(file))) {
+            if (typeof TextDecoder !== 'undefined') return new TextDecoder('utf-8').decode(file);
+            if (typeof Buffer !== 'undefined') return Buffer.from(file).toString('utf8');
+        }
+        if (typeof FileReader !== 'undefined') {
+            return await new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+                reader.onerror = () => reject(reader.error || new Error('Failed to read file'));
+                reader.readAsText(file, 'utf-8');
+            });
+        }
+        return '';
+    }
+
+    function isValidAbcText(text) {
+        if (typeof text !== 'string') return false;
+        const trimmed = text.trim();
+        if (!trimmed) return false;
+        if (/[\x00-\x08\x0B\x0C\x0E-\x1F]/.test(trimmed)) return false;
+        return /^\s*(?:X|K)\s*:/m.test(trimmed);
+    }
+
+    async function validateSoloUploadFile(file) {
+        if (!file) {
+            throw new Error(tr('solo_err_unsupported_file', 'Μη υποστηριζόμενη μορφή αρχείου. Επιλέξτε εικόνα (PNG, JPG, WebP), PDF ή παρτιτούρα ABC (.abc).'));
+        }
+        const fileName = String(file.name || 'file');
+        const ext = fileName.includes('.') ? fileName.split('.').pop().toLowerCase() : '';
+        const mime = String(file.type || '').toLowerCase();
+        const isPdf = ext === 'pdf' || mime === 'application/pdf';
+        const isImage = ['png', 'jpg', 'jpeg', 'webp'].includes(ext) || mime.startsWith('image/');
+        const isAbc = isAbcFileCandidate(file);
+
+        if (!isPdf && !isImage && !isAbc) {
+            throw new Error(tr('solo_err_unsupported_file', 'Μη υποστηριζόμενη μορφή αρχείου. Επιλέξτε εικόνα (PNG, JPG, WebP), PDF ή παρτιτούρα ABC (.abc).'));
+        }
+        if (isPdf) {
+            if (file.size > MAX_PDF_BYTES) {
+                const mb = (file.size / (1024 * 1024)).toFixed(1);
+                throw new Error(`Το αρχείο PDF είναι πολύ μεγάλο (${mb} MB). Το μέγιστο επιτρεπτό μέγεθος είναι 10 MB.`);
+            }
+            return { kind: 'pdf' };
+        }
+        if (isImage) {
+            if (file.size > MAX_IMAGE_INPUT_BYTES) {
+                const mb = (file.size / (1024 * 1024)).toFixed(1);
+                throw new Error(`Η εικόνα είναι πολύ μεγάλη (${mb} MB). Το μέγιστο επιτρεπτό μέγεθος εισόδου είναι 25 MB.`);
+            }
+            return { kind: 'image' };
+        }
+        if (file.size > MAX_ABC_BYTES) {
+            const mb = (file.size / (1024 * 1024)).toFixed(1);
+            throw new Error(`Το αρχείο ABC είναι πολύ μεγάλο (${mb} MB). Το μέγιστο επιτρεπτό μέγεθος είναι 2 MB.`);
+        }
+        const abcText = await readFileAsText(file);
+        if (!isValidAbcText(abcText)) {
+            throw new Error(tr('solo_err_invalid_abc', 'Το αρχείο .abc δεν περιέχει έγκυρη παρτιτούρα ABC (λείπει η κεφαλίδα X: ή K:).'));
+        }
+        return { kind: 'abc', abcText };
     }
 
     function isSupabaseUrl(url) {
@@ -279,9 +418,17 @@
     // --- Core Save with Limits & Atomic Rollback ---
 
     async function saveLocalAttachmentForSong(params) {
-        const { file, name, song, saveSongFn } = params || {};
+        const { file, name, song, saveSongFn, validatedKind } = params || {};
         if (!song) throw new Error('Επιλέξτε τραγούδι πρώτα!');
         if (!file) throw new Error('Δεν επιλέχθηκε αρχείο.');
+
+        const mediaCheck = canSongAddMedia(song);
+        if (!mediaCheck.allowed) {
+            const err = new Error(tr('solo_media_limit_reached', 'Έφτασες το όριο αρχείων & ηχογραφήσεων (3 τραγούδια) της δωρεάν έκδοσης.'));
+            err.code = 'SOLO_MEDIA_LIMIT';
+            err.mediaCheck = mediaCheck;
+            throw err;
+        }
 
         const currentAttachments = Array.isArray(song.attachments) ? song.attachments : [];
         if (currentAttachments.length >= MAX_ATTACHMENTS_PER_SONG) {
@@ -289,14 +436,7 @@
         }
 
         const fileName = String(file.name || 'file');
-        const ext = fileName.includes('.') ? fileName.split('.').pop().toLowerCase() : '';
-        const isPdf = ext === 'pdf' || file.type === 'application/pdf';
-        const isImage = ['png', 'jpg', 'jpeg', 'webp'].includes(ext) ||
-            (typeof file.type === 'string' && file.type.startsWith('image/'));
-
-        if (!isPdf && !isImage) {
-            throw new Error('Μη υποστηριζόμενη μορφή αρχείου. Επιλέξτε εικόνα (PNG, JPG, WebP) ή PDF.');
-        }
+        const validated = validatedKind || await validateSoloUploadFile(file);
 
         let recordBlob;
         let recordMime;
@@ -305,20 +445,22 @@
         let recordWidth = null;
         let recordHeight = null;
 
-        if (isPdf) {
-            if (file.size > MAX_PDF_BYTES) {
-                const mb = (file.size / (1024 * 1024)).toFixed(1);
-                throw new Error(`Το αρχείο PDF είναι πολύ μεγάλο (${mb} MB). Το μέγιστο επιτρεπτό μέγεθος είναι 10 MB.`);
-            }
+        if (validated.kind === 'pdf') {
             recordBlob = file;
             recordMime = 'application/pdf';
             recordExt = 'pdf';
             recordSize = file.size;
+        } else if (validated.kind === 'abc') {
+            const bytes = (typeof TextEncoder !== 'undefined')
+                ? new TextEncoder().encode(validated.abcText)
+                : Buffer.from(validated.abcText, 'utf8');
+            recordBlob = (typeof Blob !== 'undefined')
+                ? new Blob([bytes], { type: 'text/vnd.abc' })
+                : bytes;
+            recordMime = 'text/vnd.abc';
+            recordExt = 'abc';
+            recordSize = (recordBlob && recordBlob.size != null) ? recordBlob.size : bytes.length;
         } else {
-            if (file.size > MAX_IMAGE_INPUT_BYTES) {
-                const mb = (file.size / (1024 * 1024)).toFixed(1);
-                throw new Error(`Η εικόνα είναι πολύ μεγάλη (${mb} MB). Το μέγιστο επιτρεπτό μέγεθος εισόδου είναι 25 MB.`);
-            }
             const compressed = await compressImage(file, { maxDim: MAX_IMAGE_DIM, quality: IMAGE_QUALITY });
             recordBlob = compressed.blob;
             recordMime = compressed.mime || IMAGE_OUTPUT_MIME;
@@ -367,6 +509,9 @@
             date: Date.now(),
             origin: 'private'
         };
+        if (validated.kind === 'abc') {
+            attachmentMeta.category = 'score';
+        }
 
         if (!Array.isArray(song.attachments)) song.attachments = [];
         song.attachments.push(attachmentMeta);
@@ -397,11 +542,15 @@
     function collectReferencedAssetIds(songs) {
         const refs = new Set();
         (songs || []).forEach(song => {
-            if (!song || !Array.isArray(song.attachments)) return;
-            song.attachments.forEach(att => {
-                if (!att) return;
-                const id = att.asset_id || extractAssetId(att.url);
-                if (id) refs.add(id);
+            if (!song) return;
+            ['attachments', 'recordings'].forEach(field => {
+                const list = song[field];
+                if (!Array.isArray(list)) return;
+                list.forEach(att => {
+                    if (!att) return;
+                    const id = att.asset_id || extractAssetId(att.url);
+                    if (id) refs.add(id);
+                });
             });
         });
         return refs;
@@ -428,17 +577,30 @@
 
     async function soloCleanupSongAssets(removedSongs, remainingLibrary) {
         const candidateIds = Array.from(collectReferencedAssetIds(removedSongs));
-        if (candidateIds.length === 0) return [];
+        if (candidateIds.length === 0) {
+            soloUpdateMediaLimitUI();
+            return [];
+        }
         const lib = remainingLibrary || (Array.isArray(root.library) ? root.library : []);
-        return cleanupUnreferencedAssets(candidateIds, lib);
+        const deleted = await cleanupUnreferencedAssets(candidateIds, lib);
+        soloUpdateMediaLimitUI();
+        return deleted;
     }
 
     async function soloOnDetachAttachment(removedItem, remainingLibrary) {
-        if (!removedItem) return [];
+        if (!removedItem) {
+            soloUpdateMediaLimitUI();
+            return [];
+        }
         const id = removedItem.asset_id || extractAssetId(removedItem.url);
-        if (!id) return [];
+        if (!id) {
+            soloUpdateMediaLimitUI();
+            return [];
+        }
         const lib = remainingLibrary || (Array.isArray(root.library) ? root.library : []);
-        return cleanupUnreferencedAssets([id], lib);
+        const deleted = await cleanupUnreferencedAssets([id], lib);
+        soloUpdateMediaLimitUI();
+        return deleted;
     }
 
     async function soloPruneOrphanAssets(options) {
@@ -569,6 +731,17 @@
 
     function soloOpenAssetManager(type) {
         const targetType = type || 'visuals';
+        if (targetType === 'visuals' && root.currentSongId) {
+            const mediaCheck = canSongAddMedia(root.currentSongId);
+            if (!mediaCheck.allowed) {
+                if (typeof root.onSongLimitReached === 'function') {
+                    root.onSongLimitReached('media_limit', mediaCheck);
+                } else {
+                    notify(tr('solo_media_limit_reached', 'Έφτασες το όριο αρχείων & ηχογραφήσεων (3 τραγούδια) της δωρεάν έκδοσης.'), 'warning');
+                }
+                return;
+            }
+        }
         const assetsMod = root.mNotes && root.mNotes.ui && root.mNotes.ui.assets;
         if (assetsMod) {
             if (typeof assetsMod.resetManagerUiForSolo === 'function') {
@@ -579,6 +752,9 @@
         }
         const typeInp = document.getElementById('assetManagerCurrentType');
         if (typeInp) typeInp.value = targetType;
+
+        const uploadInp = document.getElementById('inpGlobalUpload');
+        if (uploadInp) uploadInp.setAttribute('accept', SOLO_ACCEPT_ATTR);
 
         const tabs = document.getElementById('assetManagerTabs');
         if (tabs) tabs.style.display = 'none';
@@ -597,18 +773,29 @@
         if (uploadSection) uploadSection.style.display = 'block';
 
         try {
-            const all = await getDb().getAll();
+            const allRaw = await getDb().getAll();
+            const all = (type === 'visuals')
+                ? allRaw.filter(asset => {
+                    if (!asset) return false;
+                    const mimeLower = String(asset.mime || '').toLowerCase();
+                    const idStr = String(asset.id || '');
+                    return !mimeLower.startsWith('audio/') && !idStr.startsWith('rec_');
+                })
+                : allRaw;
             all.sort((a, b) => Date.parse(b.created_at || 0) - Date.parse(a.created_at || 0));
 
             const assetsMod = root.mNotes && root.mNotes.ui && root.mNotes.ui.assets;
             if (assetsMod && typeof assetsMod.renderManagerList === 'function') {
                 const mapped = all.map(asset => {
-                    const isImg = asset.mime && asset.mime.startsWith('image/');
+                    const extLower = String(asset.ext || '').toLowerCase();
+                    const mimeLower = String(asset.mime || '').toLowerCase();
+                    const isImg = mimeLower.startsWith('image/');
+                    const isAbc = extLower === 'abc' || mimeLower.includes('abc') || /\.abc$/i.test(String(asset.name || ''));
                     return {
                         id: asset.id,
                         custom_name: asset.name,
                         file_url: `${LOCAL_URI_PREFIX}${asset.id}`,
-                        file_type: isImg ? 'image' : 'document',
+                        file_type: isImg ? 'image' : (isAbc ? 'score' : 'document'),
                         mime: asset.mime || '',
                         ext: asset.ext || '',
                         size: asset.size || 0,
@@ -627,8 +814,11 @@
             }
 
             listContainer.innerHTML = all.map(asset => {
-                const isImg = asset.mime && asset.mime.startsWith('image/');
-                const iconClass = isImg ? 'fas fa-image' : 'fas fa-file-pdf';
+                const extLower = String(asset.ext || '').toLowerCase();
+                const mimeLower = String(asset.mime || '').toLowerCase();
+                const isImg = mimeLower.startsWith('image/');
+                const isAbc = extLower === 'abc' || mimeLower.includes('abc') || /\.abc$/i.test(String(asset.name || ''));
+                const iconClass = isImg ? 'fas fa-image' : (isAbc ? 'fas fa-file-code' : 'fas fa-file-pdf');
                 const uri = `${LOCAL_URI_PREFIX}${asset.id}`;
                 const safeNameJs = escapeJsStr(asset.name);
                 const safeUriJs = escapeJsStr(uri);
@@ -674,9 +864,33 @@
             return;
         }
 
+        const mediaCheck = canSongAddMedia(targetSong, lib);
+        if (!mediaCheck.allowed) {
+            inputElement.value = '';
+            if (root.mNotes && root.mNotes.ui && root.mNotes.ui.assets &&
+                typeof root.mNotes.ui.assets.closeManager === 'function') {
+                root.mNotes.ui.assets.closeManager();
+            }
+            if (typeof root.onSongLimitReached === 'function') {
+                root.onSongLimitReached('media_limit', mediaCheck);
+            } else {
+                notify(tr('solo_media_limit_reached', 'Έφτασες το όριο αρχείων & ηχογραφήσεων (3 τραγούδια) της δωρεάν έκδοσης.'), 'warning');
+            }
+            return;
+        }
+
         const currentAttachments = Array.isArray(targetSong.attachments) ? targetSong.attachments : [];
         if (currentAttachments.length >= MAX_ATTACHMENTS_PER_SONG) {
             notify(`Έχετε φτάσει το μέγιστο όριο των ${MAX_ATTACHMENTS_PER_SONG} συνημμένων ανά τραγούδι.`, 'error');
+            inputElement.value = '';
+            return;
+        }
+
+        let validatedKind;
+        try {
+            validatedKind = await validateSoloUploadFile(file);
+        } catch (valErr) {
+            notify(valErr.message || 'Μη έγκυρο αρχείο.', 'error');
             inputElement.value = '';
             return;
         }
@@ -692,25 +906,34 @@
         }
         if (String(customName).trim() === '') customName = 'Untitled Asset';
 
-        if (root.mNotes && root.mNotes.ui && root.mNotes.ui.assets &&
-            typeof root.mNotes.ui.assets.closeManager === 'function') {
-            root.mNotes.ui.assets.closeManager();
-        }
-
         try {
-            await saveLocalAttachmentForSong({
+            const saveRes = await saveLocalAttachmentForSong({
                 file,
                 name: customName,
                 song: targetSong,
-                saveSongFn: root.saveSong
+                saveSongFn: root.saveSong,
+                validatedKind
             });
 
             if (root.currentSongId === targetSongId && typeof root.renderAttachmentsList === 'function') {
                 root.renderAttachmentsList(targetSong.attachments);
             }
+            if (saveRes && saveRes.attachment && validatedKind.kind === 'abc' &&
+                typeof root.onScoreAttachmentAdded === 'function') {
+                root.onScoreAttachmentAdded(targetSongId, saveRes.attachment);
+            }
+            if (root.mNotes && root.mNotes.ui && root.mNotes.ui.assets &&
+                typeof root.mNotes.ui.assets.closeManager === 'function') {
+                root.mNotes.ui.assets.closeManager();
+            }
+            soloUpdateMediaLimitUI();
             notify(`Επιτυχία! Το '${customName}' αποθηκεύτηκε τοπικά.`, 'success');
         } catch (err) {
-            notify(err.message || 'Αποτυχία αποθήκευσης αρχείου.', 'error');
+            if (err && err.code === 'SOLO_MEDIA_LIMIT' && typeof root.onSongLimitReached === 'function') {
+                root.onSongLimitReached('media_limit', err.mediaCheck);
+            } else {
+                notify(err.message || 'Αποτυχία αποθήκευσης αρχείου.', 'error');
+            }
         } finally {
             inputElement.value = '';
         }
@@ -747,6 +970,7 @@
                 }
             }
 
+            soloUpdateMediaLimitUI();
             notify('Το αρχείο διαγράφηκε.', 'success');
             soloLoadUserAssets('visuals');
         } catch (err) {
@@ -815,6 +1039,124 @@
         }
     }
 
+    function ensureStatusEl(id, parent, insertBeforeEl, insertAfterEl) {
+        if (typeof document === 'undefined') return null;
+        let el = document.getElementById(id);
+        if (!el && parent) {
+            el = document.createElement('div');
+            el.id = id;
+            el.className = 'solo-media-limit-status';
+            if (insertBeforeEl && insertBeforeEl.parentNode === parent) {
+                parent.insertBefore(el, insertBeforeEl);
+            } else if (insertAfterEl && insertAfterEl.parentNode === parent) {
+                parent.insertBefore(el, insertAfterEl.nextSibling);
+            } else {
+                parent.appendChild(el);
+            }
+        }
+        return el;
+    }
+
+    function setVisualsButtonLockUi(btnVis, locked) {
+        if (!btnVis) return;
+        let badge = btnVis.querySelector('.solo-lock-badge');
+        if (locked) {
+            btnVis.classList.add('solo-media-locked');
+            btnVis.setAttribute('data-solo-locked', '1');
+            if (!badge) {
+                badge = document.createElement('span');
+                badge.className = 'solo-lock-badge';
+                badge.setAttribute('aria-hidden', 'true');
+                badge.textContent = '🔒 ';
+                btnVis.insertBefore(badge, btnVis.firstChild);
+            }
+            const lbl = tr('ttl_visuals_locked_free', 'Παρτιτούρες & Αρχεία (Όριο δωρεάν έκδοσης: 3 τραγούδια)');
+            btnVis.setAttribute('title', lbl);
+            btnVis.setAttribute('aria-label', lbl);
+        } else {
+            btnVis.classList.remove('solo-media-locked');
+            btnVis.removeAttribute('data-solo-locked');
+            if (badge) badge.remove();
+            btnVis.removeAttribute('title');
+            btnVis.removeAttribute('aria-label');
+        }
+    }
+
+    function setRecordButtonLockUi(btnRec, locked) {
+        if (!btnRec) return;
+        let lockEl = btnRec.querySelector('.solo-rec-lock');
+        if (locked) {
+            btnRec.classList.add('solo-media-locked');
+            btnRec.setAttribute('data-solo-locked', '1');
+            if (!lockEl) {
+                lockEl = document.createElement('span');
+                lockEl.className = 'solo-rec-lock';
+                lockEl.setAttribute('aria-hidden', 'true');
+                lockEl.textContent = '🔒';
+                btnRec.appendChild(lockEl);
+            }
+            const lbl = tr('ttl_rec_locked_free', 'Εγγραφή (Όριο δωρεάν έκδοσης: 3 τραγούδια)');
+            btnRec.setAttribute('title', lbl);
+            btnRec.setAttribute('aria-label', lbl);
+        } else {
+            btnRec.classList.remove('solo-media-locked');
+            btnRec.removeAttribute('data-solo-locked');
+            if (lockEl) lockEl.remove();
+            const normLbl = tr('ttl_rec_start', 'Εγγραφή');
+            btnRec.setAttribute('title', normLbl);
+            btnRec.setAttribute('aria-label', normLbl);
+        }
+    }
+
+    function soloUpdateMediaLimitUI() {
+        if (typeof document === 'undefined' || !document.body) return;
+        const btnVis = document.getElementById('btnAddVisuals');
+        const visParent = btnVis ? btnVis.parentNode : null;
+        const statusVis = ensureStatusEl('soloMediaLimitStatus', visParent, btnVis, null);
+
+        const btnRec = document.getElementById('btnRecord');
+        const audioGroup = document.querySelector('#drawerAudioHub .rec-compact-content');
+        const recPlate = audioGroup ? audioGroup.querySelector('.rec-organ-plate') : null;
+        const statusAudio = ensureStatusEl('soloAudioLimitStatus', audioGroup, null, recPlate);
+
+        const isSoloEd = (typeof root.currentEdition === 'function')
+            ? root.currentEdition() === 'solo'
+            : (root.MNOTES_EDITION === 'solo');
+        if (!isSoloEd) {
+            if (statusVis) statusVis.style.display = 'none';
+            if (statusAudio) statusAudio.style.display = 'none';
+            setVisualsButtonLockUi(btnVis, false);
+            setRecordButtonLockUi(btnRec, false);
+            return;
+        }
+
+        const state = canSongAddMedia(root.currentSongId);
+        if (state.isPaid) {
+            if (statusVis) statusVis.style.display = 'none';
+            if (statusAudio) statusAudio.style.display = 'none';
+            setVisualsButtonLockUi(btnVis, false);
+            setRecordButtonLockUi(btnRec, false);
+            return;
+        }
+
+        const statusText = tr('solo_media_limit_status', 'Αρχεία & ηχογραφήσεις: {used} από {max} τραγούδια')
+            .replace('{used}', String(state.used))
+            .replace('{max}', String(state.max));
+
+        if (statusVis) {
+            statusVis.textContent = statusText;
+            statusVis.style.display = '';
+        }
+        if (statusAudio) {
+            statusAudio.textContent = statusText;
+            statusAudio.style.display = '';
+        }
+
+        const locked = !state.allowed;
+        setVisualsButtonLockUi(btnVis, locked);
+        setRecordButtonLockUi(btnRec, locked);
+    }
+
     // Export hooks onto root (window) and CommonJS
     const api = {
         DB_NAME,
@@ -825,13 +1167,21 @@
         IMAGE_OUTPUT_MIME,
         MAX_IMAGE_INPUT_BYTES,
         MAX_PDF_BYTES,
+        MAX_ABC_BYTES,
         MAX_ATTACHMENTS_PER_SONG,
+        MAX_SONGS_WITH_MEDIA_FREE,
         LOCAL_URI_PREFIX,
         QUOTA_ERROR_MSG,
         isSupabaseUrl,
         isLocalAssetUrl,
         extractAssetId,
         isQuotaError,
+        songHasMedia,
+        countSongsWithMedia,
+        isFullSoloEdition,
+        canSongAddMedia,
+        isValidAbcText,
+        validateSoloUploadFile,
         setDbAdapter,
         getDbAdapter: () => customDbAdapter || browserDbAdapter,
         resetDbAdapter,
@@ -854,7 +1204,8 @@
         soloDeleteFromLibrary,
         soloDownloadAsset,
         soloGetAssetsStats,
-        soloUpdateSettingsAssetsStatus
+        soloUpdateSettingsAssetsStatus,
+        soloUpdateMediaLimitUI
     };
 
     root.SoloLocalAssets = api;
@@ -872,6 +1223,8 @@
     root.soloPruneOrphanAssets = soloPruneOrphanAssets;
     root.soloGetAssetsStats = soloGetAssetsStats;
     root.soloUpdateSettingsAssetsStatus = soloUpdateSettingsAssetsStatus;
+    root.soloCheckCanAddMediaForSong = canSongAddMedia;
+    root.soloRefreshMediaLimitUI = soloUpdateMediaLimitUI;
 
     if (typeof module !== 'undefined' && module.exports) {
         module.exports = api;

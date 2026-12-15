@@ -239,7 +239,7 @@ const ACTIONS = {
     MSTUDIO_BAND_MGR:     { axes: ['account'], minAccount: 'pro' },
     MSTUDIO_DRUM_MACHINE: { axes: ['account'], minAccount: 'pro' },
     MSTUDIO_ABC:          { axes: ['account'], minAccount: 'pro' },
-    CREATE_ABC_SCORE:     { axes: ['edition'], edition: 'pro' },
+    CREATE_ABC_SCORE:     { axes: [] },
     ADVANCED_DRUMS:       { axes: ['account'], minAccount: 'pro' },
     USE_RHYTHMS:          { axes: ['account'], minAccount: 'pro' },
     MANAGE_BANDS:         { axes: ['account'], minAccount: 'pro' },

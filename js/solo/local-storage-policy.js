@@ -205,14 +205,21 @@
             document.body.appendChild(modal);
         }
         const isPrint = reason === 'print';
+        const isMediaLimit = reason === 'media_limit';
         const heading = isPrint
             ? (isEn ? 'PDF printing is included in the full edition' : 'Η εκτύπωση PDF περιλαμβάνεται στην πλήρη έκδοση')
+            : (isMediaLimit
+                ? (isEn ? 'Free file & recording limit reached (3 songs)' : 'Έφτασες το όριο αρχείων & ηχογραφήσεων (3 τραγούδια)')
+                : (isEn
+                    ? `You reached the ${maxSongs}-song limit`
+                    : `Έφτασες το όριο των ${maxSongs} τραγουδιών`));
+        const bodyText = isMediaLimit
+            ? (isEn
+                ? 'The free edition of mNotes Solo includes files (PDF, ABC, images) and recordings on up to 3 songs. Full Solo (€4.99 one-time — coming soon) unlocks unlimited files across all songs, up to 999 songs, and PDF printing. Your songs can always be exported for free.'
+                : 'Η δωρεάν έκδοση του mNotes Solo περιλαμβάνει αρχεία (PDF, ABC, εικόνες) και ηχογραφήσεις σε έως 3 τραγούδια. Η πλήρης Solo (4,99 € εφάπαξ — σύντομα διαθέσιμη) ξεκλειδώνει απεριόριστα αρχεία σε όλα τα τραγούδια, έως 999 τραγούδια και εκτύπωση PDF. Τα τραγούδια σου εξάγονται πάντα ελεύθερα.')
             : (isEn
-                ? `You reached the ${maxSongs}-song limit`
-                : `Έφτασες το όριο των ${maxSongs} τραγουδιών`);
-        const bodyText = isEn
-            ? 'The free edition of mNotes Solo includes up to 20 songs. Upgrade for €4.99 — once, forever. Up to 999 songs and PDF printing. Your songs can always be exported for free.'
-            : 'Η δωρεάν έκδοση του mNotes Solo περιλαμβάνει έως 20 τραγούδια. Αναβάθμισε με 4,99 € — μία φορά, για πάντα. Έως 999 τραγούδια και εκτύπωση PDF. Τα τραγούδια σου εξάγονται πάντα ελεύθερα.';
+                ? 'The free edition of mNotes Solo includes up to 20 songs and files/recordings on up to 3 songs. Full Solo (€4.99 one-time — coming soon) unlocks up to 999 songs, unlimited files across all songs, and PDF printing. Your songs can always be exported for free.'
+                : 'Η δωρεάν έκδοση του mNotes Solo περιλαμβάνει έως 20 τραγούδια και αρχεία/ηχογραφήσεις σε έως 3 τραγούδια. Με την πλήρη Solo (4,99 € εφάπαξ — σύντομα διαθέσιμη) ξεκλειδώνεις έως 999 τραγούδια, απεριόριστα αρχεία σε όλα τα τραγούδια και εκτύπωση PDF. Τα τραγούδια σου εξάγονται πάντα ελεύθερα.');
         const exportBtnLbl = isEn ? 'Export backup' : 'Εξαγωγή αντιγράφου';
         const closeBtnLbl = isEn ? 'Close' : 'Κλείσιμο';
         modal.innerHTML = `
@@ -549,6 +556,9 @@
         }
         if (global.PlayedSet && typeof global.PlayedSet.paintCounters === 'function') {
             global.PlayedSet.paintCounters();
+        }
+        if (typeof global.soloRefreshMediaLimitUI === 'function') {
+            global.soloRefreshMediaLimitUI();
         }
     };
 

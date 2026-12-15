@@ -382,6 +382,7 @@ window.mNotes.ui.settings = window.mNotes.ui.settings || {};
         if (window.ChromaticTuner && typeof window.ChromaticTuner.refreshTranslations === 'function') {
             window.ChromaticTuner.refreshTranslations();
         }
+        if (typeof window.soloRefreshMediaLimitUI === 'function') window.soloRefreshMediaLimitUI();
     };
 
     settingsMod.applyMobileForce = function() {

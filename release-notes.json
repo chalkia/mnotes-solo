@@ -2,6 +2,36 @@
   "_comment": "Σημειώσεις έκδοσης, ΟΡΑΤΕΣ ΣΤΟΝ ΧΡΗΣΤΗ / User-facing Release Notes. Νεότερη έκδοση πρώτη / Newest first. type: new | fix | improved",
   "releases": [
     {
+      "version": "2.9.11",
+      "date": "2026-12-15",
+      "title": {
+        "el": "Εισαγωγή Παρτιτούρας ABC (.abc) στο mNotes Solo",
+        "en": "ABC Score Import (.abc) in mNotes Solo"
+      },
+      "title_solo": {
+        "el": "Εισαγωγή Παρτιτούρας ABC (.abc) & Νέο Όριο Αρχείων",
+        "en": "ABC Score Import (.abc) & File Limit"
+      },
+      "items": [
+        {
+          "type": "new",
+          "editions": ["solo"],
+          "text": {
+            "el": "Μπορείς πλέον να προσθέτεις αρχεία παρτιτούρας .abc απευθείας στα τραγούδια σου, να τα εισάγεις μέσα στους στίχους (!score) από τη Μορφοποίηση του Επεξεργαστή και να τα προβάλλεις (ένθετο, inline και πλήρη οθόνη) με μετατόπιση τόνου.",
+            "en": "You can now attach .abc score files directly to your songs, insert them inline (!score) from the Editor Format menu, and view them (floating, inline, and full-screen) with song transposition."
+          }
+        },
+        {
+          "type": "improved",
+          "editions": ["solo"],
+          "text": {
+            "el": "Η δωρεάν έκδοση του mNotes Solo περιλαμβάνει αρχεία (PDF, ABC, εικόνες) και ηχογραφήσεις σε έως 3 τραγούδια, με ευδιάκριτο μετρητή προόδου. Η πλήρης έκδοση ξεκλειδώνει απεριόριστα αρχεία σε όλα τα τραγούδια.",
+            "en": "The free edition of mNotes Solo includes files (PDF, ABC, images) and recordings on up to 3 songs, with a clear usage counter. The full edition unlocks unlimited files across all songs."
+          }
+        }
+      ]
+    },
+    {
       "version": "2.9.10",
       "date": "2026-12-14",
       "title": {
