@@ -449,7 +449,9 @@ function loadSong(id, forceMaster = false, preventMobileSwitch = false) {
         nameDisplay.innerText = (typeof t === 'function') ? t('sum_metronome', "Metronome") : "Metronome";
         nameDisplay.style.color = "var(--text-muted)";
     }
-    if (typeof toggleAutoScroll === 'function') {
+    if (typeof stopAutoScroll === 'function') {
+        stopAutoScroll();
+    } else if (typeof toggleAutoScroll === 'function') {
         const isScrolling = (window.mNotes.ui.utils.scrollTimer || window.mNotes.ui.utils.scrollStartTimeout);
         if (isScrolling) toggleAutoScroll();
     }
@@ -535,6 +537,18 @@ function loadSong(id, forceMaster = false, preventMobileSwitch = false) {
 
     if (hasVisualMem && prevId && prevId !== s.id && window.mNotes?.ui?.visuals?.restoreSongMemory) {
         window.mNotes.ui.visuals.restoreSongMemory(s);
+    }
+
+    if (document.body.classList.contains('play-mode') || window.isPlayModeActive) {
+        if (prevId && prevId !== s.id) {
+            ['scroll-container', 'fixed-container'].forEach(cid => {
+                const cel = document.getElementById(cid);
+                if (cel) cel.scrollTop = 0;
+            });
+        }
+        if (window.mNotes?.ui?.utils?.startPlayScrollForCurrentSong) {
+            window.mNotes.ui.utils.startPlayScrollForCurrentSong();
+        }
     }
 }
 

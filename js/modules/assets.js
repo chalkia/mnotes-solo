@@ -1545,7 +1545,8 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
 
                 const ytId = (typeof getYoutubeId === 'function') ? getYoutubeId(url) : null;
                 if (ytId && window.mNotes && window.mNotes.ui && window.mNotes.ui.player && typeof window.mNotes.ui.player.loadYoutubeVideo === 'function') {
-                    window.mNotes.ui.player.loadYoutubeVideo(ytId);
+                    const ytStart = (typeof getYoutubeStart === 'function') ? getYoutubeStart(url) : 0;
+                    window.mNotes.ui.player.loadYoutubeVideo(ytId, ytStart);
                 } else if (typeof window.getMediaEmbedHtml === 'function') {
                     embedBox.innerHTML = window.getMediaEmbedHtml(url);
                 } else {

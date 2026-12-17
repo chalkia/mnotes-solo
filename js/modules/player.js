@@ -500,7 +500,8 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
             if (s.video && s.video.trim() !== '') {
                 const ytId = (typeof getYoutubeId === 'function') ? getYoutubeId(s.video) : null;
                 if (ytId) {
-                    player.loadYoutubeVideo(ytId);
+                    const ytStart = (typeof getYoutubeStart === 'function') ? getYoutubeStart(s.video) : 0;
+                    player.loadYoutubeVideo(ytId, ytStart);
                 } else {
                     if (ytPlayerInstance && typeof ytPlayerInstance.destroy === 'function') {
                         try { ytPlayerInstance.destroy(); } catch(e) {}
@@ -596,7 +597,9 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
         if (typeof getYoutubeId === 'function') {
             const ytId = getYoutubeId(url);
             if (ytId) {
-                return `<iframe src="https://www.youtube.com/embed/${ytId}" frameborder="0" allowfullscreen style="width:100%; height:100%; position:absolute; top:0; left:0; border-radius: 8px;"></iframe>`;
+                const startSec = (typeof getYoutubeStart === 'function') ? getYoutubeStart(url) : 0;
+                const startQuery = startSec > 0 ? `?start=${startSec}` : '';
+                return `<iframe src="https://www.youtube.com/embed/${ytId}${startQuery}" frameborder="0" allowfullscreen style="width:100%; height:100%; position:absolute; top:0; left:0; border-radius: 8px;"></iframe>`;
             }
         }
         const spotifyRegex = /spotify\.com\/(track|album|playlist)\/([a-zA-Z0-9]+)/;
@@ -1236,7 +1239,7 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
         }
     };
 
-    player.loadYoutubeVideo = function(ytId) {
+    player.loadYoutubeVideo = function(ytId, startSec = 0) {
         if (ytPlayerInstance && typeof ytPlayerInstance.destroy === 'function') {
             try {
                 ytPlayerInstance.destroy();
@@ -1245,20 +1248,38 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
         }
         allowedYtPlay = false;
 
+        const startNum = Number(startSec);
+        const initialStart = (Number.isFinite(startNum) && startNum > 0) ? Math.floor(startNum) : 0;
+        let hasCompletedInitialStart = false;
+
         const container = document.getElementById('video-embed-box');
         if (!container) return;
 
         container.innerHTML = '<div id="yt-player-element" style="width:100%; height:100%; position:absolute; top:0; left:0; border-radius: 8px;"></div>';
 
+        const safeGetCurrentTime = () => {
+            if (!ytPlayerInstance || typeof ytPlayerInstance.getCurrentTime !== 'function') return null;
+            try {
+                const cur = Number(ytPlayerInstance.getCurrentTime());
+                return Number.isFinite(cur) ? cur : null;
+            } catch (_) {
+                return null;
+            }
+        };
+
         const initPlayer = () => {
+            const playerVars = {
+                'autoplay': 0,
+                'controls': 1,
+                'rel': 0,
+                'showinfo': 0
+            };
+            if (initialStart > 0) {
+                playerVars.start = initialStart;
+            }
             ytPlayerInstance = new YT.Player('yt-player-element', {
                 videoId: ytId,
-                playerVars: {
-                    'autoplay': 0,
-                    'controls': 1,
-                    'rel': 0,
-                    'showinfo': 0
-                },
+                playerVars,
                 events: {
                     'onStateChange': onPlayerStateChange
                 }
@@ -1275,6 +1296,14 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
                     
                     if (typeof window.runPlayCountdown === 'function') {
                         window.runPlayCountdown(delay, () => {
+                            // Διατήρηση χρόνου έναρξης μετά από παύση/επανεκκίνηση αντίστροφης μέτρησης (452)
+                            if (initialStart > 0 && !hasCompletedInitialStart) {
+                                const cur = safeGetCurrentTime();
+                                if ((cur === null || cur < initialStart) && ytPlayerInstance && typeof ytPlayerInstance.seekTo === 'function') {
+                                    try { ytPlayerInstance.seekTo(initialStart, true); } catch(e) {}
+                                }
+                            }
+                            hasCompletedInitialStart = true;
                             allowedYtPlay = true;
                             try {
                                 ytPlayerInstance.playVideo();
@@ -1287,6 +1316,7 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
                         });
                     }
                 } else {
+                    hasCompletedInitialStart = true;
                     allowedYtPlay = false;
                 }
             } else if (event.data === 2) {

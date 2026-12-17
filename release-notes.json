@@ -2,6 +2,44 @@
   "_comment": "Σημειώσεις έκδοσης, ΟΡΑΤΕΣ ΣΤΟΝ ΧΡΗΣΤΗ / User-facing Release Notes. Νεότερη έκδοση πρώτη / Newest first. type: new | fix | improved",
   "releases": [
     {
+      "version": "2.9.12",
+      "date": "2026-12-17",
+      "title": {
+        "el": "Συνέχιση Κύλισης στο Play & Χρόνος Έναρξης σε Βίντεο YouTube",
+        "en": "Play Auto-Scroll Continuation & YouTube Video Start Time"
+      },
+      "title_solo": {
+        "el": "Συνέχιση Κύλισης στο Play & Χρόνος Έναρξης σε Βίντεο YouTube",
+        "en": "Play Auto-Scroll Continuation & YouTube Video Start Time"
+      },
+      "items": [
+        {
+          "type": "fix",
+          "editions": ["pro", "solo"],
+          "text": {
+            "el": "Στο Play mode, όταν αλλάζετε τραγούδι με το πεντάλ (ή κράτημα/βέλος), η αυτόματη κύλιση ξεκινά ξανά αυτόματα στο νέο τραγούδι με τον δικό του χρόνο έναρξης χωρίς έξοδο από το Play.",
+            "en": "In Play mode, switching to the next/previous song via pedal now automatically starts auto-scroll on the new song using its own start delay without exiting Play."
+          }
+        },
+        {
+          "type": "fix",
+          "editions": ["pro", "solo"],
+          "text": {
+            "el": "Ο χρόνος αναμονής πριν την κύλιση που μαθαίνει η εφαρμογή αποθηκεύεται πλέον αυστηρά για το τραγούδι που παίζετε εκείνη τη στιγμή (και μηδενίζεται μετά από Παύση/Stop ή αλλαγή τραγουδιού), ώστε να μη μεταφέρεται σε επόμενα τραγούδια.",
+            "en": "Learned scroll-start timing is now saved strictly for the currently playing song (and reset cleanly on Pause/Stop or song switch), preventing one song's delay from overwriting another."
+          }
+        },
+        {
+          "type": "new",
+          "editions": ["pro", "solo"],
+          "text": {
+            "el": "Οι σύνδεσμοι YouTube με χρόνο έναρξης (π.χ. ?t=95, 1m35s, 1:35 ή &start=95) ξεκινούν πλέον το βίντεο από το συγκεκριμένο σημείο — τόσο στο βίντεο τραγουδιού όσο και σε συνδέσμους ήχου και μετά την αντίστροφη μέτρηση έναρξης.",
+            "en": "YouTube links with a timestamp (e.g. ?t=95, 1m35s, 1:35, or &start=95) now start playback from that exact position across song video, embedded players, web audio links, and play countdowns."
+          }
+        }
+      ]
+    },
+    {
       "version": "2.9.11",
       "date": "2026-12-15",
       "title": {

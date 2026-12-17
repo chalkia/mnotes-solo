@@ -228,6 +228,83 @@ window.mNotes.ui = window.mNotes.ui || {};
         return (match && match[2].length === 11) ? match[2] : null; 
     };
 
+    function parseYoutubeTimeValue(raw) {
+        if (raw === undefined || raw === null) return 0;
+        let val = String(raw);
+        try { val = decodeURIComponent(val); } catch (_) {}
+        val = val.trim();
+        if (!val || val.startsWith('-')) return 0;
+
+        // 1. Απλός αριθμός ή δευτερόλεπτα με 's' (π.χ. 95, 95s)
+        const secMatch = val.match(/^(\d+)s?$/i);
+        if (secMatch) {
+            const n = parseInt(secMatch[1], 10);
+            return (Number.isFinite(n) && n > 0) ? n : 0;
+        }
+
+        // 2. Μορφή h/m/s (π.χ. 1m35s, 1h2m3s, 2m, 1h30s)
+        const hmsMatch = val.match(/^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s?)?$/i);
+        if (hmsMatch && (hmsMatch[1] !== undefined || hmsMatch[2] !== undefined || hmsMatch[3] !== undefined)) {
+            const h = hmsMatch[1] ? parseInt(hmsMatch[1], 10) : 0;
+            const m = hmsMatch[2] ? parseInt(hmsMatch[2], 10) : 0;
+            const s = hmsMatch[3] ? parseInt(hmsMatch[3], 10) : 0;
+            const total = h * 3600 + m * 60 + s;
+            return (Number.isFinite(total) && total > 0) ? total : 0;
+        }
+
+        // 3. Μορφή mm:ss ή hh:mm:ss (π.χ. 1:35, 1:02:03)
+        if (/^\d+:\d+(?::\d+)?$/.test(val)) {
+            const parts = val.split(':').map(p => parseInt(p, 10));
+            if (parts.some(n => !Number.isFinite(n) || n < 0)) return 0;
+            if (parts.length === 2) {
+                if (parts[1] >= 60) return 0;
+                const total = parts[0] * 60 + parts[1];
+                return total > 0 ? total : 0;
+            }
+            if (parts.length === 3) {
+                if (parts[1] >= 60 || parts[2] >= 60) return 0;
+                const total = parts[0] * 3600 + parts[1] * 60 + parts[2];
+                return total > 0 ? total : 0;
+            }
+        }
+
+        return 0;
+    }
+
+    /**
+     * Εξαγωγή χρόνου έναρξης (σε ακέραια δευτερόλεπτα >= 0) από σύνδεσμο YouTube.
+     * Διαβάζει ?t= / &t= / #t= / ?start= / &start= (95, 95s, 1m35s, 1h2m3s, 1:35, 1:02:03).
+     */
+    utils.getYoutubeStart = function(url) {
+        if (!url || typeof url !== 'string') return 0;
+        const trimmed = url.trim();
+        if (!trimmed) return 0;
+        if (!/(?:youtube\.com|youtu\.be|youtube-nocookie\.com)/i.test(trimmed)) return 0;
+
+        const hashIdx = trimmed.indexOf('#');
+        const mainPart = hashIdx >= 0 ? trimmed.slice(0, hashIdx) : trimmed;
+        const hashPart = hashIdx >= 0 ? trimmed.slice(hashIdx + 1) : '';
+        const qIdx = mainPart.indexOf('?');
+        const queryPart = qIdx >= 0 ? mainPart.slice(qIdx + 1) : '';
+
+        const chunks = [];
+        if (queryPart) chunks.push(...queryPart.split('&'));
+        if (hashPart) chunks.push(...hashPart.split('&'));
+
+        for (let i = 0; i < chunks.length; i++) {
+            const part = chunks[i];
+            if (!part) continue;
+            const eqIdx = part.indexOf('=');
+            if (eqIdx <= 0) continue;
+            const key = part.slice(0, eqIdx).trim().toLowerCase();
+            if (key === 't' || key === 'start') {
+                const sec = parseYoutubeTimeValue(part.slice(eqIdx + 1));
+                if (sec > 0) return sec;
+            }
+        }
+        return 0;
+    };
+
     /**
      * Transpose Note Logic
      */
@@ -577,6 +654,7 @@ window.mNotes.ui = window.mNotes.ui || {};
     window.mConfirm = utils.mConfirm;
     window.mPrompt = utils.mPrompt;
     window.getYoutubeId = utils.getYoutubeId;
+    window.getYoutubeStart = utils.getYoutubeStart;
     window.getNote = utils.getNote;
     window.parseMetaLine = utils.parseMetaLine;
 

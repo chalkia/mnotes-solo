@@ -672,6 +672,20 @@ window.mNotes.ui.utils = window.mNotes.ui.utils || {};
     utilsMod.scrollPaused = false;
     utilsMod.scrollAccumulator = 0;
     utilsMod.scrollLastFrame = 0;
+    utilsMod.playStartTime = null;
+    utilsMod.playStartSongId = null;
+
+    function clearPlayStartTiming() {
+        utilsMod.playStartTime = null;
+        utilsMod.playStartSongId = null;
+    }
+
+    function setPlayStartTiming(songId) {
+        utilsMod.playStartTime = performance.now();
+        utilsMod.playStartSongId = (songId !== undefined && songId !== null && songId !== '')
+            ? String(songId)
+            : null;
+    }
 
     function getCurrentSongObj() {
         if (typeof currentSongId === 'undefined' || !currentSongId || typeof library === 'undefined') return null;
@@ -861,6 +875,7 @@ window.mNotes.ui.utils = window.mNotes.ui.utils || {};
             clearInterval(utilsMod.scrollCountdownTimer);
             utilsMod.scrollCountdownTimer = null;
         }
+        clearPlayStartTiming();
         utilsMod.scrollPaused = false;
         utilsMod.scrollAccumulator = 0;
         utilsMod.scrollLastFrame = 0;
@@ -868,9 +883,12 @@ window.mNotes.ui.utils = window.mNotes.ui.utils || {};
         updateScrollBtnUI('idle');
     };
 
-    function learnStartDelay(measuredSec) {
+    function learnStartDelay(measuredSec, expectedSongId) {
         const song = getCurrentSongObj();
         if (!song || measuredSec <= 0) return;
+        if (expectedSongId !== undefined && expectedSongId !== null && String(song.id) !== String(expectedSongId)) {
+            return;
+        }
         const prev = utilsMod.getSongTiming(song.id);
         const oldVal = (prev && Number(prev.learnedStartSec) > 0) ? Number(prev.learnedStartSec) : null;
         const normalized = oldVal ? ((oldVal + measuredSec) / 2) : measuredSec;
@@ -930,7 +948,7 @@ window.mNotes.ui.utils = window.mNotes.ui.utils || {};
                 const song = getCurrentSongObj();
                 const prev = song ? utilsMod.getSongTiming(song.id) : null;
                 const base = (prev && Number(prev.learnedStartSec) > 0) ? Number(prev.learnedStartSec) : (utilsMod.lastComputedDelaySec || 5);
-                learnStartDelay(base + 3);
+                if (song) learnStartDelay(base + 3, song.id);
                 return;
             }
             // Κατά την κύλιση: σύρσιμο ΜΠΡΟΣΤΑ -> +5%, ΠΙΣΩ -> -5%
@@ -1001,11 +1019,14 @@ window.mNotes.ui.utils = window.mNotes.ui.utils || {};
         }
         updateCountdownBadge(null);
 
-        // Μάθηση έναρξης από t = 0 (στιγμή πατήματος Play / toggleAutoScroll)
-        if (utilsMod.playStartTime) {
+        // Μάθηση έναρξης από t = 0 (στιγμή πατήματος Play / toggleAutoScroll) — μόνο για το ίδιο τραγούδι
+        const song = getCurrentSongObj();
+        const curId = (song && song.id !== undefined && song.id !== null) ? String(song.id) : null;
+        if (utilsMod.playStartTime && curId && utilsMod.playStartSongId === curId) {
             const measuredSec = Math.max(0.5, (performance.now() - utilsMod.playStartTime) / 1000);
-            learnStartDelay(measuredSec);
+            learnStartDelay(measuredSec, curId);
         }
+        clearPlayStartTiming();
 
         const targets = getActiveScrollTargets();
         if (targets.length > 0) beginScrollLoop(targets);
@@ -1033,7 +1054,12 @@ window.mNotes.ui.utils = window.mNotes.ui.utils || {};
         const targets = getActiveScrollTargets();
         if (targets.length === 0) return;
 
-        if (!utilsMod.playStartTime) utilsMod.playStartTime = performance.now();
+        const curId = (typeof currentSongId !== 'undefined' && currentSongId !== null && currentSongId !== '')
+            ? String(currentSongId)
+            : null;
+        if (!utilsMod.playStartTime || utilsMod.playStartSongId !== curId) {
+            setPlayStartTiming(curId);
+        }
 
         const song = getCurrentSongObj();
         const fixedEl = document.getElementById('fixed-container');
@@ -1544,12 +1570,26 @@ window.mNotes.ui.utils = window.mNotes.ui.utils || {};
         }, fadeMs);
     }
 
+    utilsMod.startPlayScrollForCurrentSong = function() {
+        utilsMod.stopAutoScroll();
+        const curId = (typeof currentSongId !== 'undefined' && currentSongId !== null && currentSongId !== '')
+            ? String(currentSongId)
+            : null;
+        setPlayStartTiming(curId);
+
+        // Έλεγχος overflow: κύλιση μόνο αν χρειάζεται
+        const targets = getActiveScrollTargets();
+        const smartScroll = (typeof userSettings === 'undefined' || userSettings.smartScrollOnPlay !== false);
+        if (smartScroll && targets.length > 0 && !utilsMod.scrollTimer && !utilsMod.scrollStartTimeout) {
+            utilsMod.toggleAutoScroll();
+        }
+    };
+
     utilsMod.enterPlayMode = function() {
         if (document.body.classList.contains('play-mode')) return;
         document.body.classList.add('play-mode');
         document.body.classList.remove('play-dimmed', 'play-armed', 'stage-tools-open');
         window.isPlayModeActive = true;
-        utilsMod.playStartTime = performance.now();
 
         utilsMod.closeRightDrawer();
 
@@ -1558,12 +1598,7 @@ window.mNotes.ui.utils = window.mNotes.ui.utils || {};
 
         if (typeof utilsMod.requestWakeLock === 'function') utilsMod.requestWakeLock();
 
-        // Έλεγχος overflow ΜΕΤΑ τη μεγιστοποίηση: κύλιση μόνο αν χρειάζεται
-        const targets = getActiveScrollTargets();
-        const smartScroll = (typeof userSettings === 'undefined' || userSettings.smartScrollOnPlay !== false);
-        if (smartScroll && targets.length > 0 && !utilsMod.scrollTimer && !utilsMod.scrollStartTimeout) {
-            utilsMod.toggleAutoScroll();
-        }
+        utilsMod.startPlayScrollForCurrentSong();
 
         schedulePlayFade();
     };
