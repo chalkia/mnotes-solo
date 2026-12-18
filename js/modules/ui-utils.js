@@ -725,8 +725,24 @@ window.mNotes.ui.utils = window.mNotes.ui.utils || {};
 
     function saveAllSongTimings(map) {
         try {
-            safeSetLocal(TIMING_STORAGE_KEY, JSON.stringify(map || {}));
+            const out = (map && typeof map === 'object') ? { ...map } : {};
+            const validIds = (typeof window.getKnownValidSongIds === 'function') ? window.getKnownValidSongIds() : null;
+            if (validIds instanceof Set && validIds.size > 0) {
+                Object.keys(out).forEach(id => {
+                    if (!validIds.has(String(id))) delete out[id];
+                });
+            }
+            safeSetLocal(TIMING_STORAGE_KEY, JSON.stringify(out));
+            return out;
         } catch (_) {}
+        return map || {};
+    }
+
+    function syncLearnedTimingToAccount(allTimings) {
+        if (typeof window.recordAndSyncAccountPrefs !== 'function' || typeof AccountPrefs === 'undefined') return;
+        const validIds = (typeof window.getKnownValidSongIds === 'function') ? window.getKnownValidSongIds() : null;
+        const accountMap = AccountPrefs.normalizeSongTimingMap(allTimings, validIds);
+        window.recordAndSyncAccountPrefs({ songTiming: accountMap });
     }
 
     utilsMod.getSongTiming = function(songId) {
@@ -741,7 +757,10 @@ window.mNotes.ui.utils = window.mNotes.ui.utils || {};
         const prev = all[songId] || {};
         const next = Object.assign({}, prev, patch);
         all[songId] = next;
-        saveAllSongTimings(all);
+        const savedAll = saveAllSongTimings(all);
+        if (patch && Object.prototype.hasOwnProperty.call(patch, 'learnedStartSec')) {
+            syncLearnedTimingToAccount(savedAll);
+        }
         return next;
     };
 
@@ -750,7 +769,8 @@ window.mNotes.ui.utils = window.mNotes.ui.utils || {};
         if (!song) return;
         const all = loadAllSongTimings();
         delete all[song.id];
-        saveAllSongTimings(all);
+        const savedAll = saveAllSongTimings(all);
+        syncLearnedTimingToAccount(savedAll);
         delete song.scroll_speed;
         if (typeof window.persistContextLibrary === 'function' && typeof window.library !== 'undefined') {
             window.persistContextLibrary(window.library);

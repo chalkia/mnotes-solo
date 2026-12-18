@@ -928,6 +928,7 @@
         setInstrument: function(inst, options) {
             const safeInst = (inst && Object.prototype.hasOwnProperty.call(this.RANGES, inst)) ? inst : 'chromatic';
             if (this.RANGES[safeInst]) {
+                const prevSaved = this.getSavedInstrument();
                 this.currentInstrument = safeInst;
                 this.resetTrackingState();
                 if (!this.elNote) this.initUI();
@@ -940,6 +941,9 @@
                             localStorage.setItem(this.INSTRUMENT_STORAGE_KEY, safeInst);
                         }
                     } catch (_) {}
+                    if (!(options && options.fromSync) && prevSaved !== safeInst && typeof window.recordAndSyncAccountPrefs === 'function') {
+                        window.recordAndSyncAccountPrefs({ tunerInstrument: safeInst });
+                    }
                 }
                 if (this.isRunning) {
                     this.isSilentState = true;

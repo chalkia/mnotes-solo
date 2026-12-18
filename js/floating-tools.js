@@ -65,7 +65,7 @@ const FloatingTools = {
         return { v: 2, opacity, passThrough };
     },
 
-    setViewPrefs: function(patch) {
+    setViewPrefs: function(patch, opts) {
         const cur = this.getViewPrefs();
         const nextRawOp = (patch && patch.opacity !== undefined) ? Number(patch.opacity) : cur.opacity;
         const opacity = Number.isFinite(nextRawOp) ? Math.min(1, Math.max(0, Math.round(nextRawOp * 100) / 100)) : cur.opacity;
@@ -80,6 +80,12 @@ const FloatingTools = {
             window.syncAttachmentOpacityUI();
         }
         this.syncVisualLayerInvert();
+        if (!(opts && (opts.fromSync || opts.deferCloudSync))
+            && patch && patch.opacity !== undefined
+            && Math.round(cur.opacity * 100) !== Math.round(next.opacity * 100)
+            && typeof window.recordAndSyncAccountPrefs === 'function') {
+            window.recordAndSyncAccountPrefs({ attachmentOpacity: Math.round(next.opacity * 100) }, { debounceMs: 500 });
+        }
         return next;
     },
 
@@ -190,10 +196,10 @@ const FloatingTools = {
         return next;
     },
 
-    setOpacityPercent: function(pct) {
+    setOpacityPercent: function(pct, opts) {
         const n = Number(pct);
         const val = Number.isFinite(n) ? Math.min(100, Math.max(0, Math.round(n))) : 100;
-        return this.setViewPrefs({ opacity: val / 100 });
+        return this.setViewPrefs({ opacity: val / 100 }, opts);
     },
 
     _isElVisible: function(el) {

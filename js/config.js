@@ -8,9 +8,9 @@ const CONFIG = {
     GOOGLE_CLIENT_ID: "your-google-client-id.apps.googleusercontent.com"
 };
 
-window.MNOTES_VERSION = '2.9.16';
+window.MNOTES_VERSION = '2.9.17';
 if (typeof globalThis !== 'undefined') {
-    globalThis.MNOTES_VERSION = '2.9.16';
+    globalThis.MNOTES_VERSION = '2.9.17';
 }
 
 

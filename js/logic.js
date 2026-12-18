@@ -258,6 +258,348 @@ async function handleLogout(reason = 'user') {
    ========================================= */
 const PRINT_MY_CAPO_LOCAL_KEY = 'mnotes_pref_print_my_capo';
 const PRINT_PREFS_LOCAL_KEY = 'mnotes_print_prefs';
+const PREFS_TS_LOCAL_KEY = 'mnotes_prefs_ts';
+const PREFS_OWNER_UID_KEY = 'mnotes_prefs_owner_uid';
+
+function isProAccountPrefsEnabled() {
+    const isSolo = (typeof window !== 'undefined' && (typeof window.currentEdition === 'function' ? window.currentEdition() === 'solo' : window.MNOTES_EDITION === 'solo'));
+    return !isSolo && typeof AccountPrefs !== 'undefined';
+}
+
+function getKnownValidSongIds() {
+    const ids = new Set();
+    const addList = (arr) => {
+        if (!Array.isArray(arr)) return;
+        for (const s of arr) {
+            if (s && s.id !== undefined && s.id !== null && !s.is_deleted) {
+                ids.add(String(s.id));
+            }
+        }
+    };
+    try { if (typeof library !== 'undefined') addList(library); } catch (_) {}
+    try { if (typeof window !== 'undefined' && Array.isArray(window.library)) addList(window.library); } catch (_) {}
+    try {
+        const rawP = localStorage.getItem('mnotes_data');
+        if (rawP) addList(JSON.parse(rawP));
+    } catch (_) {}
+    try {
+        for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (k && k.startsWith('mnotes_band_')) {
+                const rawB = localStorage.getItem(k);
+                if (rawB) addList(JSON.parse(rawB));
+            }
+        }
+    } catch (_) {}
+    return ids;
+}
+window.getKnownValidSongIds = getKnownValidSongIds;
+
+function readLocalPrefsTs(expectedUid) {
+    try {
+        const raw = localStorage.getItem(PREFS_TS_LOCAL_KEY);
+        if (!raw) return {};
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed !== 'object') return {};
+        if (expectedUid && parsed.uid && String(parsed.uid) !== String(expectedUid)) {
+            return {};
+        }
+        return (parsed.ts && typeof parsed.ts === 'object') ? parsed.ts : {};
+    } catch (_) {
+        return {};
+    }
+}
+
+function writeLocalPrefsTs(uid, tsMap) {
+    try {
+        const payload = { uid: uid ? String(uid) : '', ts: (tsMap && typeof tsMap === 'object') ? tsMap : {} };
+        if (typeof safeSetLocal === 'function') safeSetLocal(PREFS_TS_LOCAL_KEY, JSON.stringify(payload));
+        else localStorage.setItem(PREFS_TS_LOCAL_KEY, JSON.stringify(payload));
+    } catch (_) {}
+}
+
+window.readLocalAccountPrefs = function () {
+    const us = (typeof userSettings !== 'undefined' && userSettings && typeof userSettings === 'object')
+        ? userSettings
+        : (() => { try { return JSON.parse(localStorage.getItem('mnotes_settings') || '{}') || {}; } catch (_) { return {}; } })();
+    let lang = 'el';
+    try {
+        const storedLang = localStorage.getItem('mnotes_lang');
+        if (storedLang === 'en' || storedLang === 'el') lang = storedLang;
+        else if (us.lang === 'en' || us.lang === 'el') lang = us.lang;
+    } catch (_) {}
+
+    let opacityPct = 100;
+    try {
+        if (typeof FloatingTools !== 'undefined' && typeof FloatingTools.getViewPrefs === 'function') {
+            const vp = FloatingTools.getViewPrefs();
+            if (vp && Number.isFinite(Number(vp.opacity))) opacityPct = Math.round(Number(vp.opacity) * 100);
+        } else {
+            const rawVp = localStorage.getItem('mnotes_fw_view_prefs');
+            if (rawVp) {
+                const vp = JSON.parse(rawVp);
+                if (vp && Number.isFinite(Number(vp.opacity))) {
+                    opacityPct = (vp.v === 2) ? Math.round(Number(vp.opacity) * 100) : Math.round(((Number(vp.opacity) - 0.3) / 0.7) * 100);
+                }
+            }
+        }
+    } catch (_) {}
+
+    let tunerInst = 'chromatic';
+    try {
+        const savedInst = localStorage.getItem('mnotes_tuner_instrument');
+        if (savedInst) tunerInst = savedInst;
+    } catch (_) {}
+
+    let rawTiming = {};
+    try {
+        rawTiming = JSON.parse(localStorage.getItem('mnotes_song_timing') || '{}') || {};
+    } catch (_) {}
+
+    const raw = {
+        lang: lang,
+        theme: us.theme,
+        sortMethod: us.sortMethod,
+        accidentalMode: us.accidentalMode,
+        maxCapo: us.maxCapo,
+        introLabel: us.introLabel,
+        interLabel: us.interLabel,
+        showChords: us.showChords,
+        smartScrollOnPlay: us.smartScrollOnPlay,
+        scrollDelay: us.scrollDelay,
+        playDelay: us.playDelay,
+        hideIntroInter: us.hideIntroInter,
+        keyBadgeAction: us.keyBadgeAction,
+        refFreq: us.refFreq,
+        attachmentOpacity: opacityPct,
+        tunerInstrument: tunerInst,
+        metronomePitch: us.metronomePitch,
+        songTiming: rawTiming
+    };
+    return (typeof AccountPrefs !== 'undefined') ? AccountPrefs.normalizeAccountAppPrefs(raw, getKnownValidSongIds()) : raw;
+};
+
+window.applyAccountPrefsToLocal = function (appObj, opts) {
+    if (!appObj || typeof appObj !== 'object' || typeof AccountPrefs === 'undefined') return;
+    const o = opts || {};
+    const norm = AccountPrefs.normalizeAccountAppPrefs(appObj, o.pruneSongTiming ? getKnownValidSongIds() : null);
+
+    let us = {};
+    try { us = JSON.parse(localStorage.getItem('mnotes_settings') || '{}') || {}; } catch (_) { us = {}; }
+    const settingsKeys = [
+        'lang', 'theme', 'sortMethod', 'accidentalMode', 'maxCapo',
+        'introLabel', 'interLabel', 'showChords', 'smartScrollOnPlay',
+        'scrollDelay', 'playDelay', 'hideIntroInter', 'keyBadgeAction',
+        'refFreq', 'metronomePitch'
+    ];
+    for (const k of settingsKeys) {
+        us[k] = norm[k];
+    }
+    if (typeof userSettings !== 'undefined' && userSettings && typeof userSettings === 'object') {
+        Object.assign(userSettings, us);
+    }
+    if (typeof safeSetLocal === 'function') safeSetLocal('mnotes_settings', JSON.stringify(us));
+    else { try { localStorage.setItem('mnotes_settings', JSON.stringify(us)); } catch (_) {} }
+
+    try {
+        if (typeof safeSetLocal === 'function') safeSetLocal('mnotes_lang', norm.lang);
+        else localStorage.setItem('mnotes_lang', norm.lang);
+    } catch (_) {}
+
+    // attachmentOpacity: διατηρεί ανέπαφο το passThrough της συσκευής
+    try {
+        let vp = { v: 2, opacity: 1, passThrough: false };
+        const rawVp = localStorage.getItem('mnotes_fw_view_prefs');
+        if (rawVp) {
+            const parsed = JSON.parse(rawVp);
+            if (parsed && typeof parsed === 'object') vp.passThrough = !!parsed.passThrough;
+        }
+        vp.opacity = Math.round(Math.min(100, Math.max(0, norm.attachmentOpacity))) / 100;
+        if (typeof safeSetLocal === 'function') safeSetLocal('mnotes_fw_view_prefs', JSON.stringify(vp));
+        else localStorage.setItem('mnotes_fw_view_prefs', JSON.stringify(vp));
+    } catch (_) {}
+
+    // tunerInstrument
+    try {
+        if (typeof safeSetLocal === 'function') safeSetLocal('mnotes_tuner_instrument', norm.tunerInstrument);
+        else localStorage.setItem('mnotes_tuner_instrument', norm.tunerInstrument);
+    } catch (_) {}
+
+    // songTiming: διατηρεί τυχόν τοπικό scrollSpeed, ενημερώνει learnedStartSec
+    try {
+        const curRaw = JSON.parse(localStorage.getItem('mnotes_song_timing') || '{}') || {};
+        const nextTiming = {};
+        if (!o.replaceSongTiming) {
+            for (const sid of Object.keys(curRaw)) {
+                const entry = curRaw[sid];
+                if (entry && typeof entry === 'object' && Number(entry.scrollSpeed) > 0) {
+                    nextTiming[sid] = { scrollSpeed: Number(entry.scrollSpeed) };
+                }
+            }
+        }
+        const serverTimings = norm.songTiming || {};
+        for (const sid of Object.keys(serverTimings)) {
+            const sec = serverTimings[sid] && Number(serverTimings[sid].learnedStartSec);
+            if (Number.isFinite(sec) && sec > 0) {
+                nextTiming[sid] = Object.assign(nextTiming[sid] || {}, { learnedStartSec: sec });
+            }
+        }
+        if (typeof safeSetLocal === 'function') safeSetLocal('mnotes_song_timing', JSON.stringify(nextTiming));
+        else localStorage.setItem('mnotes_song_timing', JSON.stringify(nextTiming));
+    } catch (_) {}
+};
+
+function ensureAccountPrefsForUser(uid) {
+    if (!isProAccountPrefsEnabled() || !uid) return false;
+    const uidStr = String(uid);
+    let prevUid = null;
+    try { prevUid = localStorage.getItem(PREFS_OWNER_UID_KEY); } catch (_) {}
+
+    if (prevUid && prevUid !== uidStr) {
+        window.__accountPrefsSwitchedFromUid = prevUid;
+        // Καθαρισμός ρυθμίσεων λογαριασμού προηγούμενου χρήστη (τα πεδία συσκευής μένουν ανέπαφα)
+        window.applyAccountPrefsToLocal(AccountPrefs.ACCOUNT_PREF_DEFAULTS, { replaceSongTiming: true });
+        try {
+            localStorage.removeItem(PREFS_TS_LOCAL_KEY);
+            localStorage.removeItem(PRINT_PREFS_LOCAL_KEY);
+            localStorage.removeItem(PRINT_MY_CAPO_LOCAL_KEY);
+            const q = JSON.parse(localStorage.getItem('mnotes_sync_queue') || '[]');
+            if (Array.isArray(q)) {
+                const filtered = q.filter(it => !it || it.type !== 'SAVE_PREFERENCES' || (it.data && String(it.data.uid || '') === uidStr));
+                if (typeof safeSetLocal === 'function') safeSetLocal('mnotes_sync_queue', JSON.stringify(filtered));
+            }
+        } catch (_) {}
+        if (typeof window.applySyncedAccountPrefsToUI === 'function') {
+            window.applySyncedAccountPrefsToUI(AccountPrefs.ACCOUNT_PREF_KEYS);
+        }
+    }
+    try {
+        if (typeof safeSetLocal === 'function') safeSetLocal(PREFS_OWNER_UID_KEY, uidStr);
+        else localStorage.setItem(PREFS_OWNER_UID_KEY, uidStr);
+    } catch (_) {}
+    return !!(prevUid && prevUid !== uidStr);
+}
+
+let _pendingAccountPrefDebounce = null;
+let _pendingAccountPrefPatch = {};
+let _pendingAccountPrefTs = {};
+
+window.recordAndSyncAccountPrefs = function (partialPatch, opts) {
+    if (!isProAccountPrefsEnabled() || !partialPatch || typeof partialPatch !== 'object') return;
+    if (typeof currentUser === 'undefined' || !currentUser || !currentUser.id) return;
+
+    const uidStr = String(currentUser.id);
+    const validIds = getKnownValidSongIds();
+    const now = Date.now();
+    const cleanAppPatch = {};
+    const cleanTsPatch = {};
+
+    for (const k of Object.keys(partialPatch)) {
+        if (AccountPrefs.ACCOUNT_PREF_KEYS.indexOf(k) === -1) continue;
+        cleanAppPatch[k] = AccountPrefs.normalizeAccountPrefValue(k, partialPatch[k], validIds);
+        cleanTsPatch[k] = now;
+    }
+    if (Object.keys(cleanAppPatch).length === 0) return;
+
+    const curTs = readLocalPrefsTs(uidStr);
+    const nextTs = Object.assign({}, curTs, cleanTsPatch);
+    writeLocalPrefsTs(uidStr, nextTs);
+    try {
+        if (typeof safeSetLocal === 'function') safeSetLocal(PREFS_OWNER_UID_KEY, uidStr);
+        else localStorage.setItem(PREFS_OWNER_UID_KEY, uidStr);
+    } catch (_) {}
+
+    const debounceMs = (opts && Number(opts.debounceMs) > 0) ? Number(opts.debounceMs) : 0;
+    if (debounceMs > 0) {
+        Object.assign(_pendingAccountPrefPatch, cleanAppPatch);
+        Object.assign(_pendingAccountPrefTs, cleanTsPatch);
+        if (_pendingAccountPrefDebounce) clearTimeout(_pendingAccountPrefDebounce);
+        _pendingAccountPrefDebounce = setTimeout(() => {
+            _pendingAccountPrefDebounce = null;
+            const ap = _pendingAccountPrefPatch;
+            const tp = _pendingAccountPrefTs;
+            _pendingAccountPrefPatch = {};
+            _pendingAccountPrefTs = {};
+            if (Object.keys(ap).length > 0) {
+                persistProfilePreferencesPatch({ appPatch: ap, tsPatch: tp, uid: uidStr });
+            }
+        }, debounceMs);
+        return;
+    }
+
+    if (_pendingAccountPrefDebounce) {
+        clearTimeout(_pendingAccountPrefDebounce);
+        _pendingAccountPrefDebounce = null;
+    }
+    const mergedApp = Object.assign({}, _pendingAccountPrefPatch, cleanAppPatch);
+    const mergedTs = Object.assign({}, _pendingAccountPrefTs, cleanTsPatch);
+    _pendingAccountPrefPatch = {};
+    _pendingAccountPrefTs = {};
+    return persistProfilePreferencesPatch({ appPatch: mergedApp, tsPatch: mergedTs, uid: uidStr });
+};
+
+async function syncAccountPrefsOnLogin(profile) {
+    if (!isProAccountPrefsEnabled() || !profile || typeof currentUser === 'undefined' || !currentUser || !currentUser.id) return;
+    const uidStr = String(currentUser.id);
+    const switchedUser = (window.__accountPrefsSwitchedFromUid && String(window.__accountPrefsSwitchedFromUid) !== uidStr);
+    window.__accountPrefsSwitchedFromUid = null;
+
+    const validIds = getKnownValidSongIds();
+    const localApp = window.readLocalAccountPrefs();
+    const localTs = readLocalPrefsTs(uidStr);
+    const prefs = (profile.preferences && typeof profile.preferences === 'object') ? profile.preferences : {};
+
+    const res = AccountPrefs.mergeAccountPrefs({
+        localApp: localApp,
+        localTs: localTs,
+        serverApp: prefs.app || {},
+        serverTs: prefs.appTs || {},
+        validSongIds: validIds,
+        skipSeedOnEmptyServer: !!switchedUser
+    });
+
+    writeLocalPrefsTs(uidStr, res.mergedTs);
+    if (res.downloadedKeys.length > 0) {
+        window.applyAccountPrefsToLocal(res.mergedApp, { pruneSongTiming: validIds.size > 0 });
+        if (typeof window.applySyncedAccountPrefsToUI === 'function') {
+            window.applySyncedAccountPrefsToUI(res.downloadedKeys);
+        }
+    }
+
+    if (res.shouldUpload && res.dirtyKeys.length > 0) {
+        const appPatch = {};
+        const tsPatch = {};
+        for (const k of res.dirtyKeys) {
+            appPatch[k] = res.mergedApp[k];
+            tsPatch[k] = res.mergedTs[k];
+        }
+        await persistProfilePreferencesPatch({ appPatch: appPatch, tsPatch: tsPatch, uid: uidStr });
+    }
+}
+
+function syncMergedAccountPrefsDown(mergedPrefs) {
+    if (!isProAccountPrefsEnabled() || !mergedPrefs || !mergedPrefs.app) return;
+    if (typeof currentUser === 'undefined' || !currentUser || !currentUser.id) return;
+    const uidStr = String(currentUser.id);
+    const validIds = getKnownValidSongIds();
+    const localApp = window.readLocalAccountPrefs();
+    const localTs = readLocalPrefsTs(uidStr);
+    const res = AccountPrefs.mergeAccountPrefs({
+        localApp: localApp,
+        localTs: localTs,
+        serverApp: mergedPrefs.app,
+        serverTs: mergedPrefs.appTs || {},
+        validSongIds: validIds,
+        skipSeedOnEmptyServer: true
+    });
+    writeLocalPrefsTs(uidStr, res.mergedTs);
+    if (res.downloadedKeys.length > 0) {
+        window.applyAccountPrefsToLocal(res.mergedApp, { pruneSongTiming: validIds.size > 0 });
+        if (typeof window.applySyncedAccountPrefsToUI === 'function') {
+            window.applySyncedAccountPrefsToUI(res.downloadedKeys);
+        }
+    }
+}
 
 function normalizePrintPreferencesObj(raw, fallbackLyricsOnly) {
     const src = (raw && typeof raw === 'object') ? raw : {};
@@ -273,15 +615,23 @@ function normalizePrintPreferencesObj(raw, fallbackLyricsOnly) {
 
 async function persistProfilePreferencesPatch(patch) {
     const cleanPatch = (patch && typeof patch === 'object') ? patch : {};
+    const validIds = getKnownValidSongIds();
+    const isAppPatch = !!(cleanPatch.appPatch && typeof cleanPatch.appPatch === 'object');
+    const isSolo = (typeof window !== 'undefined' && (typeof window.currentEdition === 'function' ? window.currentEdition() === 'solo' : window.MNOTES_EDITION === 'solo'));
+    if (isSolo) return { ok: true, local: true };
+
     if (typeof userProfile !== 'undefined' && userProfile) {
-        userProfile.preferences = { ...(userProfile.preferences || {}), ...cleanPatch };
+        userProfile.preferences = (typeof AccountPrefs !== 'undefined' && isAppPatch)
+            ? AccountPrefs.mergePreferencesForWrite(userProfile.preferences, cleanPatch, validIds)
+            : { ...(userProfile.preferences || {}), ...cleanPatch };
         if (typeof currentUser !== 'undefined' && currentUser && typeof safeSetLocal === 'function') {
             safeSetLocal(`mnotes_user_profile_${currentUser.id}`, JSON.stringify(userProfile));
         }
     }
 
-    const canCloud = (typeof currentUser !== 'undefined' && currentUser)
-        && (typeof canUserPerform === 'function' && canUserPerform('USE_SUPABASE'));
+    const hasUser = (typeof currentUser !== 'undefined' && currentUser && currentUser.id);
+    const canPrintCloud = (typeof canUserPerform === 'function' && canUserPerform('USE_SUPABASE'));
+    const canCloud = hasUser && (isAppPatch ? isProAccountPrefsEnabled() : canPrintCloud);
     if (!canCloud) return { ok: true, local: true };
 
     if (navigator.onLine && typeof supabaseClient !== 'undefined') {
@@ -297,7 +647,9 @@ async function persistProfilePreferencesPatch(patch) {
             } else if (typeof userProfile !== 'undefined' && userProfile && userProfile.preferences) {
                 serverPrefs = userProfile.preferences;
             }
-            const merged = { ...serverPrefs, ...cleanPatch };
+            const merged = (typeof AccountPrefs !== 'undefined' && isAppPatch)
+                ? AccountPrefs.mergePreferencesForWrite(serverPrefs, cleanPatch, validIds)
+                : { ...serverPrefs, ...cleanPatch };
             const { error } = await supabaseClient
                 .from('profiles')
                 .update({ preferences: merged })
@@ -909,6 +1261,10 @@ window.saveStageTuning = async function () {
 async function initUserData() {
     if (!currentUser) return;
 
+    if (isProAccountPrefsEnabled()) {
+        ensureAccountPrefsForUser(currentUser.id);
+    }
+
     const cacheKey = `mnotes_user_profile_${currentUser.id}`;
     const cachedProfile = localStorage.getItem(cacheKey);
 
@@ -977,6 +1333,10 @@ async function initUserData() {
             await supabaseClient.from('profiles').upsert([newProfile], { onConflict: 'id' });
             userProfile = newProfile;
             isTierChanged = true;
+        }
+
+        if (isProAccountPrefsEnabled() && userProfile) {
+            await syncAccountPrefsOnLogin(userProfile);
         }
 
         safeSetLocal(cacheKey, JSON.stringify(userProfile));
@@ -3427,6 +3787,16 @@ window.updateOfflineState = updateOfflineState;
 
 function addToSyncQueue(type, data) {
     let queue = JSON.parse(localStorage.getItem('mnotes_sync_queue') || "[]");
+    if (type === 'SAVE_PREFERENCES' && typeof AccountPrefs !== 'undefined') {
+        const idx = queue.findIndex(it => it && it.type === 'SAVE_PREFERENCES' && (!it.data?.uid || !data?.uid || String(it.data.uid) === String(data.uid)));
+        if (idx !== -1) {
+            queue[idx].data = AccountPrefs.coalescePrefsQueuePatch(queue[idx].data, data);
+            queue[idx].timestamp = Date.now();
+            safeSetLocal('mnotes_sync_queue', JSON.stringify(queue));
+            updateOfflineState();
+            return;
+        }
+    }
     queue.push({ type, data, timestamp: Date.now() });
     safeSetLocal('mnotes_sync_queue', JSON.stringify(queue));
     updateOfflineState();
@@ -3511,17 +3881,30 @@ async function processSyncQueue() {
                     .upsert(item.data, { onConflict: 'user_id,song_id' });
                 if (overrideErr) throw overrideErr;
             } else if (item.type === 'SAVE_PREFERENCES') {
+                if (!isProAccountPrefsEnabled() && (item.data && item.data.appPatch)) {
+                    continue;
+                }
+                if (item.data && item.data.uid && String(item.data.uid) !== String(currentUser.id)) {
+                    continue;
+                }
                 const { data: profRow } = await supabaseClient
                     .from('profiles')
                     .select('preferences')
                     .eq('id', currentUser.id)
                     .maybeSingle();
-                const merged = { ...((profRow && profRow.preferences) || {}), ...(item.data || {}) };
+                const merged = (typeof AccountPrefs !== 'undefined' && item.data && item.data.appPatch)
+                    ? AccountPrefs.mergePreferencesForWrite((profRow && profRow.preferences) || {}, item.data, getKnownValidSongIds())
+                    : { ...((profRow && profRow.preferences) || {}), ...(item.data || {}) };
                 const { error: prefErr } = await supabaseClient
                     .from('profiles')
                     .update({ preferences: merged })
                     .eq('id', currentUser.id);
                 if (prefErr) throw prefErr;
+                if (typeof userProfile !== 'undefined' && userProfile) {
+                    userProfile.preferences = merged;
+                    if (typeof safeSetLocal === 'function') safeSetLocal(`mnotes_user_profile_${currentUser.id}`, JSON.stringify(userProfile));
+                }
+                syncMergedAccountPrefsDown(merged);
             }
         } catch (itemErr) {
             console.error(`⚠️ [SYNC QUEUE] Σφάλμα σε item τύπου ${item.type}:`, itemErr);

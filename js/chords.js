@@ -6,17 +6,23 @@ const GuitarChordsUI = {
     db: typeof CHORD_DICTIONARY !== 'undefined' ? CHORD_DICTIONARY : {},
     currentVoicings: {}, 
 
-    toggleVisibility: function(isVisible) {
+    toggleVisibility: function(isVisible, opts) {
         const group = document.getElementById('guitarChordsGroup');
         const sep = document.getElementById('guitarChordsSep');
         
         if (group) group.style.display = isVisible ? 'block' : 'none';
         if (sep) sep.style.display = isVisible ? 'block' : 'none';
         
+        const prevVisible = (typeof userSettings !== 'undefined' && typeof userSettings.showChords !== 'undefined')
+            ? !!userSettings.showChords
+            : true;
         // Αποθήκευση της επιλογής
         if (typeof userSettings !== 'undefined') {
-            userSettings.showChords = isVisible;
+            userSettings.showChords = !!isVisible;
             safeSetLocal('mnotes_settings', JSON.stringify(userSettings));
+        }
+        if (!(opts && opts.fromSync) && prevVisible !== !!isVisible && typeof window.recordAndSyncAccountPrefs === 'function') {
+            window.recordAndSyncAccountPrefs({ showChords: !!isVisible });
         }
         
         console.log(`[GuitarChordsUI] Visibility toggled: ${isVisible}`);

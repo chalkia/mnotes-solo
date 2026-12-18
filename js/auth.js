@@ -307,7 +307,7 @@ async function doLogout() {
             }
         }
 
-        const keysToKeep = ['mnotes_lang', 'mnotes_theme', 'mnotes_settings', 'mnotes_last_auth', 'mnotes_device_lock'];
+        const keysToKeep = ['mnotes_lang', 'mnotes_theme', 'mnotes_settings', 'mnotes_last_auth', 'mnotes_device_lock', 'mnotes_prefs_owner_uid', 'mnotes_prefs_ts'];
         const allKeys = Object.keys(localStorage);
         allKeys.forEach(key => {
             if (!keysToKeep.includes(key)) {

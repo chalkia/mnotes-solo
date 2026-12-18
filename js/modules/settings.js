@@ -68,6 +68,8 @@ window.mNotes.ui.settings = window.mNotes.ui.settings || {};
         const secLabels = (typeof getStageSectionLabels === 'function')
             ? getStageSectionLabels()
             : { intro: 'Intro', inter: 'Inter' };
+        const pitchRaw = parseInt(userSettings.metronomePitch, 10);
+        const pitchSafe = Number.isFinite(pitchRaw) ? Math.min(1500, Math.max(400, pitchRaw)) : 800;
         const values = {
             'setTheme': userSettings.theme || 'theme-dark',
             'setChordSize': userSettings.chordSize || 1,
@@ -76,6 +78,7 @@ window.mNotes.ui.settings = window.mNotes.ui.settings || {};
             'setScrollDelay': userSettings.scrollDelay || 10,
             'setPlayDelay': (typeof userSettings.playDelay !== 'undefined') ? userSettings.playDelay : 0,
             'setRefFreq': userSettings.refFreq || 440,
+            'rngPitch': pitchSafe,
             'setMaxCapo': userSettings.maxCapo || 12,
             'setIntroLabel': secLabels.intro,
             'setInterLabel': secLabels.inter,
@@ -178,6 +181,7 @@ window.mNotes.ui.settings = window.mNotes.ui.settings || {};
         settingsMod.applyTheme();
         settingsMod.applyLibraryTextSize();
         settingsMod.syncKeyBadgeActionUI();
+        settingsMod.applyMetronomePitch();
     };
 
     settingsMod.saveDeviceLock = function() {
@@ -193,6 +197,8 @@ window.mNotes.ui.settings = window.mNotes.ui.settings || {};
     };
 
     settingsMod.save = async function() {
+        const prevPrefs = (typeof readLocalAccountPrefs === 'function') ? readLocalAccountPrefs() : null;
+
         userSettings.wakeLock = document.getElementById('setWakeLock')?.checked || false;
         userSettings.disableSplit = !(document.getElementById('setDisableSplit')?.checked ?? true);
         userSettings.accidentalMode = document.getElementById('setAccidentalMode')?.value || 'scale';
@@ -229,6 +235,7 @@ window.mNotes.ui.settings = window.mNotes.ui.settings || {};
         const distInp = document.getElementById('setChordDist');
         const speedInp = document.getElementById('setScrollSpeed');
         const refFreqInp = document.getElementById('setRefFreq');
+        const pitchInp = document.getElementById('rngPitch');
 
         if (sizeInp) userSettings.chordSize = parseFloat(sizeInp.value);
         if (distInp) userSettings.chordDist = parseInt(distInp.value);
@@ -238,6 +245,10 @@ window.mNotes.ui.settings = window.mNotes.ui.settings || {};
         const playDelayInp = document.getElementById('setPlayDelay');
         if (playDelayInp) userSettings.playDelay = parseInt(playDelayInp.value) || 0;
         if (refFreqInp) userSettings.refFreq = parseInt(refFreqInp.value) || 440;
+        if (pitchInp) {
+            const pVal = parseInt(pitchInp.value, 10);
+            userSettings.metronomePitch = Number.isFinite(pVal) ? Math.min(1500, Math.max(400, pVal)) : 800;
+        }
         
         const maxCapoInp = document.getElementById('setMaxCapo');
         if (maxCapoInp) userSettings.maxCapo = parseInt(maxCapoInp.value) || 12;
@@ -255,12 +266,26 @@ window.mNotes.ui.settings = window.mNotes.ui.settings || {};
 
         const attOpInp = document.getElementById('setAttachmentOpacity');
         if (attOpInp && typeof FloatingTools !== 'undefined' && typeof FloatingTools.setOpacityPercent === 'function') {
-            FloatingTools.setOpacityPercent(attOpInp.value);
+            FloatingTools.setOpacityPercent(attOpInp.value, { deferCloudSync: true });
         }
 
         safeSetLocal('mnotes_settings', JSON.stringify(userSettings));
 
+        if (prevPrefs && typeof readLocalAccountPrefs === 'function' && typeof AccountPrefs !== 'undefined' && typeof window.recordAndSyncAccountPrefs === 'function') {
+            const nextPrefs = readLocalAccountPrefs();
+            const modalKeys = [
+                'theme', 'accidentalMode', 'maxCapo', 'introLabel', 'interLabel',
+                'showChords', 'smartScrollOnPlay', 'scrollDelay', 'playDelay',
+                'hideIntroInter', 'keyBadgeAction', 'refFreq', 'attachmentOpacity', 'metronomePitch'
+            ];
+            const changedPatch = AccountPrefs.diffAccountPrefs(prevPrefs, nextPrefs, modalKeys);
+            if (Object.keys(changedPatch).length > 0) {
+                window.recordAndSyncAccountPrefs(changedPatch);
+            }
+        }
+
         settingsMod.applyTheme();
+        settingsMod.applyMetronomePitch();
         settingsMod.applyLibraryTextSize();
         settingsMod.syncKeyBadgeActionUI();
         if (typeof applyScrollBtnVisibility === 'function') applyScrollBtnVisibility();
@@ -309,10 +334,91 @@ window.mNotes.ui.settings = window.mNotes.ui.settings || {};
         }
     };
 
+    settingsMod.applyMetronomePitch = function() {
+        if (typeof userSettings === 'undefined' || !userSettings) {
+            try { userSettings = JSON.parse(localStorage.getItem('mnotes_settings')) || { theme: 'theme-slate', lang: 'el' }; }
+            catch (e) { userSettings = { theme: 'theme-slate', lang: 'el' }; }
+        }
+        const raw = parseInt(userSettings.metronomePitch, 10);
+        const pitch = Number.isFinite(raw) ? Math.min(1500, Math.max(400, raw)) : 800;
+        if (typeof BasicMetronome !== 'undefined' && BasicMetronome) {
+            BasicMetronome.pitch = pitch;
+        }
+        const pitchInp = document.getElementById('rngPitch');
+        if (pitchInp) pitchInp.value = String(pitch);
+        const vPitch = document.getElementById('valMetronomePitch');
+        if (vPitch) vPitch.textContent = pitch + ' Hz';
+        return pitch;
+    };
+
+    settingsMod.applySyncedPrefs = function(changedKeys) {
+        const list = Array.isArray(changedKeys) ? changedKeys : [];
+        if (list.length === 0) return;
+        const set = new Set(list);
+
+        if (set.has('theme') || set.has('refFreq') || set.has('metronomePitch')) {
+            settingsMod.applyTheme();
+            settingsMod.applyMetronomePitch();
+        }
+        if (set.has('lang')) {
+            const targetLang = (typeof window.getAppLang === 'function') ? window.getAppLang() : 'el';
+            if (typeof window.currentLang !== 'undefined') window.currentLang = targetLang;
+            if (typeof currentLang !== 'undefined') currentLang = targetLang;
+            settingsMod.applyTranslations();
+            if (typeof populateTags === 'function') populateTags();
+            if (typeof updateSetlistDropdown === 'function') updateSetlistDropdown();
+            if (typeof updateBandHubUI === 'function') updateBandHubUI();
+            if (typeof syncWorkspaceChrome === 'function') syncWorkspaceChrome();
+            if (typeof applyEditorPlaceholders === 'function') applyEditorPlaceholders();
+            if (typeof updateEditorFormatButtonState === 'function') updateEditorFormatButtonState();
+            if (typeof window.syncDrawerControlsState === 'function') window.syncDrawerControlsState();
+        }
+        if (set.has('sortMethod') && typeof sortLibrary === 'function') {
+            sortLibrary((userSettings && userSettings.sortMethod) || 'modified', { fromSync: true });
+        } else if (set.has('lang') && typeof renderSidebar === 'function') {
+            renderSidebar();
+        }
+        if (set.has('showChords') && typeof GuitarChordsUI !== 'undefined' && typeof GuitarChordsUI.toggleVisibility === 'function') {
+            GuitarChordsUI.toggleVisibility(!!(userSettings && userSettings.showChords), { fromSync: true });
+        }
+        if (set.has('keyBadgeAction')) {
+            settingsMod.syncKeyBadgeActionUI();
+        }
+        if (set.has('hideIntroInter') && typeof window.updateIntroInterVisibility === 'function') {
+            window.updateIntroInterVisibility();
+        }
+        if (set.has('attachmentOpacity') && typeof FloatingTools !== 'undefined' && typeof FloatingTools.setOpacityPercent === 'function') {
+            let pct = 100;
+            try {
+                const vp = FloatingTools.getViewPrefs();
+                if (vp && vp.opacity !== undefined) pct = Math.round(Number(vp.opacity) * 100);
+            } catch (_) {}
+            FloatingTools.setOpacityPercent(pct, { fromSync: true });
+            settingsMod.syncAttachmentOpacityUI();
+        }
+        if (set.has('tunerInstrument') && window.ChromaticTuner && typeof window.ChromaticTuner.setInstrument === 'function') {
+            const inst = (window.ChromaticTuner.getSavedInstrument ? window.ChromaticTuner.getSavedInstrument() : 'chromatic');
+            window.ChromaticTuner.setInstrument(inst, { fromSync: true });
+        }
+        if (set.has('lang') || set.has('introLabel') || set.has('interLabel') || set.has('accidentalMode') || set.has('maxCapo') || set.has('keyBadgeAction') || set.has('showChords')) {
+            if (typeof currentSongId !== 'undefined' && currentSongId && typeof library !== 'undefined') {
+                const s = library.find(x => x && x.id === currentSongId);
+                if (s && typeof renderPlayer === 'function') renderPlayer(s);
+            }
+        }
+    };
+
     settingsMod.toggleLanguage = function() { 
         currentLang = (currentLang === 'en') ? 'el' : 'en'; 
         window.currentLang = currentLang; 
-        safeSetLocal('mnotes_lang', currentLang); 
+        safeSetLocal('mnotes_lang', currentLang);
+        if (typeof userSettings !== 'undefined' && userSettings) {
+            userSettings.lang = currentLang;
+            safeSetLocal('mnotes_settings', JSON.stringify(userSettings));
+        }
+        if (typeof window.recordAndSyncAccountPrefs === 'function') {
+            window.recordAndSyncAccountPrefs({ lang: currentLang });
+        } 
         console.log(`[i18n] Language switched to: ${currentLang}`);
         settingsMod.applyTranslations(); 
         if (typeof renderSidebar === 'function') renderSidebar(); 
@@ -575,13 +681,18 @@ window.mNotes.ui.settings = window.mNotes.ui.settings || {};
         }
     };
 
-    settingsMod.setKeyBadgeAction = function(mode) {
+    settingsMod.setKeyBadgeAction = function(mode, opts) {
         if (typeof userSettings === 'undefined' || !userSettings) {
             try { userSettings = JSON.parse(localStorage.getItem('mnotes_settings')) || {}; }
             catch (e) { userSettings = {}; }
         }
-        userSettings.keyBadgeAction = (mode === 'capo') ? 'capo' : 'key';
+        const prevMode = (userSettings.keyBadgeAction === 'capo') ? 'capo' : 'key';
+        const nextMode = (mode === 'capo') ? 'capo' : 'key';
+        userSettings.keyBadgeAction = nextMode;
         safeSetLocal('mnotes_settings', JSON.stringify(userSettings));
+        if (!(opts && opts.fromSync) && prevMode !== nextMode && typeof window.recordAndSyncAccountPrefs === 'function') {
+            window.recordAndSyncAccountPrefs({ keyBadgeAction: nextMode });
+        }
         settingsMod.syncKeyBadgeActionUI();
         if (window.mNotes?.ui?.player?.refreshPreserveHeader) window.mNotes.ui.player.refreshPreserveHeader();
         else if (typeof refreshPlayerUI === 'function') refreshPlayerUI();
@@ -621,6 +732,8 @@ window.mNotes.ui.settings = window.mNotes.ui.settings || {};
     window.saveDeviceLockSetting = settingsMod.saveDeviceLock;
     window.saveSettings = settingsMod.save;
     window.applyTheme = settingsMod.applyTheme;
+    window.applyMetronomePitch = settingsMod.applyMetronomePitch;
+    window.applySyncedAccountPrefsToUI = settingsMod.applySyncedPrefs;
     window.applyLibraryTextSize = settingsMod.applyLibraryTextSize;
     window.previewLibraryTextSize = settingsMod.previewLibraryTextSize;
     window.setLibraryTextSize = settingsMod.setLibraryTextSize;
@@ -632,12 +745,14 @@ window.mNotes.ui.settings = window.mNotes.ui.settings || {};
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', () => {
             settingsMod.applyTheme();
+            settingsMod.applyMetronomePitch();
             settingsMod.applyLibraryTextSize();
-        settingsMod.syncKeyBadgeActionUI();
+            settingsMod.syncKeyBadgeActionUI();
             settingsMod.syncScoreSettingsUI();
         });
     } else {
         settingsMod.applyTheme();
+        settingsMod.applyMetronomePitch();
         settingsMod.applyLibraryTextSize();
         settingsMod.syncKeyBadgeActionUI();
         settingsMod.syncScoreSettingsUI();

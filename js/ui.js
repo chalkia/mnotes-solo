@@ -159,7 +159,8 @@ var allSetlists = {};
 
 var userSettings = JSON.parse(localStorage.getItem('mnotes_settings')) || {
     scrollSpeed: 50, maxCapo: 12, theme: (typeof document !== 'undefined' && document.body && document.body.classList.contains('theme-dark')) ? 'theme-dark' : 'theme-slate', introScale: 0, keepScreenOn: false, sortMethod: 'modified',
-    chordSize: 1, chordDist: 0, chordColor: 'default', playDelay: 0, introLabel: 'Intro', interLabel: 'Inter'
+    chordSize: 1, chordDist: 0, chordColor: 'default', playDelay: 0, introLabel: 'Intro', interLabel: 'Inter',
+    metronomePitch: 800
 };
 // Migration for accidentals
 if (userSettings.forceSharps !== undefined && userSettings.accidentalMode === undefined) {
@@ -172,6 +173,7 @@ if (typeof normalizeSectionLabel === 'function') {
     userSettings.introLabel = normalizeSectionLabel(userSettings.introLabel, 'Intro');
     userSettings.interLabel = normalizeSectionLabel(userSettings.interLabel, 'Inter');
 }
+if (typeof userSettings.metronomePitch === 'undefined') userSettings.metronomePitch = 800;
 
 function isMobileView() {
     return window.innerWidth <= 1024 || (typeof userSettings !== 'undefined' && userSettings.forceMobile);
@@ -219,7 +221,7 @@ async function loadLibrary() {
         window.library = [];
         library = [];
     }
-    if (typeof sortLibrary === 'function') sortLibrary(userSettings.sortMethod || 'modified');
+    if (typeof sortLibrary === 'function') sortLibrary(userSettings.sortMethod || 'modified', { fromSync: true });
     if (typeof populateTags === 'function') populateTags();
     if (typeof renderSidebar === 'function') renderSidebar();
 }
@@ -263,11 +265,15 @@ function populateTags() {
 
 function applyFilters() { if (typeof renderSidebar === 'function') renderSidebar(); }
 
-function sortLibrary(method) {
+function sortLibrary(method, opts) {
     if (!method) method = 'modified';
+    const prevSort = (typeof userSettings !== 'undefined' && userSettings && userSettings.sortMethod) ? userSettings.sortMethod : 'modified';
     if (typeof userSettings !== 'undefined') {
         userSettings.sortMethod = method;
         safeSetLocal('mnotes_settings', JSON.stringify(userSettings));
+    }
+    if (!(opts && opts.fromSync) && prevSort !== method && typeof window.recordAndSyncAccountPrefs === 'function') {
+        window.recordAndSyncAccountPrefs({ sortMethod: method });
     }
     const sortSel = document.getElementById('sortFilter');
     if (sortSel) sortSel.value = method;

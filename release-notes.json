@@ -2,6 +2,36 @@
   "_comment": "Σημειώσεις έκδοσης, ΟΡΑΤΕΣ ΣΤΟΝ ΧΡΗΣΤΗ / User-facing Release Notes. Νεότερη έκδοση πρώτη / Newest first. type: new | fix | improved",
   "releases": [
     {
+      "version": "2.9.17",
+      "date": "2026-12-18",
+      "title": {
+        "el": "Οι Ρυθμίσεις Ακολουθούν τον Λογαριασμό & Αποθήκευση Μετρονόμου",
+        "en": "Account-Synced Settings & Saved Metronome Pitch"
+      },
+      "title_solo": {
+        "el": "Αποθήκευση Ήχου Μετρονόμου",
+        "en": "Saved Metronome Pitch"
+      },
+      "items": [
+        {
+          "type": "new",
+          "editions": ["pro"],
+          "text": {
+            "el": "Οι μουσικές και πάγιες προτιμήσεις σας (θέμα, γλώσσα, αλλοιώσεις, μέγιστο Capo, ονόματα Intro/Inter, διαφάνεια προσαρτημάτων, όργανο κουρδιστηριού, καθυστέρηση Play και μαθημένοι χρόνοι έναρξης) ακολουθούν πλέον τον λογαριασμό σας σε όλες τις συσκευές με συγχώνευση βάσει πιο πρόσφατης αλλαγής, ενώ ρυθμίσεις οθόνης, πεντάλ και θέσεις παραθύρων μένουν στη συσκευή.",
+            "en": "Your musical and personal preferences (theme, language, accidentals, max Capo, Intro/Inter labels, attachment opacity, tuner instrument, Play delay, and learned song start timings) now sync across all your devices using most-recent-wins merging, while screen, pedal, and window layout settings remain per device."
+          }
+        },
+        {
+          "type": "fix",
+          "editions": ["pro", "solo"],
+          "text": {
+            "el": "Η συχνότητα ήχου του μετρονόμου στις Ρυθμίσεις αποθηκεύεται πλέον κανονικά και διατηρείται μετά από ανανέωση.",
+            "en": "The metronome tick frequency in Settings now persists properly across reloads."
+          }
+        }
+      ]
+    },
+    {
       "version": "2.9.16",
       "date": "2026-12-18",
       "title": {
