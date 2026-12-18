@@ -2,6 +2,36 @@
   "_comment": "Σημειώσεις έκδοσης, ΟΡΑΤΕΣ ΣΤΟΝ ΧΡΗΣΤΗ / User-facing Release Notes. Νεότερη έκδοση πρώτη / Newest first. type: new | fix | improved",
   "releases": [
     {
+      "version": "2.9.15",
+      "date": "2026-12-18",
+      "title": {
+        "el": "Λεπτή Κεφαλίδα Αιωρούμενου, Αποθήκευση Μεγέθους & Καθαρή Αντιστροφή ABC",
+        "en": "Slimmer Floating Header, Saved Size & Crisp Dark ABC Inversion"
+      },
+      "title_solo": {
+        "el": "Λεπτή Κεφαλίδα Αιωρούμενου, Αποθήκευση Μεγέθους & Καθαρή Αντιστροφή ABC",
+        "en": "Slimmer Floating Header, Saved Size & Crisp Dark ABC Inversion"
+      },
+      "items": [
+        {
+          "type": "improved",
+          "editions": ["pro", "solo"],
+          "text": {
+            "el": "Η κεφαλίδα του αιωρούμενου παραθύρου έγινε πολύ λεπτότερη για περισσότερο χώρο στην παρτιτούρα, με τα «Διαπερατό» και «Αντιστροφή χρωμάτων» τακτοποιημένα στο μενού «⋯», ενώ η διαφάνεια (0–100%) μεταφέρθηκε στις Ρυθμίσεις με ζωντανή προεπισκόπηση.",
+            "en": "The floating window header is now much slimmer to maximize score space, with Pass-through and Invert colors tucked under the \"⋯\" menu and attachment opacity (0–100%) moved to Settings with live preview."
+          }
+        },
+        {
+          "type": "fix",
+          "editions": ["pro", "solo"],
+          "text": {
+            "el": "Οι παρτιτούρες ABC σε αντιστροφή/σκούρο θέμα εμφανίζουν πλέον καθαρές ανοιχτόχρωμες νότες σε αιωρούμενο παράθυρο και μεγιστοποίηση, ενώ η αλλαγή μεγέθους σταματά αυστηρά στα όρια της Σκηνής και αποθηκεύεται.",
+            "en": "ABC scores with Invert/dark theme now render sharp light notes in both floating window and maximized view, and window resizing stays strictly inside Stage bounds while persisting across sessions."
+          }
+        }
+      ]
+    },
+    {
       "version": "2.9.14",
       "date": "2026-12-18",
       "title": {

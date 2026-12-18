@@ -6586,6 +6586,29 @@ body.play-mode #compactBarTwinWarn {
     height: auto;
     display: block;
 }
+.stage-visual-layer.is-inverted #stage-abc-paper {
+    background: #0c1018;
+    color: #f8fafc;
+}
+.stage-visual-layer.is-inverted #stage-abc-paper svg {
+    filter: none !important;
+    color: #f8fafc;
+    fill: currentColor;
+}
+.stage-visual-layer.is-inverted #stage-abc-paper svg [fill]:not([fill="none"]) {
+    fill: currentColor;
+}
+.stage-visual-layer.is-inverted #stage-abc-paper svg [stroke]:not([stroke="none"]) {
+    stroke: currentColor;
+}
+.stage-visual-layer.is-inverted #stage-abc-paper svg .abcjs-chord,
+.stage-visual-layer.is-inverted #stage-abc-paper svg .abcjs-annotation {
+    fill: var(--chord-color, #fbbf24) !important;
+    stroke: none !important;
+}
+.stage-visual-layer.is-inverted #stage-pdf-canvas {
+    filter: invert(1) contrast(1.08);
+}
 .stage-score-page-info,
 #pdf-page-info {
     position: absolute;
@@ -6739,31 +6762,43 @@ body.play-mode .floating-window.is-minimized {
     cursor: pointer;
 }
 .floating-window.is-minimized .fw-body,
-.floating-window.is-minimized .fw-resizer {
+.floating-window.is-minimized .fw-resizer,
+.floating-window.is-minimized .fw-more-menu {
     display: none !important;
 }
 .fw-header {
     background: var(--surface-ctl, var(--bg-sidebar));
     color: var(--text-main);
-    padding: 8px 10px;
+    padding: 0 6px;
+    height: 26px;
+    min-height: 26px;
     border-bottom: 1px solid var(--border-strong, var(--border-color));
-    gap: 8px;
+    gap: 4px;
     flex-shrink: 0;
+    box-sizing: border-box;
 }
 .fw-title {
-    font-size: 0.85rem;
+    font-size: 0.75rem;
     font-weight: 700;
+    line-height: 1.1;
     color: var(--text-main);
     overflow: hidden;
     white-space: nowrap;
     text-overflow: ellipsis;
     min-width: 0;
     flex: 1;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+.fw-title i {
+    font-size: 0.7rem;
+    flex-shrink: 0;
 }
 .fw-controls {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: 2px;
     flex-shrink: 0;
 }
 .fw-controls button {
@@ -6771,56 +6806,119 @@ body.play-mode .floating-window.is-minimized {
     border: none;
     color: var(--text-muted);
     cursor: pointer;
-    width: 28px;
-    height: 28px;
-    border-radius: 6px;
+    width: 22px;
+    height: 22px;
+    border-radius: 4px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     padding: 0;
     margin: 0;
+    font-size: 0.72rem;
 }
 .fw-controls button:hover {
     color: var(--text-main);
     background: var(--surface-ctl-hover, rgba(128, 128, 128, 0.16));
 }
+.fw-controls button.fw-btn-more.has-active {
+    color: var(--accent);
+}
 .fw-controls button.fw-btn-expand { color: var(--accent); }
 .fw-controls button.fw-btn-close { color: var(--danger, #e05252); }
-.fw-controls button.fw-btn-lock.is-active {
-    background: var(--accent);
-    color: #111111;
-}
-.fw-opacity-wrap {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 0 4px;
-    height: 28px;
-    color: var(--text-muted);
-    cursor: pointer;
-}
-.fw-opacity-wrap i {
-    font-size: 0.72rem;
-}
-.fw-opacity-slider {
-    width: 54px;
-    height: 18px;
-    accent-color: var(--accent);
-    cursor: pointer;
-    margin: 0;
-}
-@media (max-width: 600px) {
-    .fw-opacity-slider { width: 42px; }
-}
-.floating-window.is-minimized .fw-opacity-wrap,
-.floating-window.is-minimized .fw-btn-invert,
-.floating-window.is-minimized .fw-btn-lock,
+.floating-window.is-minimized .fw-btn-more,
 .floating-window.is-minimized .fw-btn-min {
     display: none !important;
 }
-.fw-controls button.fw-btn-invert.is-active {
-    background: var(--surface-ctl-active, rgba(59, 130, 246, 0.25));
+.fw-more-menu {
+    position: absolute;
+    top: 28px;
+    right: 6px;
+    z-index: 30;
+    min-width: 190px;
+    background: var(--bg-panel, #1e293b);
+    color: var(--text-main, #f8fafc);
+    border: 1px solid var(--border-strong, var(--border-color));
+    border-radius: 8px;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35);
+    padding: 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.fw-more-menu[hidden] {
+    display: none !important;
+}
+.fw-more-menu .fw-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 36px;
+    padding: 6px 10px;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-main);
+    font-size: 0.82rem;
+    font-weight: 600;
+    text-align: left;
+    cursor: pointer;
+    box-sizing: border-box;
+}
+.fw-more-menu .fw-menu-item:hover {
+    background: var(--surface-ctl-hover, rgba(148, 163, 184, 0.16));
+}
+.fw-more-menu .fw-menu-item.is-active {
+    background: var(--surface-ctl-active, rgba(59, 130, 246, 0.2));
     color: var(--accent);
+}
+.fw-more-menu .fw-menu-label {
+    flex: 1;
+}
+.fw-more-menu .fw-menu-state {
+    font-size: 0.68rem;
+    font-weight: 800;
+    letter-spacing: 0.4px;
+    opacity: 0.85;
+}
+@media (pointer: coarse), (max-width: 768px) {
+    .floating-window:not(.is-minimized) .fw-header {
+        height: 36px;
+        min-height: 36px;
+        padding: 0 4px;
+        gap: 2px;
+    }
+    .floating-window:not(.is-minimized) .fw-controls button {
+        width: 36px;
+        height: 36px;
+        min-width: 36px;
+        min-height: 36px;
+        font-size: 0.78rem;
+    }
+    .floating-window:not(.is-minimized) .fw-more-menu {
+        top: 38px;
+    }
+    .fw-more-menu .fw-menu-item {
+        min-height: 42px;
+    }
+    .fw-resizer {
+        width: 34px;
+        height: 34px;
+    }
+}
+body.mobile-layout-active .floating-window:not(.is-minimized) .fw-header {
+    height: 36px;
+    min-height: 36px;
+    padding: 0 4px;
+}
+body.mobile-layout-active .floating-window:not(.is-minimized) .fw-controls button {
+    width: 36px;
+    height: 36px;
+    min-width: 36px;
+    min-height: 36px;
+}
+body.mobile-layout-active .floating-window:not(.is-minimized) .fw-more-menu {
+    top: 38px;
 }
 
 /* 449: Σταδιακή διαφάνεια χαρτιού (2 στρώσεις: κάτω μελάνι 100% καθαρό, πάνω χαρτί 0..100%) + προαιρετική αντιστροφή χρωμάτων */
@@ -6840,20 +6938,36 @@ body.play-mode .floating-window.is-minimized {
     background: transparent !important;
     box-shadow: none !important;
 }
-/* ABC (SVG): Το χρώμα φόντου του χαρτιού ξεθωριάζει γραμμικά, το SVG/νότες μένουν πάντα opacity: 1 */
+/* ABC (SVG): Το χρώμα φόντου του χαρτιού ξεθωριάζει γραμμικά, το SVG/νότες μένουν πάντα opacity: 1.
+   Στο .is-inverted οι νότες παίρνουν ανοιχτό currentColor ΧΩΡΙΣ filter:invert(1), αλλιώς διπλο-αντιστρέφονται σε μαύρο. */
 .fw-abc-paper {
     background-color: rgba(255, 255, 255, var(--fw-paper-alpha, 1));
+    color: #111827;
     opacity: 1;
+}
+.floating-window.is-inverted .fw-body,
+.floating-window.is-inverted .fw-abc-wrap {
+    background: transparent !important;
 }
 .floating-window.is-inverted .fw-abc-paper {
     background-color: rgba(12, 16, 24, var(--fw-paper-alpha, 1));
+    color: #f8fafc;
 }
 .floating-window.is-inverted .fw-abc-paper svg {
-    filter: invert(1) contrast(1.08);
+    filter: none !important;
+    color: #f8fafc;
+    fill: currentColor;
+}
+.floating-window.is-inverted .fw-abc-paper svg [fill]:not([fill="none"]) {
+    fill: currentColor;
+}
+.floating-window.is-inverted .fw-abc-paper svg [stroke]:not([stroke="none"]) {
+    stroke: currentColor;
 }
 .floating-window.is-inverted .fw-abc-paper svg .abcjs-chord,
 .floating-window.is-inverted .fw-abc-paper svg .abcjs-annotation {
-    fill: #0ea5e9;
+    fill: var(--chord-color, #fbbf24) !important;
+    stroke: none !important;
 }
 
 /* PDF (2 canvas layers): Πάνω κανονικό canvas ξεθωριάζει με --fw-paper-alpha, κάτω μελάνι μένει 100% με multiply/screen */
@@ -6969,8 +7083,11 @@ body:not(.theme-light) .floating-window.is-translucent.is-inverted .fw-img-ink {
     pointer-events: none !important;
 }
 .floating-window.is-pass-through .fw-header,
-.floating-window.is-pass-through .fw-header * {
+.floating-window.is-pass-through .fw-header *,
+.floating-window.is-pass-through .fw-more-menu,
+.floating-window.is-pass-through .fw-more-menu * {
     pointer-events: auto !important;
+    opacity: 1 !important;
 }
 .fw-body {
     flex: 1;

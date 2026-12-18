@@ -92,6 +92,7 @@ window.mNotes.ui.settings = window.mNotes.ui.settings || {};
         const pitchInp = document.getElementById('rngPitch');
         const vPitch = document.getElementById('valMetronomePitch');
         if (pitchInp && vPitch) vPitch.textContent = pitchInp.value + ' Hz';
+        settingsMod.syncAttachmentOpacityUI();
         settingsMod.applyLibraryTextSize();
         settingsMod.syncKeyBadgeActionUI();
 
@@ -235,6 +236,11 @@ window.mNotes.ui.settings = window.mNotes.ui.settings || {};
         
         const maxCapoInp = document.getElementById('setMaxCapo');
         if (maxCapoInp) userSettings.maxCapo = parseInt(maxCapoInp.value) || 12;
+
+        const attOpInp = document.getElementById('setAttachmentOpacity');
+        if (attOpInp && typeof FloatingTools !== 'undefined' && typeof FloatingTools.setOpacityPercent === 'function') {
+            FloatingTools.setOpacityPercent(attOpInp.value);
+        }
 
         safeSetLocal('mnotes_settings', JSON.stringify(userSettings));
 
@@ -565,7 +571,32 @@ window.mNotes.ui.settings = window.mNotes.ui.settings || {};
         else if (typeof refreshPlayerUI === 'function') refreshPlayerUI();
     };
 
+    settingsMod.syncAttachmentOpacityUI = function() {
+        let pct = 100;
+        if (typeof FloatingTools !== 'undefined' && typeof FloatingTools.getViewPrefs === 'function') {
+            const p = FloatingTools.getViewPrefs();
+            if (p && p.opacity !== undefined) pct = Math.round(Number(p.opacity) * 100);
+        }
+        pct = Math.max(0, Math.min(100, Number.isFinite(pct) ? pct : 100));
+        const rng = document.getElementById('setAttachmentOpacity');
+        const val = document.getElementById('valAttachmentOpacity');
+        if (rng) rng.value = String(pct);
+        if (val) val.textContent = pct + '%';
+    };
+
+    settingsMod.onAttachmentOpacityInput = function(rawVal) {
+        const n = Number(rawVal);
+        const pct = Math.max(0, Math.min(100, Number.isFinite(n) ? Math.round(n) : 100));
+        const val = document.getElementById('valAttachmentOpacity');
+        if (val) val.textContent = pct + '%';
+        if (typeof FloatingTools !== 'undefined' && typeof FloatingTools.setOpacityPercent === 'function') {
+            FloatingTools.setOpacityPercent(pct);
+        }
+    };
+
     // --- Aliases ---
+    window.onAttachmentOpacityInput = settingsMod.onAttachmentOpacityInput;
+    window.syncAttachmentOpacityUI = settingsMod.syncAttachmentOpacityUI;
     window.setKeyBadgeAction = settingsMod.setKeyBadgeAction;
     window.setScoreOpenMode = settingsMod.setScoreOpenMode;
     window.syncScoreSettingsUI = settingsMod.syncScoreSettingsUI;

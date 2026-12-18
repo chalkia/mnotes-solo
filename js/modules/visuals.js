@@ -255,6 +255,16 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
         layer.classList.toggle('half-screen', isHalf);
         if (viewPlayer) viewPlayer.classList.toggle('score-half-open', isHalf);
 
+        let shouldInvert = false;
+        if (typeof FloatingTools !== 'undefined' && typeof FloatingTools._getInvertForFile === 'function') {
+            const viewPrefs = typeof FloatingTools.getViewPrefs === 'function' ? FloatingTools.getViewPrefs() : { opacity: 1 };
+            const isTranslucent = Math.round((viewPrefs.opacity !== undefined ? viewPrefs.opacity : 1) * 100) < 100;
+            const stableUrl = (docMeta && docMeta.attObj && docMeta.attObj.originalUrl) || (docMeta && docMeta.url) || '';
+            const docKind = (docMeta && docMeta.kind) || 'unknown';
+            shouldInvert = FloatingTools._getInvertForFile(stableUrl, docKind, isTranslucent);
+        }
+        layer.classList.toggle('is-inverted', !!shouldInvert);
+
         content.innerHTML = contentHtml;
 
         if (typeof isMobileView === 'function' && isMobileView()) {
@@ -316,6 +326,7 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
         if (layer) {
             layer.style.display = 'none';
             layer.classList.remove('half-screen');
+            layer.classList.remove('is-inverted');
         }
         if (content) content.innerHTML = '';
         if (viewPlayer) viewPlayer.classList.remove('score-half-open');
