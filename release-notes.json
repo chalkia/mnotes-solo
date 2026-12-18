@@ -2,6 +2,28 @@
   "_comment": "Σημειώσεις έκδοσης, ΟΡΑΤΕΣ ΣΤΟΝ ΧΡΗΣΤΗ / User-facing Release Notes. Νεότερη έκδοση πρώτη / Newest first. type: new | fix | improved",
   "releases": [
     {
+      "version": "2.9.16",
+      "date": "2026-12-18",
+      "title": {
+        "el": "Προσαρμοσμένα Ονόματα «Intro» και «Inter»",
+        "en": "Custom Names for \"Intro\" and \"Inter\""
+      },
+      "title_solo": {
+        "el": "Προσαρμοσμένα Ονόματα «Intro» και «Inter»",
+        "en": "Custom Names for \"Intro\" and \"Inter\""
+      },
+      "items": [
+        {
+          "type": "new",
+          "editions": ["pro", "solo"],
+          "text": {
+            "el": "Στις Ρυθμίσεις (ενότητα «Συγχορδίες & Τρανσπόζο») μπορείτε πλέον να ορίσετε τα δικά σας ονόματα για την Εισαγωγή και το Ενδιάμεσο (έως 16 χαρακτήρες, π.χ. «Εισαγωγή» και «Γύρισμα»), τα οποία εμφανίζονται αμέσως στη Σκηνή και στην εκτύπωση PDF.",
+            "en": "In Settings (Chords & Transpose) you can now set your own custom names for Intro and Inter (up to 16 characters, e.g. \"Εισαγωγή\" and \"Γύρισμα\"), applied immediately on Stage and in PDF printouts."
+          }
+        }
+      ]
+    },
+    {
       "version": "2.9.15",
       "date": "2026-12-18",
       "title": {

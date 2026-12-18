@@ -159,7 +159,7 @@ var allSetlists = {};
 
 var userSettings = JSON.parse(localStorage.getItem('mnotes_settings')) || {
     scrollSpeed: 50, maxCapo: 12, theme: (typeof document !== 'undefined' && document.body && document.body.classList.contains('theme-dark')) ? 'theme-dark' : 'theme-slate', introScale: 0, keepScreenOn: false, sortMethod: 'modified',
-    chordSize: 1, chordDist: 0, chordColor: 'default', playDelay: 0
+    chordSize: 1, chordDist: 0, chordColor: 'default', playDelay: 0, introLabel: 'Intro', interLabel: 'Inter'
 };
 // Migration for accidentals
 if (userSettings.forceSharps !== undefined && userSettings.accidentalMode === undefined) {
@@ -168,6 +168,10 @@ if (userSettings.forceSharps !== undefined && userSettings.accidentalMode === un
     safeSetLocal('mnotes_settings', JSON.stringify(userSettings));
 }
 if (!userSettings.accidentalMode) userSettings.accidentalMode = 'scale';
+if (typeof normalizeSectionLabel === 'function') {
+    userSettings.introLabel = normalizeSectionLabel(userSettings.introLabel, 'Intro');
+    userSettings.interLabel = normalizeSectionLabel(userSettings.interLabel, 'Inter');
+}
 
 function isMobileView() {
     return window.innerWidth <= 1024 || (typeof userSettings !== 'undefined' && userSettings.forceMobile);

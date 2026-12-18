@@ -303,8 +303,11 @@ window.mNotes.ui.export = window.mNotes.ui.export || {};
                 return exportMod.formatIntroText(text, s, transposeVal, chordRx);
             }
 
-            if (introRaw.trim() !== "" && !printLyricsOnly) introSectionHtml += `<div class="intro-line"><strong>Intro:</strong> ${formatIntroText(introRaw)}</div>`;
-            if (interRaw.trim() !== "" && !printLyricsOnly) introSectionHtml += `<div class="intro-line"><strong>Interlude:</strong> ${formatIntroText(interRaw)}</div>`;
+            const secLabels = (typeof getStageSectionLabels === 'function')
+                ? getStageSectionLabels()
+                : { introEscaped: 'Intro', interEscaped: 'Inter' };
+            if (introRaw.trim() !== "" && !printLyricsOnly) introSectionHtml += `<div class="intro-line"><strong>${secLabels.introEscaped}:</strong> ${formatIntroText(introRaw)}</div>`;
+            if (interRaw.trim() !== "" && !printLyricsOnly) introSectionHtml += `<div class="intro-line"><strong>${secLabels.interEscaped}:</strong> ${formatIntroText(interRaw)}</div>`;
             
             let introBlock = introSectionHtml !== "" ? `<div class="intro-section">${introSectionHtml}</div>` : "";
             title = title.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();

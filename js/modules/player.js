@@ -329,12 +329,15 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
             const hasInter = Boolean(interText && interText.trim().length > 0);
 
             if (hasIntro || hasInter) {
+                const secLabels = (typeof getStageSectionLabels === 'function')
+                    ? getStageSectionLabels()
+                    : { introEscaped: 'Intro', interEscaped: 'Inter' };
                 let introHtml = '';
                 if (hasIntro) {
-                    introHtml += `<div class="intro-row"><span class="intro-label">Intro:</span> <span class="intro-content">${parseMetaLine(introText)}</span></div>`;
+                    introHtml += `<div class="intro-row"><span class="intro-label">${secLabels.introEscaped}:</span> <span class="intro-content">${parseMetaLine(introText)}</span></div>`;
                 }
                 if (hasInter) {
-                    introHtml += `<div class="intro-row"><span class="intro-label">Inter:</span> <span class="intro-content">${parseMetaLine(interText)}</span></div>`;
+                    introHtml += `<div class="intro-row"><span class="intro-label">${secLabels.interEscaped}:</span> <span class="intro-content">${parseMetaLine(interText)}</span></div>`;
                 }
                 introContainer.innerHTML = introHtml;
                 introContainer.style.display = '';

@@ -644,7 +644,39 @@ window.mNotes.ui = window.mNotes.ui || {};
         return detected;
     };
 
+    utils.escapeHtml = function(str) {
+        return String(str == null ? '' : str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    };
+
+    /** Κανονικοποίηση ετικέτας Intro/Inter (trim, έως 16 χαρακτήρες, κενό -> προεπιλογή). */
+    utils.normalizeSectionLabel = function(raw, defaultLabel) {
+        var fallback = (typeof defaultLabel === 'string' && defaultLabel) ? defaultLabel : 'Intro';
+        var cleaned = String(raw == null ? '' : raw).trim().slice(0, 16).trim();
+        return cleaned || fallback;
+    };
+
+    /** Επιστρέφει τις τρέχουσες ετικέτες Intro/Inter (κανονικοποιημένες και HTML-escaped). */
+    utils.getStageSectionLabels = function() {
+        var us = (typeof userSettings !== 'undefined' && userSettings) ? userSettings : null;
+        var intro = utils.normalizeSectionLabel(us && us.introLabel, 'Intro');
+        var inter = utils.normalizeSectionLabel(us && us.interLabel, 'Inter');
+        return {
+            intro: intro,
+            inter: inter,
+            introEscaped: utils.escapeHtml(intro),
+            interEscaped: utils.escapeHtml(inter)
+        };
+    };
+
     // --- Create Global Aliases for backward compatibility ---
+    window.escapeHtml = utils.escapeHtml;
+    window.normalizeSectionLabel = utils.normalizeSectionLabel;
+    window.getStageSectionLabels = utils.getStageSectionLabels;
     window.isAbcAttachment = utils.isAbcAttachment;
     window.getAttachmentKind = utils.getAttachmentKind;
     window.detectAttachmentKind = utils.detectAttachmentKind;

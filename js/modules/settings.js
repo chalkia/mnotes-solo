@@ -65,6 +65,9 @@ window.mNotes.ui.settings = window.mNotes.ui.settings || {};
             if (el) el.checked = checkboxes[id] || false;
         }
 
+        const secLabels = (typeof getStageSectionLabels === 'function')
+            ? getStageSectionLabels()
+            : { intro: 'Intro', inter: 'Inter' };
         const values = {
             'setTheme': userSettings.theme || 'theme-dark',
             'setChordSize': userSettings.chordSize || 1,
@@ -74,6 +77,8 @@ window.mNotes.ui.settings = window.mNotes.ui.settings || {};
             'setPlayDelay': (typeof userSettings.playDelay !== 'undefined') ? userSettings.playDelay : 0,
             'setRefFreq': userSettings.refFreq || 440,
             'setMaxCapo': userSettings.maxCapo || 12,
+            'setIntroLabel': secLabels.intro,
+            'setInterLabel': secLabels.inter,
             'setAccidentalMode': userSettings.accidentalMode || 'scale',
             'setPedalLeft': userSettings.pedalLeftAction || 'scroll',
             'setPedalRight': userSettings.pedalRightAction || 'scroll'
@@ -236,6 +241,17 @@ window.mNotes.ui.settings = window.mNotes.ui.settings || {};
         
         const maxCapoInp = document.getElementById('setMaxCapo');
         if (maxCapoInp) userSettings.maxCapo = parseInt(maxCapoInp.value) || 12;
+
+        const introLabelInp = document.getElementById('setIntroLabel');
+        if (introLabelInp && typeof normalizeSectionLabel === 'function') {
+            userSettings.introLabel = normalizeSectionLabel(introLabelInp.value, 'Intro');
+            introLabelInp.value = userSettings.introLabel;
+        }
+        const interLabelInp = document.getElementById('setInterLabel');
+        if (interLabelInp && typeof normalizeSectionLabel === 'function') {
+            userSettings.interLabel = normalizeSectionLabel(interLabelInp.value, 'Inter');
+            interLabelInp.value = userSettings.interLabel;
+        }
 
         const attOpInp = document.getElementById('setAttachmentOpacity');
         if (attOpInp && typeof FloatingTools !== 'undefined' && typeof FloatingTools.setOpacityPercent === 'function') {

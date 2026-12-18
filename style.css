@@ -2558,6 +2558,49 @@ body.band-mode .top-nav {
     text-align: center;
     box-sizing: border-box;
 }
+#settingsModal .set-text {
+    width: 126px;
+    max-width: 48%;
+    height: 24px;
+    padding: 0 9px;
+    border-radius: 999px;
+    background: var(--surface-ctl, var(--input-bg));
+    border: 1px solid var(--border-strong, var(--border-color));
+    color: var(--text-ctl, var(--text-main));
+    font-family: inherit;
+    font-size: 0.74rem;
+    font-weight: 700;
+    box-sizing: border-box;
+}
+#settingsModal .set-text::placeholder {
+    color: var(--text-muted);
+    font-weight: 500;
+}
+#settingsModal .set-pair-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    align-items: end;
+}
+#settingsModal .set-pair-field {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+    cursor: pointer;
+}
+#settingsModal .set-pair-field > span {
+    font-size: 0.72rem;
+    color: var(--text-ctl, var(--text-main));
+    font-weight: 500;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+#settingsModal .set-pair-field .set-text {
+    width: 100%;
+    max-width: none;
+}
 #settingsModal .set-unit {
     font-size: 0.72rem;
     color: var(--text-muted);

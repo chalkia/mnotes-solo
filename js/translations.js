@@ -1507,7 +1507,9 @@ const TRANSLATIONS = {
         btn_save_for_me_only: "Only for me",
         lbl_stage_personal_trans: "Key",
         lbl_print_my_capo: "Print my capo",
-        btn_print: "Print"
+        btn_print: "Print",
+        lbl_intro_label: "Label for Intro",
+        lbl_inter_label: "Label for Inter"
     },
 
     el: {
@@ -3001,7 +3003,9 @@ const TRANSLATIONS = {
         btn_save_for_me_only: "Μόνο για μένα",
         lbl_stage_personal_trans: "Τόνος",
         lbl_print_my_capo: "Τύπωνε το capo μου",
-        btn_print: "Εκτύπωση"
+        btn_print: "Εκτύπωση",
+        lbl_intro_label: "Όνομα για την Εισαγωγή",
+        lbl_inter_label: "Όνομα για το Ενδιάμεσο"
     }
 };
 
