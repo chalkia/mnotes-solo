@@ -590,6 +590,9 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
             }
             if (typeof window.updateCompactExpandArrow === 'function') window.updateCompactExpandArrow();
         }
+        if (typeof FloatingTools !== 'undefined' && typeof FloatingTools.clampAllToViewport === 'function') {
+            FloatingTools.clampAllToViewport();
+        }
     };
 
     player.getMediaEmbedHtml = function(url) {
@@ -1095,7 +1098,7 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
                             category: 'score',
                             transpose: parseInt(el.getAttribute('data-abc-transpose'), 10) || savedTr,
                             content: loadedAbc || inlineText || ''
-                        });
+                        }, { openedFrom: 'inline' });
                     }
                 });
             }

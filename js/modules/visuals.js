@@ -126,6 +126,8 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
                     restoreRect: {
                         left: fwSnap.left,
                         top: fwSnap.top,
+                        relX: fwSnap.relX,
+                        relY: fwSnap.relY,
                         width: fwSnap.width,
                         height: fwSnap.height
                     },
@@ -335,6 +337,8 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
             ? FloatingTools.getIdFromUrl(activeKey)
             : null;
         let activeRestored = false;
+        const isInlineOrigin = !!(activeMeta && activeMeta.openedFrom === 'inline');
+        const isPedalExit = !!(opts && (opts.reason === 'pedal' || opts.reason === 'pager'));
 
         document.querySelectorAll('.floating-window[data-hidden-by-visual-layer="1"]').forEach(fw => {
             delete fw.dataset.hiddenByVisualLayer;
@@ -342,8 +346,8 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
                 fw.style.display = 'flex';
                 if (fw.id === activeViewerId) activeRestored = true;
                 if (typeof FloatingTools !== 'undefined') {
-                    if (fw.id === activeViewerId && wasOpen && !skipAutoMin && typeof FloatingTools.setMinimized === 'function') {
-                        FloatingTools.setMinimized(fw.id, true, { skipSave: true });
+                    if (fw.id === activeViewerId && wasOpen && !skipAutoMin && !isPedalExit && typeof FloatingTools.setMinimized === 'function') {
+                        FloatingTools.setMinimized(fw.id, !isInlineOrigin, { skipSave: true });
                     } else if (typeof FloatingTools.refreshContent === 'function') {
                         FloatingTools.refreshContent(fw.id);
                     }
@@ -352,12 +356,13 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
             }
         });
 
-        if (wasOpen && !isEd && !skipAutoMin && !activeRestored && activeMeta && activeMeta.kind && activeMeta.kind !== 'unknown' &&
+        if (wasOpen && !isEd && !skipAutoMin && !(isInlineOrigin && isPedalExit) && !activeRestored && activeMeta && activeMeta.kind && activeMeta.kind !== 'unknown' &&
             typeof FloatingTools !== 'undefined' && typeof FloatingTools.loadContent === 'function') {
             const typeArg = activeMeta.kind === 'abc' ? 'score' : activeMeta.kind;
             FloatingTools.loadContent(activeMeta.url, typeArg, activeMeta.name, activeMeta.attObj, {
                 userInitiated: true,
-                startMinimized: true
+                startMinimized: !isInlineOrigin,
+                forceExpanded: isInlineOrigin
             });
         }
     };
@@ -669,7 +674,7 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
 
     visualsMod.nextScorePage = function() {
         if (!visualsMod.abcTotalPages || visualsMod.currentAbcPage >= visualsMod.abcTotalPages) {
-            visualsMod.closeLayer();
+            visualsMod.closeLayer({ reason: 'pedal' });
             return;
         }
         visualsMod.renderAbcPage(visualsMod.currentAbcPage + 1);
@@ -677,7 +682,7 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
 
     visualsMod.prevScorePage = function() {
         if (!visualsMod.abcTotalPages || visualsMod.currentAbcPage <= 1) {
-            visualsMod.closeLayer();
+            visualsMod.closeLayer({ reason: 'pedal' });
             return;
         }
         visualsMod.renderAbcPage(visualsMod.currentAbcPage - 1);
@@ -739,7 +744,8 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
                     url: url || '',
                     kind: 'abc',
                     name: name || 'ABC',
-                    attObj: probe
+                    attObj: probe,
+                    openedFrom: (restoreOpts && restoreOpts.openedFrom) ? restoreOpts.openedFrom : undefined
                 });
                 visualsMod._mountBodyPager('abc', 'window.prevScorePage', 'window.nextScorePage');
                 visualsMod.setActiveDocUrl(url);
@@ -766,7 +772,8 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
                 url: url || '',
                 kind: 'abc',
                 name: name || 'ABC',
-                attObj: probe
+                attObj: probe,
+                openedFrom: (restoreOpts && restoreOpts.openedFrom) ? restoreOpts.openedFrom : undefined
             });
             visualsMod._mountBodyPager('abc', 'window.prevScorePage', 'window.nextScorePage');
             visualsMod.setActiveDocUrl(url);
@@ -1032,7 +1039,7 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
     visualsMod.nextPdfPage = function() {
         if (!visualsMod.currentPdfObj) return;
         if (visualsMod.currentPdfPage >= visualsMod.currentPdfObj.numPages) {
-            visualsMod.closeLayer();
+            visualsMod.closeLayer({ reason: 'pedal' });
             return;
         }
         visualsMod.currentPdfPage++;
@@ -1042,7 +1049,7 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
     visualsMod.prevPdfPage = function() {
         if (!visualsMod.currentPdfObj) return;
         if (visualsMod.currentPdfPage <= 1) {
-            visualsMod.closeLayer();
+            visualsMod.closeLayer({ reason: 'pedal' });
             return;
         }
         visualsMod.currentPdfPage--;

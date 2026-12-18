@@ -157,6 +157,9 @@ window.mNotes.ui.utils = window.mNotes.ui.utils || {};
         document.documentElement.style.setProperty('--nav-width', clamped.nav + 'px');
         document.documentElement.style.setProperty('--tools-width', clamped.tools + 'px');
         syncResizerAria(clamped.nav, clamped.tools);
+        if (typeof FloatingTools !== 'undefined' && typeof FloatingTools.clampAllToViewport === 'function') {
+            FloatingTools.clampAllToViewport();
+        }
         return clamped;
     };
 
@@ -1129,13 +1132,13 @@ window.mNotes.ui.utils = window.mNotes.ui.utils || {};
             }
             const vc = document.getElementById('visualLayerContent');
             if (!vc) {
-                if (typeof window.closeVisualLayer === 'function') window.closeVisualLayer();
+                if (typeof window.closeVisualLayer === 'function') window.closeVisualLayer({ reason: 'pedal' });
                 return;
             }
             const atBottom = (vc.scrollTop + vc.clientHeight) >= (vc.scrollHeight - 4);
             const atTop = vc.scrollTop <= 4;
             if ((dir > 0 && atBottom) || (dir < 0 && atTop)) {
-                if (typeof window.closeVisualLayer === 'function') window.closeVisualLayer();
+                if (typeof window.closeVisualLayer === 'function') window.closeVisualLayer({ reason: 'pedal' });
             } else {
                 vc.scrollBy({ top: vc.clientHeight * 0.80 * dir, behavior: 'smooth' });
             }

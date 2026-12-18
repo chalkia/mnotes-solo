@@ -7,24 +7,70 @@ const FloatingTools = {
     _autoLoadTimers: [],
     VIEW_PREFS_KEY: 'mnotes_fw_view_prefs',
 
+    _readLayoutStore: function() {
+        try {
+            const raw = localStorage.getItem('mnotes_viewer_layouts');
+            const parsed = raw ? JSON.parse(raw) : {};
+            return (parsed && typeof parsed === 'object') ? parsed : {};
+        } catch (_) {
+            return {};
+        }
+    },
+
+    _writeLayoutStore: function(store) {
+        try {
+            const s = JSON.stringify(store || {});
+            if (typeof safeSetLocal === 'function') safeSetLocal('mnotes_viewer_layouts', s);
+            else localStorage.setItem('mnotes_viewer_layouts', s);
+        } catch (_) {}
+    },
+
+    _isDarkTheme: function() {
+        return (typeof document !== 'undefined' && document.body)
+            ? !document.body.classList.contains('theme-light')
+            : true;
+    },
+
+    _getInvertForFile: function(url, kind, isTranslucent) {
+        const isDark = this._isDarkTheme();
+        const themeKey = isDark ? 'invertDark' : 'invertLight';
+        if (url) {
+            const store = this._readLayoutStore();
+            const entry = store[url];
+            if (entry && typeof entry[themeKey] === 'boolean') {
+                return entry[themeKey];
+            }
+        }
+        // 100% = κανονικό χαρτί. Όταν < 100% στο σκούρο θέμα: αυτόματα αντιστροφή μόνο για PDF και ABC, ΠΟΤΕ για εικόνες (449)
+        return (isDark && isTranslucent) ? (kind === 'pdf' || kind === 'abc') : false;
+    },
+
     getViewPrefs: function() {
         let parsed = null;
         try {
             const raw = localStorage.getItem(this.VIEW_PREFS_KEY);
             if (raw) parsed = JSON.parse(raw);
         } catch (_) {}
+        let opacity = 1;
         const rawOp = parsed && Number(parsed.opacity);
-        const opacity = Number.isFinite(rawOp) ? Math.min(1, Math.max(0.3, Math.round(rawOp * 100) / 100)) : 1;
+        if (Number.isFinite(rawOp)) {
+            if (parsed.v === 2) {
+                opacity = Math.min(1, Math.max(0, Math.round(rawOp * 100) / 100));
+            } else {
+                // Μετατροπή παλιάς κλίμακας [0.30..1.00] -> νέα κλίμακα χαρτιού [0.00..1.00]
+                opacity = Math.min(1, Math.max(0, Math.round(((rawOp - 0.3) / 0.7) * 100) / 100));
+            }
+        }
         const passThrough = !!(parsed && parsed.passThrough);
-        return { opacity, passThrough };
+        return { v: 2, opacity, passThrough };
     },
 
     setViewPrefs: function(patch) {
         const cur = this.getViewPrefs();
         const nextRawOp = (patch && patch.opacity !== undefined) ? Number(patch.opacity) : cur.opacity;
-        const opacity = Number.isFinite(nextRawOp) ? Math.min(1, Math.max(0.3, Math.round(nextRawOp * 100) / 100)) : cur.opacity;
+        const opacity = Number.isFinite(nextRawOp) ? Math.min(1, Math.max(0, Math.round(nextRawOp * 100) / 100)) : cur.opacity;
         const passThrough = (patch && patch.passThrough !== undefined) ? !!patch.passThrough : cur.passThrough;
-        const next = { opacity, passThrough };
+        const next = { v: 2, opacity, passThrough };
         try {
             if (typeof safeSetLocal === 'function') safeSetLocal(this.VIEW_PREFS_KEY, JSON.stringify(next));
             else localStorage.setItem(this.VIEW_PREFS_KEY, JSON.stringify(next));
@@ -38,14 +84,19 @@ const FloatingTools = {
         if (!inst || !inst.el) return;
         const prefs = prefsObj || this.getViewPrefs();
         const el = inst.el;
-        const pct = Math.round((prefs.opacity || 1) * 100);
+        const paperAlpha = Number.isFinite(Number(prefs.opacity)) ? Math.min(1, Math.max(0, Number(prefs.opacity))) : 1;
+        const pct = Math.round(paperAlpha * 100);
         const isTranslucent = !inst.isMinimized && pct < 100;
+        const stableUrl = (inst.attObj && inst.attObj.originalUrl) || el.dataset.url || inst.url || '';
+        const shouldInvert = this._getInvertForFile(stableUrl, inst.kind, isTranslucent);
+
         el.classList.toggle('is-translucent', isTranslucent);
+        el.classList.toggle('is-inverted', !inst.isMinimized && shouldInvert);
         el.classList.toggle('is-pass-through', !inst.isMinimized && !!prefs.passThrough);
-        if (isTranslucent) {
-            el.style.setProperty('--fw-body-opacity', String(prefs.opacity));
+        if (!inst.isMinimized) {
+            el.style.setProperty('--fw-paper-alpha', String(paperAlpha));
         } else {
-            el.style.removeProperty('--fw-body-opacity');
+            el.style.removeProperty('--fw-paper-alpha');
         }
         const slider = el.querySelector('.fw-opacity-slider');
         if (slider && Number(slider.value) !== pct) {
@@ -58,6 +109,11 @@ const FloatingTools = {
             const ico = lockBtn.querySelector('i');
             if (ico) ico.className = prefs.passThrough ? 'fas fa-lock' : 'fas fa-unlock';
         }
+        const invBtn = el.querySelector('.fw-btn-invert');
+        if (invBtn) {
+            invBtn.classList.toggle('is-active', !!shouldInvert);
+            invBtn.setAttribute('aria-pressed', shouldInvert ? 'true' : 'false');
+        }
     },
 
     togglePassThrough: function(viewerId) {
@@ -65,9 +121,219 @@ const FloatingTools = {
         return this.setViewPrefs({ passThrough: !cur.passThrough });
     },
 
+    toggleInvert: function(viewerId) {
+        const inst = this.instances[viewerId];
+        if (!inst || !inst.el) return false;
+        const prefs = this.getViewPrefs();
+        const isTranslucent = !inst.isMinimized && Math.round((prefs.opacity !== undefined ? prefs.opacity : 1) * 100) < 100;
+        const stableUrl = (inst.attObj && inst.attObj.originalUrl) || inst.el.dataset.url || inst.url || '';
+        const cur = this._getInvertForFile(stableUrl, inst.kind, isTranslucent);
+        const next = !cur;
+        if (stableUrl) {
+            const store = this._readLayoutStore();
+            const entry = store[stableUrl] || {};
+            const themeKey = this._isDarkTheme() ? 'invertDark' : 'invertLight';
+            entry[themeKey] = next;
+            store[stableUrl] = entry;
+            this._writeLayoutStore(store);
+        }
+        this.applyViewPrefs(viewerId);
+        return next;
+    },
+
     setOpacityPercent: function(pct) {
-        const val = Math.min(100, Math.max(30, parseInt(pct, 10) || 100));
+        const n = Number(pct);
+        const val = Number.isFinite(n) ? Math.min(100, Math.max(0, Math.round(n))) : 100;
         return this.setViewPrefs({ opacity: val / 100 });
+    },
+
+    _isElVisible: function(el) {
+        if (!el || !el.isConnected) return null;
+        const st = window.getComputedStyle(el);
+        if (!st || st.display === 'none' || st.visibility === 'hidden') return null;
+        const r = el.getBoundingClientRect();
+        return (r && r.width > 1 && r.height > 1) ? r : null;
+    },
+
+    _getStageContainerRect: function() {
+        const winW = Math.max(240, window.innerWidth || document.documentElement?.clientWidth || 1024);
+        const winH = Math.max(240, window.innerHeight || document.documentElement?.clientHeight || 720);
+        const viewPlayer = document.getElementById('view-player');
+        const mainZone = document.getElementById('mainZone');
+        const vpRect = this._isElVisible(viewPlayer);
+        if (vpRect && vpRect.width >= 120 && vpRect.height >= 120) return vpRect;
+        const mzRect = this._isElVisible(mainZone);
+        if (mzRect && mzRect.width >= 120 && mzRect.height >= 120) return mzRect;
+        return { left: 0, top: 0, right: winW, bottom: winH, width: winW, height: winH };
+    },
+
+    getStageBounds: function() {
+        const sRect = this._getStageContainerRect();
+        const margin = 8;
+        const left = Math.round(sRect.left + margin);
+        const right = Math.round(Math.max(left + 180, sRect.right - margin));
+
+        let bottom = Math.round(sRect.bottom - margin);
+        const viewPlayer = document.getElementById('view-player');
+        const ctrlBar = viewPlayer ? viewPlayer.querySelector('.desktop-controls-area') : document.querySelector('.desktop-controls-area');
+        const ctrlRect = this._isElVisible(ctrlBar);
+        if (ctrlRect) {
+            bottom = Math.min(bottom, Math.round(ctrlRect.top - margin));
+        }
+        const mobNav = document.querySelector('.mobile-nav');
+        const mobNavRect = this._isElVisible(mobNav);
+        if (mobNavRect) {
+            bottom = Math.min(bottom, Math.round(mobNavRect.top - margin));
+        }
+
+        let top = Math.round(sRect.top + margin);
+        const compactBar = document.getElementById('compactStageBar');
+        const compactRect = this._isElVisible(compactBar);
+        if (compactRect) {
+            top = Math.max(top, Math.round(compactRect.bottom + margin));
+        }
+        const dockSlot = document.getElementById('fwMinDockSlot');
+        const dockRect = this._isElVisible(dockSlot);
+        if (dockRect) {
+            top = Math.max(top, Math.round(dockRect.bottom + 4));
+        }
+        const hdrContainer = viewPlayer ? viewPlayer.querySelector('.player-header-container') : document.querySelector('.player-header-container');
+        const hdrRect = this._isElVisible(hdrContainer);
+        if (hdrRect) {
+            const belowHeader = Math.max(top, Math.round(hdrRect.bottom + 4));
+            if (bottom - belowHeader >= 176) {
+                top = belowHeader;
+            }
+        }
+        bottom = Math.max(top + 140, bottom);
+        return {
+            left,
+            top,
+            right,
+            bottom,
+            width: Math.max(180, right - left),
+            height: Math.max(140, bottom - top)
+        };
+    },
+
+    _clearMinFadeTimer: function(inst) {
+        if (inst && inst._minFadeTimer) {
+            clearTimeout(inst._minFadeTimer);
+            inst._minFadeTimer = null;
+        }
+    },
+
+    _wakeMinimizedTab: function(viewerId) {
+        const inst = this.instances[viewerId];
+        if (!inst || !inst.el) return;
+        this._clearMinFadeTimer(inst);
+        if (!inst.isMinimized) {
+            inst.el.classList.remove('is-min-dimmed');
+            return;
+        }
+        const isPlay = !!(typeof document !== 'undefined' && document.body && document.body.classList.contains('play-mode'));
+        if (isPlay) {
+            inst.el.classList.add('is-min-dimmed');
+            return;
+        }
+        inst.el.classList.remove('is-min-dimmed');
+        const fadeMs = (typeof window !== 'undefined' && typeof window.__FW_MIN_FADE_MS === 'number')
+            ? window.__FW_MIN_FADE_MS
+            : 3000;
+        inst._minFadeTimer = setTimeout(() => {
+            inst._minFadeTimer = null;
+            const cur = this.instances[viewerId];
+            if (!cur || !cur.el || !cur.isMinimized) return;
+            const canHover = typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+                && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
+            const hovered = canHover && typeof cur.el.matches === 'function' && cur.el.matches(':hover');
+            if (!hovered) {
+                cur.el.classList.add('is-min-dimmed');
+            }
+        }, Math.max(50, fadeMs));
+    },
+
+    _repositionMinimizedTabs: function() {
+        if (this._updatingMinDock) return;
+        this._updatingMinDock = true;
+        try {
+            const minIds = Object.keys(this.instances || {}).filter(id => {
+                const inst = this.instances[id];
+                return inst && inst.el && document.body.contains(inst.el) && inst.isMinimized && inst.el.style.display !== 'none';
+            });
+            const dockSlot = document.getElementById('fwMinDockSlot');
+            const viewPlayer = document.getElementById('view-player');
+            const vpVisible = !!this._isElVisible(viewPlayer);
+            const isPlay = !!(document.body && document.body.classList.contains('play-mode'));
+
+            if (!minIds.length || !vpVisible) {
+                if (dockSlot && dockSlot.style.display !== 'none') {
+                    dockSlot.style.display = 'none';
+                }
+                return;
+            }
+
+            const sRect = this._getStageContainerRect();
+            const stageW = Math.max(200, Math.round(sRect.width));
+            const tabW = Math.min(184, Math.max(120, Math.floor((stageW - 20) * 0.46)));
+            const tabH = 44;
+
+            const hdrContainer = viewPlayer.querySelector('.player-header-container');
+            const hdrRect = this._isElVisible(hdrContainer);
+            const metaRow = viewPlayer.querySelector('.stage-header-meta-row');
+            const metaRect = this._isElVisible(metaRow);
+            const keyCluster = viewPlayer.querySelector('.stage-key-cluster');
+            const clusterRect = this._isElVisible(keyCluster);
+            const stickyBtn = document.getElementById('btnStageStickyNote');
+            const stickyRect = this._isElVisible(stickyBtn);
+
+            const headerRightLimit = stickyRect ? Math.round(stickyRect.left - 8) : Math.round(sRect.right - 10);
+            const headerLeftLimit = clusterRect ? Math.round(clusterRect.right + 8) : Math.round(sRect.left + 120);
+            const fitsInHeader = !!(hdrRect && metaRect && !isPlay && (headerRightLimit - headerLeftLimit) >= tabW);
+
+            const wantDockSlot = !isPlay && !fitsInHeader;
+            if (dockSlot) {
+                const curShown = dockSlot.style.display === 'block';
+                if (wantDockSlot !== curShown) {
+                    dockSlot.style.display = wantDockSlot ? 'block' : 'none';
+                }
+            }
+
+            let targetTop = Math.round(sRect.top + 8);
+            let rightEdge = Math.round(sRect.right - 8);
+            if (fitsInHeader) {
+                targetTop = Math.max(
+                    Math.round(sRect.top + 4),
+                    Math.min(Math.round(hdrRect.bottom - tabH), Math.round(metaRect.top + (metaRect.height - tabH) / 2))
+                );
+                rightEdge = headerRightLimit;
+            } else if (wantDockSlot && dockSlot) {
+                const dRect = dockSlot.getBoundingClientRect();
+                if (dRect && dRect.height > 0) {
+                    targetTop = Math.round(dRect.top + 2);
+                }
+            }
+
+            let cursorRight = rightEdge;
+            minIds.forEach(id => {
+                const inst = this.instances[id];
+                const el = inst.el;
+                const w = Math.min(tabW, Math.max(108, stageW - 16));
+                let left = cursorRight - w;
+                if (left < sRect.left + 8) {
+                    cursorRight = rightEdge;
+                    targetTop += (tabH + 4);
+                    left = Math.max(sRect.left + 8, cursorRight - w);
+                }
+                el.style.width = w + 'px';
+                el.style.height = tabH + 'px';
+                el.style.left = Math.round(left) + 'px';
+                el.style.top = Math.round(targetTop) + 'px';
+                cursorRight = left - 6;
+            });
+        } finally {
+            this._updatingMinDock = false;
+        }
     },
 
     _esc: function(v) {
@@ -104,20 +370,23 @@ const FloatingTools = {
 
             const styleL = parseInt(el.style.left, 10);
             const styleT = parseInt(el.style.top, 10);
-            const left = Number.isFinite(styleL) ? styleL : (rect && rect.width > 0 ? Math.round(rect.left) : parseInt(saved?.left, 10) || 8);
-            const top = Number.isFinite(styleT) ? styleT : (rect && rect.height > 0 ? Math.round(rect.top) : parseInt(saved?.top, 10) || 8);
-
+            const bounds = this.getStageBounds();
             let width = null;
             let height = null;
             if (!inst.isMinimized) {
                 const styleW = parseInt(el.style.width, 10);
                 const styleH = parseInt(el.style.height, 10);
-                width = (rect && rect.width > 0) ? Math.round(rect.width) : (Number.isFinite(styleW) ? styleW : (parseInt(saved?.width, 10) || null));
-                height = (rect && rect.height > 0) ? Math.round(rect.height) : (Number.isFinite(styleH) ? styleH : (parseInt(saved?.height, 10) || null));
+                width = inst.desiredWidth || ((rect && rect.width > 0) ? Math.round(rect.width) : (Number.isFinite(styleW) ? styleW : (parseInt(saved?.width, 10) || null)));
+                height = inst.desiredHeight || ((rect && rect.height > 0) ? Math.round(rect.height) : (Number.isFinite(styleH) ? styleH : (parseInt(saved?.height, 10) || null)));
             } else if (saved) {
                 width = parseInt(saved.width, 10) || null;
                 height = parseInt(saved.height, 10) || null;
             }
+
+            let left = Number.isFinite(inst._expandedLeft) ? inst._expandedLeft : (Number.isFinite(styleL) ? styleL : (rect && rect.width > 0 ? Math.round(rect.left) : parseInt(saved?.left, 10) || bounds.left));
+            let top = Number.isFinite(inst._expandedTop) ? inst._expandedTop : (Number.isFinite(styleT) ? styleT : (rect && rect.height > 0 ? Math.round(rect.top) : parseInt(saved?.top, 10) || bounds.top));
+            const relX = Number.isFinite(inst.relX) ? inst.relX : (Number.isFinite(saved?.relX) ? saved.relX : 0);
+            const relY = Number.isFinite(inst.relY) ? inst.relY : (Number.isFinite(saved?.relY) ? saved.relY : 0);
 
             const body = document.getElementById(`${id}-body`);
             let scrollTop = 0;
@@ -137,6 +406,8 @@ const FloatingTools = {
                 isMinimized: !!inst.isMinimized,
                 left,
                 top,
+                relX,
+                relY,
                 width,
                 height,
                 page,
@@ -189,18 +460,16 @@ const FloatingTools = {
         if (instance && instance._resizeTimer) {
             clearTimeout(instance._resizeTimer);
         }
+        this._clearMinFadeTimer(instance);
 
         const viewer = document.getElementById(viewerId);
-        const closedUrl = (instance && instance.url) || (viewer && viewer.dataset.url) || '';
+        const closedUrl = (instance && ((instance.attObj && instance.attObj.originalUrl) || instance.url)) || (viewer && viewer.dataset.url) || '';
         if (closedUrl) {
             try {
-                const raw = localStorage.getItem('mnotes_viewer_layouts');
-                if (raw) {
-                    const allLayouts = JSON.parse(raw);
-                    if (allLayouts && allLayouts[closedUrl]) {
-                        allLayouts[closedUrl].isMinimized = false;
-                        safeSetLocal('mnotes_viewer_layouts', JSON.stringify(allLayouts));
-                    }
+                const allLayouts = this._readLayoutStore();
+                if (allLayouts && allLayouts[closedUrl]) {
+                    allLayouts[closedUrl].isMinimized = false;
+                    this._writeLayoutStore(allLayouts);
                 }
             } catch (_) {}
         }
@@ -208,6 +477,7 @@ const FloatingTools = {
             viewer.remove();
         }
         delete this.instances[viewerId];
+        this._repositionMinimizedTabs();
     },
 
     _detectKind: function(url, type, customTitle, attObj) {
@@ -289,9 +559,10 @@ const FloatingTools = {
         } else if (kind === 'pdf') {
             this._loadPdfIntoInstance(viewerId);
         } else if (kind === 'image') {
-            body.innerHTML = `<div class="fw-img-wrap"><img alt="${safeTitleHtml}"></div>`;
+            body.innerHTML = `<div class="fw-img-wrap"><div class="fw-img-stage"><img alt="${safeTitleHtml}" class="fw-img-paper"><img alt="" aria-hidden="true" class="fw-img-ink"></div></div>`;
             const wrap = body.querySelector('.fw-img-wrap');
-            const imgEl = body.querySelector('img');
+            const imgEl = body.querySelector('img.fw-img-paper');
+            const imgInkEl = body.querySelector('img.fw-img-ink');
             if (imgEl && inst._silentRestore) {
                 imgEl.addEventListener('error', () => {
                     console.warn('[FloatingTools] Silent image restore failed, closing:', viewerId);
@@ -318,18 +589,21 @@ const FloatingTools = {
                     }
                     if (imgEl && document.body.contains(imgEl)) {
                         imgEl.src = resolved.url;
+                        if (imgInkEl) imgInkEl.src = resolved.url;
                         bindImgScroll();
                     }
                 });
             } else {
                 if (imgEl) {
                     imgEl.src = inst.url;
+                    if (imgInkEl) imgInkEl.src = inst.url;
                     bindImgScroll();
                 }
             }
         } else {
             this._renderUnsupportedBody(viewerId);
         }
+        this.applyViewPrefs(viewerId);
     },
 
     loadContent: function(url, type, customTitle = null, attObj = null, opts = {}) {
@@ -399,18 +673,19 @@ const FloatingTools = {
         viewer.className = 'floating-window';
         viewer.dataset.url = String(url || '');
 
+        const bounds = this.getStageBounds();
         const isMob = typeof window.isMobileView === 'function' && window.isMobileView();
-        const winW = Math.max(240, window.innerWidth || document.documentElement?.clientWidth || 1024);
-        const winH = Math.max(240, window.innerHeight || document.documentElement?.clientHeight || 720);
         const cascade = Math.max(0, Number(opts && opts.cascadeIndex) || 0);
-        const defW = isMob ? Math.min(340, winW - 16) : Math.min(460, Math.min(winW - 16, Math.floor(winW * 0.44)));
-        const defH = isMob ? Math.min(420, Math.min(winH - 24, Math.floor(winH * 0.62))) : Math.min(540, Math.min(winH - 24, Math.floor(winH * 0.68)));
-        const baseLeft = isMob
-            ? Math.max(8, Math.floor((winW - defW) / 2))
-            : Math.max(8, Math.min(winW - defW - 8, Math.floor(winW * 0.08) + cascade * 28));
-        const baseTop = Math.max(8, Math.min(winH - defH - 8, (isMob ? Math.min(56, Math.max(8, winH - defH - 8)) : Math.floor(winH * 0.10)) + cascade * 28));
+        const defW = isMob
+            ? Math.min(340, bounds.width)
+            : Math.min(460, Math.min(bounds.width, Math.floor(bounds.width * 0.62)));
+        const defH = isMob
+            ? Math.min(420, Math.min(bounds.height, Math.floor(bounds.height * 0.68)))
+            : Math.min(540, Math.min(bounds.height, Math.floor(bounds.height * 0.72)));
+        const baseLeft = Math.max(bounds.left, Math.min(bounds.right - defW, bounds.left + (isMob ? Math.floor((bounds.width - defW) / 2) : (12 + cascade * 24))));
+        const baseTop = Math.max(bounds.top, Math.min(bounds.bottom - defH, bounds.top + 8 + cascade * 24));
 
-        viewer.style.cssText = `position:fixed; top:${baseTop}px; left:${baseLeft}px; width:${defW}px; height:${defH}px; max-width:calc(100vw - 16px); max-height:calc(100dvh - 24px); z-index:501; display:flex; flex-direction:column; overflow:hidden; resize:both; box-sizing:border-box;`;
+        viewer.style.cssText = `position:fixed; top:${baseTop}px; left:${baseLeft}px; width:${defW}px; height:${defH}px; max-width:calc(100vw - 16px); max-height:calc(100dvh - 16px); z-index:501; display:flex; flex-direction:column; overflow:hidden; resize:both; box-sizing:border-box;`;
 
         // Έλεγχος Stage Visibility για κινητά (όχι αν άνοιξε ρητά ο χρήστης από Tools -> Stage/Tools)
         if (isMob && !(opts && opts.userInitiated)) {
@@ -425,19 +700,23 @@ const FloatingTools = {
         const iconClass = kind === 'abc' ? 'fas fa-music' : (kind === 'image' ? 'fas fa-image' : 'fas fa-file-pdf');
 
         const expandBtnHtml = `<button type="button" class="fw-btn-expand" onclick="FloatingTools.expandToStage('${viewerId}')" title="${esc(typeof t === 'function' ? t('ttl_maximize_score', 'Μεγιστοποίηση στη Σκηνή') : 'Μεγιστοποίηση στη Σκηνή')}" aria-label="${esc(typeof t === 'function' ? t('ttl_maximize_score', 'Μεγιστοποίηση στη Σκηνή') : 'Μεγιστοποίηση στη Σκηνή')}"><i class="fas fa-expand"></i></button>`;
-        const opacityTitle = esc(typeof t === 'function' ? t('ttl_fw_opacity', 'Διαφάνεια παραθύρου') : 'Διαφάνεια παραθύρου');
+        const opacityTitle = esc(typeof t === 'function' ? t('ttl_fw_opacity', 'Αδιαφάνεια χαρτιού') : 'Αδιαφάνεια χαρτιού');
+        const invertTitle = esc(typeof t === 'function' ? t('ttl_fw_invert', 'Αντιστροφή χρωμάτων') : 'Αντιστροφή χρωμάτων');
         const lockTitle = esc(typeof t === 'function' ? t('ttl_fw_passthrough', 'Διαπερατό (κλικ & κύλιση περνούν στους στίχους)') : 'Διαπερατό (κλικ & κύλιση περνούν στους στίχους)');
         const viewPrefs = this.getViewPrefs();
-        const curPct = Math.round((viewPrefs.opacity || 1) * 100);
+        const curPct = Math.round((viewPrefs.opacity !== undefined ? viewPrefs.opacity : 1) * 100);
+        const stableUrlForInvert = (probe && probe.originalUrl) || String(url || '');
+        const shouldInvert = this._getInvertForFile(stableUrlForInvert, kind, curPct < 100);
 
         viewer.innerHTML = `
             <div class="fw-header" id="${viewerId}-header">
                 <span class="fw-title"><i class="${iconClass}"></i> ${safeTitleHtml}</span>
                 <div class="fw-controls">
                     <label class="fw-opacity-wrap" title="${opacityTitle}">
-                        <i class="fas fa-adjust" aria-hidden="true"></i>
-                        <input type="range" class="fw-opacity-slider" min="30" max="100" step="5" value="${curPct}" aria-label="${opacityTitle}" oninput="FloatingTools.setOpacityPercent(this.value)">
+                        <i class="fas fa-eye" aria-hidden="true"></i>
+                        <input type="range" class="fw-opacity-slider" min="0" max="100" step="5" value="${curPct}" aria-label="${opacityTitle}" oninput="FloatingTools.setOpacityPercent(this.value)">
                     </label>
+                    <button type="button" class="fw-btn-invert${shouldInvert ? ' is-active' : ''}" onclick="FloatingTools.toggleInvert('${viewerId}')" title="${invertTitle}" aria-label="${invertTitle}" aria-pressed="${shouldInvert ? 'true' : 'false'}"><i class="fas fa-adjust" aria-hidden="true"></i></button>
                     <button type="button" class="fw-btn-lock${viewPrefs.passThrough ? ' is-active' : ''}" onclick="FloatingTools.togglePassThrough('${viewerId}')" title="${lockTitle}" aria-label="${lockTitle}" aria-pressed="${viewPrefs.passThrough ? 'true' : 'false'}"><i class="fas ${viewPrefs.passThrough ? 'fa-lock' : 'fa-unlock'}" aria-hidden="true"></i></button>
                     ${expandBtnHtml}
                     <button type="button" class="fw-btn-min" onclick="FloatingTools.toggleMinimize('${viewerId}')" title="${esc(typeof t === 'function' ? t('ttl_minimize', 'Ελαχιστοποίηση') : 'Ελαχιστοποίηση')}" aria-label="${esc(typeof t === 'function' ? t('ttl_minimize', 'Ελαχιστοποίηση') : 'Ελαχιστοποίηση')}"><i class="fas fa-minus"></i></button>
@@ -454,6 +733,8 @@ const FloatingTools = {
         `;
 
         document.body.appendChild(viewer);
+        const initTravelX = Math.max(0, bounds.width - defW);
+        const initTravelY = Math.max(0, bounds.height - defH);
         this.instances[viewerId] = {
             el: viewer,
             isMinimized: false,
@@ -465,6 +746,10 @@ const FloatingTools = {
             pdfObj: null,
             pdfPage: (opts && Number(opts.restorePage) > 0) ? Number(opts.restorePage) : 1,
             pdfRendering: false,
+            desiredWidth: defW,
+            desiredHeight: defH,
+            relX: initTravelX > 0 ? Math.min(1, Math.max(0, (baseLeft - bounds.left) / initTravelX)) : 0,
+            relY: initTravelY > 0 ? Math.min(1, Math.max(0, (baseTop - bounds.top) / initTravelY)) : 0,
             _restorePage: (opts && Number(opts.restorePage) > 0) ? Number(opts.restorePage) : 0,
             _restoreScrollTop: (opts && Number(opts.restoreScrollTop) > 0) ? Number(opts.restoreScrollTop) : 0,
             _silentRestore: !!(opts && opts.silentRestore),
@@ -472,32 +757,56 @@ const FloatingTools = {
             lastWidth: Math.round(viewer.getBoundingClientRect().width || defW)
         };
         this.bringToFront(viewerId);
+        this._ensureStageObservers();
 
-        // Events για z-index
+        // Events για z-index & αυτόματο ξεθώριασμα ελαχιστοποιημένης καρτέλας
         viewer.addEventListener('mousedown', () => this.bringToFront(viewerId));
-        viewer.addEventListener('touchstart', () => this.bringToFront(viewerId), { passive: true });
+        viewer.addEventListener('touchstart', () => {
+            this.bringToFront(viewerId);
+            const cur = this.instances[viewerId];
+            if (cur && cur.isMinimized) {
+                this._wakeMinimizedTab(viewerId);
+            }
+        }, { passive: true });
+        viewer.addEventListener('mouseenter', () => {
+            const cur = this.instances[viewerId];
+            if (cur && cur.isMinimized && !document.body.classList.contains('play-mode')) {
+                this._clearMinFadeTimer(cur);
+                cur.el.classList.remove('is-min-dimmed');
+            }
+        });
+        viewer.addEventListener('mouseleave', () => {
+            const cur = this.instances[viewerId];
+            if (cur && cur.isMinimized) {
+                this._wakeMinimizedTab(viewerId);
+            }
+        });
 
         this.makeDraggable(viewer, viewerId);
         this.makeResizable(viewer, viewerId);
 
         // Εφαρμογή σωσμένου layout ΠΡΙΝ τη φόρτωση περιεχομένου, ώστε να έχουμε τις σωστές διαστάσεις
-        if (url && !restoreRect) {
-            this.applySavedLayout(viewerId, url, { forceExpanded: forceExpanded || (userInitiated && !startMinimized), forceMinimized: startMinimized });
+        const layoutUrlKey = stableUrlForInvert || String(url || '');
+        if (layoutUrlKey && !restoreRect) {
+            this.applySavedLayout(viewerId, layoutUrlKey, { forceExpanded: forceExpanded || (userInitiated && !startMinimized), forceMinimized: startMinimized });
         }
         if (restoreRect) {
+            const curInst = this.instances[viewerId];
+            if (Number.isFinite(restoreRect.width) && restoreRect.width > 0) curInst.desiredWidth = Math.round(restoreRect.width);
+            if (Number.isFinite(restoreRect.height) && restoreRect.height > 0) curInst.desiredHeight = Math.round(restoreRect.height);
+            if (Number.isFinite(restoreRect.relX)) curInst.relX = Math.min(1, Math.max(0, restoreRect.relX));
+            if (Number.isFinite(restoreRect.relY)) curInst.relY = Math.min(1, Math.max(0, restoreRect.relY));
+            if (!startMinimized) {
+                if (curInst.desiredWidth > 0) viewer.style.width = curInst.desiredWidth + 'px';
+                if (curInst.desiredHeight > 0) viewer.style.height = curInst.desiredHeight + 'px';
+            }
             if (Number.isFinite(restoreRect.left)) viewer.style.left = restoreRect.left + 'px';
             if (Number.isFinite(restoreRect.top)) viewer.style.top = restoreRect.top + 'px';
-            if (!startMinimized) {
-                if (Number.isFinite(restoreRect.width) && restoreRect.width > 0) viewer.style.width = restoreRect.width + 'px';
-                if (Number.isFinite(restoreRect.height) && restoreRect.height > 0) viewer.style.height = restoreRect.height + 'px';
-            }
         }
         if (startMinimized && !this.instances[viewerId].isMinimized) {
             this.setMinimized(viewerId, true, { skipSave: true });
-            if (restoreRect) {
-                if (Number.isFinite(restoreRect.left)) viewer.style.left = restoreRect.left + 'px';
-                if (Number.isFinite(restoreRect.top)) viewer.style.top = restoreRect.top + 'px';
-            }
+        } else if (this.instances[viewerId].isMinimized) {
+            this._wakeMinimizedTab(viewerId);
         }
         this.clampToViewport(viewerId);
         this.applyViewPrefs(viewerId);
@@ -795,7 +1104,10 @@ const FloatingTools = {
         body.innerHTML = `
             <div class="fw-pdf-wrap">
                 <div class="fw-pdf-stage" id="${viewerId}-pdf-stage">
-                    <canvas id="${viewerId}-pdf-canvas"></canvas>
+                    <div class="fw-pdf-layer-box">
+                        <canvas id="${viewerId}-pdf-canvas" class="fw-pdf-paper-canvas"></canvas>
+                        <canvas id="${viewerId}-pdf-ink" class="fw-pdf-ink-canvas"></canvas>
+                    </div>
                 </div>
                 <div class="fw-pager" id="${viewerId}-pdf-pager">
                     <button type="button" class="fw-page-btn fw-page-prev" onclick="FloatingTools.prevPdfPage('${viewerId}')" aria-label="${prevLbl}">◀</button>
@@ -868,9 +1180,28 @@ const FloatingTools = {
                 canvas.height = Math.round(vp.height);
                 canvas.style.width = `${Math.round(stageW)}px`;
                 canvas.style.height = 'auto';
+                const inkCanvas = document.getElementById(`${viewerId}-pdf-ink`);
+                if (inkCanvas) {
+                    inkCanvas.width = canvas.width;
+                    inkCanvas.height = canvas.height;
+                    inkCanvas.style.width = canvas.style.width;
+                    inkCanvas.style.height = '100%';
+                }
                 const task = page.render({ canvasContext: ctx, viewport: vp });
                 inst._pdfRenderTask = task;
-                task.promise.catch(err => {
+                task.promise.then(() => {
+                    if (!this.instances[viewerId] || inst._pdfRenderGen !== myGen) return;
+                    const inkTarget = document.getElementById(`${viewerId}-pdf-ink`);
+                    if (inkTarget && document.body.contains(canvas)) {
+                        inkTarget.width = canvas.width;
+                        inkTarget.height = canvas.height;
+                        const inkCtx = inkTarget.getContext('2d');
+                        if (inkCtx) {
+                            inkCtx.clearRect(0, 0, inkTarget.width, inkTarget.height);
+                            inkCtx.drawImage(canvas, 0, 0);
+                        }
+                    }
+                }).catch(err => {
                     if (err && err.name === 'RenderingCancelledException') return;
                     console.warn('[FloatingPDF] render error:', err);
                 }).finally(() => {
@@ -939,34 +1270,45 @@ const FloatingTools = {
         const body = document.getElementById(`${viewerId}-body`);
         const nextState = !!wantMin;
 
+        if (nextState && !instance.isMinimized) {
+            // Κράτα την ανοιχτή θέση & επιθυμητό μέγεθος πριν γίνει ελαχιστοποιημένη καρτέλα
+            const rect = viewer.getBoundingClientRect();
+            const parsedL = parseInt(viewer.style.left, 10);
+            const parsedT = parseInt(viewer.style.top, 10);
+            instance._expandedLeft = Number.isFinite(parsedL) ? parsedL : Math.round(rect.left);
+            instance._expandedTop = Number.isFinite(parsedT) ? parsedT : Math.round(rect.top);
+            if (rect.width > 0) instance.desiredWidth = Math.round(rect.width);
+            if (rect.height > 0) instance.desiredHeight = Math.round(rect.height);
+            this._updateRelativePos(viewerId, instance._expandedLeft, instance._expandedTop, instance.desiredWidth, instance.desiredHeight);
+        }
+
         instance.isMinimized = nextState;
         viewer.classList.toggle('is-minimized', nextState);
 
         if (nextState) {
             if (body) body.style.display = 'none';
-            viewer.style.height = 'auto';
-            const vw = Math.max(240, window.innerWidth || document.documentElement?.clientWidth || 1024);
-            viewer.style.width = Math.min(280, Math.max(200, vw - 16)) + 'px';
+            this._wakeMinimizedTab(viewerId);
         } else {
+            this._clearMinFadeTimer(instance);
+            viewer.classList.remove('is-min-dimmed');
             if (body) body.style.display = 'flex';
-            const saved = localStorage.getItem('mnotes_viewer_layouts');
-            let restored = false;
-            if (saved && viewer.dataset.url) {
-                try {
-                    const layout = JSON.parse(saved)[viewer.dataset.url];
-                    if (layout && layout.width) { viewer.style.width = layout.width; restored = true; }
-                    if (layout && layout.height) { viewer.style.height = layout.height; restored = true; }
-                } catch (_) {}
-            }
-            if (!restored) {
-                const isMob = typeof window.isMobileView === 'function' && window.isMobileView();
-                const vw = Math.max(240, window.innerWidth || document.documentElement?.clientWidth || 1024);
-                const vh = Math.max(240, window.innerHeight || document.documentElement?.clientHeight || 720);
-                const defW = isMob ? Math.min(340, vw - 16) : Math.min(450, vw - 16);
-                const defH = isMob ? Math.min(420, Math.min(vh - 24, Math.floor(vh * 0.62))) : Math.min(520, vh - 24);
-                viewer.style.width = defW + 'px';
-                viewer.style.height = defH + 'px';
-            }
+            const bounds = this.getStageBounds();
+            const isMob = typeof window.isMobileView === 'function' && window.isMobileView();
+            const stableUrl = (instance.attObj && instance.attObj.originalUrl) || viewer.dataset.url || instance.url || '';
+            const store = stableUrl ? this._readLayoutStore() : {};
+            const layout = stableUrl ? store[stableUrl] : null;
+            const parsedW = parseInt(layout?.width, 10);
+            const parsedH = parseInt(layout?.height, 10);
+            const w = instance.desiredWidth || ((Number.isFinite(parsedW) && parsedW > 0) ? parsedW : (isMob ? Math.min(340, bounds.width) : Math.min(450, bounds.width)));
+            const h = instance.desiredHeight || ((Number.isFinite(parsedH) && parsedH > 0) ? parsedH : (isMob ? Math.min(420, Math.floor(bounds.height * 0.68)) : Math.min(520, bounds.height)));
+            instance.desiredWidth = w;
+            instance.desiredHeight = h;
+            viewer.style.width = w + 'px';
+            viewer.style.height = h + 'px';
+            if (Number.isFinite(instance._expandedLeft)) viewer.style.left = instance._expandedLeft + 'px';
+            if (Number.isFinite(instance._expandedTop)) viewer.style.top = instance._expandedTop + 'px';
+            if (layout && Number.isFinite(layout.relX)) instance.relX = Math.min(1, Math.max(0, layout.relX));
+            if (layout && Number.isFinite(layout.relY)) instance.relY = Math.min(1, Math.max(0, layout.relY));
         }
         this.clampToViewport(viewerId);
         this.applyViewPrefs(viewerId);
@@ -1006,6 +1348,18 @@ const FloatingTools = {
         }
     },
 
+    _updateRelativePos: function(viewerId, left, top, width, height) {
+        const inst = this.instances[viewerId];
+        if (!inst) return;
+        const bounds = this.getStageBounds();
+        const curW = width || Math.round(inst.el.getBoundingClientRect().width) || 240;
+        const curH = height || Math.round(inst.el.getBoundingClientRect().height) || 180;
+        const travelX = Math.max(0, bounds.width - curW);
+        const travelY = Math.max(0, bounds.height - curH);
+        inst.relX = travelX > 0 ? Math.min(1, Math.max(0, (left - bounds.left) / travelX)) : 0;
+        inst.relY = travelY > 0 ? Math.min(1, Math.max(0, (top - bounds.top) / travelY)) : 0;
+    },
+
     makeDraggable: function(el, viewerId) {
         let pos1 = 0, pos2 = 0, pos3 = 0, pos4 = 0;
         let startX = 0, startY = 0, dragMoved = false, wasTouch = false, lastTouchEndAt = 0;
@@ -1038,20 +1392,25 @@ const FloatingTools = {
             if (!dragMoved && Math.hypot(clientX - startX, clientY - startY) > 6) {
                 dragMoved = true;
             }
+            const inst = FloatingTools.instances[viewerId];
+            // Ελαχιστοποιημένη καρτέλα: ΔΕΝ μετακινείται ελεύθερα (449)
+            if (inst && inst.isMinimized) return;
             if (!dragMoved) return;
             e.preventDefault();
             pos1 = pos3 - clientX;
             pos2 = pos4 - clientY;
             pos3 = clientX;
             pos4 = clientY;
-            const vw = Math.max(240, window.innerWidth || document.documentElement?.clientWidth || 1024);
-            const vh = Math.max(240, window.innerHeight || document.documentElement?.clientHeight || 720);
+            const bounds = FloatingTools.getStageBounds();
             const curW = el.offsetWidth || 240;
-            const curH = el.offsetHeight || 48;
-            const maxLeft = Math.max(8, vw - curW - 8);
-            const maxTop = Math.max(8, vh - curH - 8);
-            el.style.top = Math.max(8, Math.min(maxTop, el.offsetTop - pos2)) + 'px';
-            el.style.left = Math.max(8, Math.min(maxLeft, el.offsetLeft - pos1)) + 'px';
+            const curH = el.offsetHeight || 160;
+            const maxLeft = Math.max(bounds.left, bounds.right - curW);
+            const maxTop = Math.max(bounds.top, bounds.bottom - curH);
+            const nextTop = Math.max(bounds.top, Math.min(maxTop, el.offsetTop - pos2));
+            const nextLeft = Math.max(bounds.left, Math.min(maxLeft, el.offsetLeft - pos1));
+            el.style.top = nextTop + 'px';
+            el.style.left = nextLeft + 'px';
+            FloatingTools._updateRelativePos(viewerId, nextLeft, nextTop, curW, curH);
         }
 
         function closeDragElement() {
@@ -1065,8 +1424,11 @@ const FloatingTools = {
                 FloatingTools.setMinimized(viewerId, false);
                 return;
             }
-            if (dragMoved) {
-                FloatingTools.clampToViewport(viewerId);
+            if (dragMoved && inst && !inst.isMinimized) {
+                const clamped = FloatingTools.clampToViewport(viewerId, { fromActualPos: true });
+                if (clamped) {
+                    FloatingTools._updateRelativePos(viewerId, clamped.left, clamped.top, clamped.width, clamped.height);
+                }
                 FloatingTools.saveLayout(viewerId);
             }
         }
@@ -1086,96 +1448,143 @@ const FloatingTools = {
             FloatingTools.bringToFront(viewerId);
         }
         function Resize(e) {
+            const inst = FloatingTools.instances[viewerId];
+            if (inst && inst.isMinimized) return;
             const clientX = e.clientX || (e.touches ? e.touches[0].clientX : 0);
             const clientY = e.clientY || (e.touches ? e.touches[0].clientY : 0);
-            const vw = Math.max(240, window.innerWidth || document.documentElement?.clientWidth || 1024);
-            const vh = Math.max(240, window.innerHeight || document.documentElement?.clientHeight || 720);
-            const maxW = Math.max(220, vw - el.offsetLeft - 8);
-            const maxH = Math.max(150, vh - el.offsetTop - 8);
-            el.style.width = Math.min(maxW, Math.max(220, (clientX - el.offsetLeft))) + 'px';
-            el.style.height = Math.min(maxH, Math.max(160, (clientY - el.offsetTop))) + 'px';
+            const bounds = FloatingTools.getStageBounds();
+            const maxW = Math.max(Math.min(220, bounds.width), bounds.right - el.offsetLeft);
+            const maxH = Math.max(Math.min(160, bounds.height), bounds.bottom - el.offsetTop);
+            const newW = Math.min(maxW, Math.max(Math.min(220, maxW), (clientX - el.offsetLeft)));
+            const newH = Math.min(maxH, Math.max(Math.min(160, maxH), (clientY - el.offsetTop)));
+            el.style.width = newW + 'px';
+            el.style.height = newH + 'px';
+            if (inst) {
+                inst.desiredWidth = Math.round(newW);
+                inst.desiredHeight = Math.round(newH);
+            }
         }
         function stopResize() {
             window.removeEventListener('mousemove', Resize, false);
             window.removeEventListener('mouseup', stopResize, false);
             window.removeEventListener('touchmove', Resize, false);
             window.removeEventListener('touchend', stopResize, false);
-            FloatingTools.clampToViewport(viewerId);
+            const clamped = FloatingTools.clampToViewport(viewerId, { fromActualPos: true });
+            if (clamped) {
+                const inst = FloatingTools.instances[viewerId];
+                if (inst) {
+                    inst.desiredWidth = clamped.width;
+                    inst.desiredHeight = clamped.height;
+                }
+                FloatingTools._updateRelativePos(viewerId, clamped.left, clamped.top, clamped.width, clamped.height);
+            }
             FloatingTools.saveLayout(viewerId);
             FloatingTools.refreshContent(viewerId);
         }
     },
 
-    // Αποθηκεύει το layout με βάση το URL για να το θυμάται πάντα!
+    // Αποθηκεύει το layout με βάση το URL (σχετικά με τη Σκηνή, 449)
     saveLayout: function(viewerId) {
         const instance = this.instances[viewerId];
         if (!instance) return;
         const el = instance.el;
-        const url = el.dataset.url;
+        const url = (instance.attObj && instance.attObj.originalUrl) || el.dataset.url || instance.url;
         if (!url) return;
 
-        const storageKey = 'mnotes_viewer_layouts';
-        let allLayouts = {};
-        try { allLayouts = JSON.parse(localStorage.getItem(storageKey) || '{}'); } catch (_) {}
+        const allLayouts = this._readLayoutStore();
         const layoutToSave = allLayouts[url] || {};
 
-        layoutToSave.top = el.style.top;
-        layoutToSave.left = el.style.left;
-        layoutToSave.isMinimized = instance.isMinimized;
+        layoutToSave.isMinimized = !!instance.isMinimized;
+        if (Number.isFinite(instance.relX)) layoutToSave.relX = Math.round(instance.relX * 10000) / 10000;
+        if (Number.isFinite(instance.relY)) layoutToSave.relY = Math.round(instance.relY * 10000) / 10000;
 
         if (!instance.isMinimized) {
             const rect = el.getBoundingClientRect();
+            const parsedL = parseInt(el.style.left, 10);
+            const parsedT = parseInt(el.style.top, 10);
+            layoutToSave.top = Number.isFinite(parsedT) ? `${parsedT}px` : el.style.top;
+            layoutToSave.left = Number.isFinite(parsedL) ? `${parsedL}px` : el.style.left;
             if (rect.width > 0 && rect.height > 0) {
-                layoutToSave.width = Math.round(rect.width) + 'px';
-                layoutToSave.height = Math.round(rect.height) + 'px';
+                const w = instance.desiredWidth || Math.round(rect.width);
+                const h = instance.desiredHeight || Math.round(rect.height);
+                layoutToSave.width = Math.round(w) + 'px';
+                layoutToSave.height = Math.round(h) + 'px';
             }
+        } else {
+            if (Number.isFinite(instance._expandedTop)) layoutToSave.top = `${instance._expandedTop}px`;
+            if (Number.isFinite(instance._expandedLeft)) layoutToSave.left = `${instance._expandedLeft}px`;
+            if (instance.desiredWidth > 0) layoutToSave.width = Math.round(instance.desiredWidth) + 'px';
+            if (instance.desiredHeight > 0) layoutToSave.height = Math.round(instance.desiredHeight) + 'px';
         }
 
         allLayouts[url] = layoutToSave;
-        safeSetLocal(storageKey, JSON.stringify(allLayouts));
+        this._writeLayoutStore(allLayouts);
     },
 
-    clampToViewport: function(viewerId) {
+    clampToViewport: function(viewerId, opts) {
         const instance = this.instances[viewerId];
         if (!instance || !instance.el) return null;
         const el = instance.el;
-        const margin = 8;
-        const vw = Math.max(240, window.innerWidth || document.documentElement?.clientWidth || 1024);
-        const vh = Math.max(240, window.innerHeight || document.documentElement?.clientHeight || 720);
-        const maxW = Math.max(200, vw - margin * 2);
-        const maxH = Math.max(150, vh - 24);
-
-        let curW, curH;
         el.classList.toggle('is-minimized', !!instance.isMinimized);
+
         if (instance.isMinimized) {
-            curW = Math.min(280, maxW);
-            el.style.width = curW + 'px';
-            el.style.height = 'auto';
-            curH = Math.max(40, el.offsetHeight || 48);
-        } else {
-            const rawW = parseInt(el.style.width, 10) || Math.round(el.getBoundingClientRect().width) || Math.min(340, maxW);
-            const rawH = parseInt(el.style.height, 10) || Math.round(el.getBoundingClientRect().height) || Math.min(420, maxH);
-            curW = Math.max(Math.min(220, maxW), Math.min(maxW, rawW));
-            curH = Math.max(Math.min(160, maxH), Math.min(maxH, rawH));
-            el.style.width = curW + 'px';
-            el.style.height = curH + 'px';
+            this._repositionMinimizedTabs();
+            const mr = el.getBoundingClientRect();
+            return {
+                left: parseInt(el.style.left, 10) || Math.round(mr.left),
+                top: parseInt(el.style.top, 10) || Math.round(mr.top),
+                width: parseInt(el.style.width, 10) || Math.round(mr.width),
+                height: 44
+            };
         }
 
-        const parsedL = parseInt(el.style.left, 10);
-        const rawL = Number.isFinite(parsedL) ? parsedL : Math.round(el.getBoundingClientRect().left || margin);
-        const parsedT = parseInt(el.style.top, 10);
-        const rawT = Number.isFinite(parsedT) ? parsedT : Math.round(el.getBoundingClientRect().top || margin);
-        const maxLeft = Math.max(margin, vw - curW - margin);
-        const maxTop = Math.max(margin, vh - curH - margin);
-        const clampedL = Math.max(margin, Math.min(maxLeft, rawL));
-        const clampedT = Math.max(margin, Math.min(maxTop, rawT));
+        this._repositionMinimizedTabs();
+        const bounds = this.getStageBounds();
+        const minW = Math.min(220, bounds.width);
+        const minH = Math.min(160, bounds.height);
+
+        const rawStyleW = parseInt(el.style.width, 10);
+        const rawStyleH = parseInt(el.style.height, 10);
+        const wantW = instance.desiredWidth || (Number.isFinite(rawStyleW) ? rawStyleW : Math.min(340, bounds.width));
+        const wantH = instance.desiredHeight || (Number.isFinite(rawStyleH) ? rawStyleH : Math.min(420, bounds.height));
+        const curW = Math.max(minW, Math.min(bounds.width, wantW));
+        const curH = Math.max(minH, Math.min(bounds.height, wantH));
+
+        el.style.maxWidth = bounds.width + 'px';
+        el.style.maxHeight = bounds.height + 'px';
+        el.style.width = curW + 'px';
+        el.style.height = curH + 'px';
+
+        const travelX = Math.max(0, bounds.width - curW);
+        const travelY = Math.max(0, bounds.height - curH);
+        let rawL, rawT;
+        const useRel = !(opts && opts.fromActualPos) && Number.isFinite(instance.relX) && Number.isFinite(instance.relY);
+        if (useRel) {
+            rawL = Math.round(bounds.left + instance.relX * travelX);
+            rawT = Math.round(bounds.top + instance.relY * travelY);
+        } else {
+            const parsedL = parseInt(el.style.left, 10);
+            const parsedT = parseInt(el.style.top, 10);
+            rawL = Number.isFinite(parsedL) ? parsedL : Math.round(el.getBoundingClientRect().left || bounds.left);
+            rawT = Number.isFinite(parsedT) ? parsedT : Math.round(el.getBoundingClientRect().top || bounds.top);
+        }
+
+        const clampedL = Math.max(bounds.left, Math.min(bounds.left + travelX, rawL));
+        const clampedT = Math.max(bounds.top, Math.min(bounds.top + travelY, rawT));
         el.style.left = clampedL + 'px';
         el.style.top = clampedT + 'px';
+        instance._expandedLeft = clampedL;
+        instance._expandedTop = clampedT;
+        if (!useRel || (opts && opts.syncRel)) {
+            instance.relX = travelX > 0 ? Math.min(1, Math.max(0, (clampedL - bounds.left) / travelX)) : 0;
+            instance.relY = travelY > 0 ? Math.min(1, Math.max(0, (clampedT - bounds.top) / travelY)) : 0;
+        }
         return { left: clampedL, top: clampedT, width: curW, height: curH };
     },
 
     clampAllToViewport: function() {
-        Object.keys(this.instances || {}).forEach(id => {
+        const ids = Object.keys(this.instances || {});
+        ids.forEach(id => {
             const inst = this.instances[id];
             if (!inst || !inst.el || !document.body.contains(inst.el)) return;
             this.clampToViewport(id);
@@ -1188,49 +1597,126 @@ const FloatingTools = {
                 }
             }
         });
+        this._repositionMinimizedTabs();
     },
 
     applySavedLayout: function(viewerId, url, opts) {
-        const saved = localStorage.getItem('mnotes_viewer_layouts');
-        if (!saved) return;
-        let allLayouts = null;
-        try { allLayouts = JSON.parse(saved); } catch (_) { return; }
+        const allLayouts = this._readLayoutStore();
         const layout = allLayouts[url];
         if (!layout) return;
 
         const instance = this.instances[viewerId];
         if (!instance) return;
         const el = instance.el;
-
-        const vw = Math.max(240, window.innerWidth || document.documentElement?.clientWidth || 1024);
-        const vh = Math.max(240, window.innerHeight || document.documentElement?.clientHeight || 720);
+        const bounds = this.getStageBounds();
 
         const forceExpanded = !!(opts && opts.forceExpanded);
         const forceMinimized = !!(opts && opts.forceMinimized);
         instance.isMinimized = forceMinimized ? true : (forceExpanded ? false : !!layout.isMinimized);
         el.classList.toggle('is-minimized', instance.isMinimized);
+
+        const parsedW = parseInt(layout.width, 10);
+        const parsedH = parseInt(layout.height, 10);
+        const wantW = (Number.isFinite(parsedW) && parsedW > 0) ? parsedW : Math.min(450, bounds.width);
+        const wantH = (Number.isFinite(parsedH) && parsedH > 0) ? parsedH : Math.min(540, bounds.height);
+        instance.desiredWidth = wantW;
+        instance.desiredHeight = wantH;
+
+        const curW = Math.max(Math.min(220, bounds.width), Math.min(bounds.width, wantW));
+        const curH = Math.max(Math.min(160, bounds.height), Math.min(bounds.height, wantH));
+
         if (!instance.isMinimized) {
             document.getElementById(`${viewerId}-body`).style.display = 'flex';
-            const parsedW = parseInt(layout.width, 10);
-            const parsedH = parseInt(layout.height, 10);
-            const clampedW = (Number.isFinite(parsedW) && parsedW > 0) ? Math.min(vw - 16, Math.max(220, parsedW)) : Math.min(450, vw - 16);
-            const clampedH = (Number.isFinite(parsedH) && parsedH > 0) ? Math.min(vh - 24, Math.max(160, parsedH)) : Math.min(540, vh - 24);
-            el.style.width = clampedW + 'px';
-            el.style.height = clampedH + 'px';
+            el.style.width = curW + 'px';
+            el.style.height = curH + 'px';
         } else {
             document.getElementById(`${viewerId}-body`).style.display = 'none';
-            el.style.height = 'auto';
-            el.style.width = Math.min(280, Math.max(200, vw - 16)) + 'px';
         }
-        if (layout.left) {
+
+        const hasRel = Number.isFinite(layout.relX) && Number.isFinite(layout.relY);
+        let migratedStaleLayout = false;
+        if (hasRel) {
+            instance.relX = Math.min(1, Math.max(0, Number(layout.relX)));
+            instance.relY = Math.min(1, Math.max(0, Number(layout.relY)));
+            const travelX = Math.max(0, bounds.width - curW);
+            const travelY = Math.max(0, bounds.height - curH);
+            const targetL = Math.round(bounds.left + instance.relX * travelX);
+            const targetT = Math.round(bounds.top + instance.relY * travelY);
+            el.style.left = targetL + 'px';
+            el.style.top = targetT + 'px';
+            instance._expandedLeft = targetL;
+            instance._expandedTop = targetT;
+        } else {
+            // Παλιά αποθηκευμένη θέση σε pixels: περιορισμός εντός Σκηνής & αποθήκευση σχετικής θέσης (449)
             const parsedL = parseInt(layout.left, 10);
-            if (Number.isFinite(parsedL)) el.style.left = parsedL + 'px';
-        }
-        if (layout.top) {
             const parsedT = parseInt(layout.top, 10);
-            if (Number.isFinite(parsedT)) el.style.top = parsedT + 'px';
+            const travelX = Math.max(0, bounds.width - curW);
+            const travelY = Math.max(0, bounds.height - curH);
+            const rawL = Number.isFinite(parsedL) ? parsedL : bounds.left;
+            const rawT = Number.isFinite(parsedT) ? parsedT : bounds.top;
+            const clampedL = Math.max(bounds.left, Math.min(bounds.left + travelX, rawL));
+            const clampedT = Math.max(bounds.top, Math.min(bounds.top + travelY, rawT));
+            el.style.left = clampedL + 'px';
+            el.style.top = clampedT + 'px';
+            instance._expandedLeft = clampedL;
+            instance._expandedTop = clampedT;
+            instance.relX = travelX > 0 ? Math.min(1, Math.max(0, (clampedL - bounds.left) / travelX)) : 0;
+            instance.relY = travelY > 0 ? Math.min(1, Math.max(0, (clampedT - bounds.top) / travelY)) : 0;
+            migratedStaleLayout = true;
         }
+
         this.clampToViewport(viewerId);
+        if (migratedStaleLayout) {
+            this.saveLayout(viewerId);
+        }
+    },
+
+    _ensureStageObservers: function() {
+        if (typeof ResizeObserver !== 'undefined' && !this._stageResizeObserver) {
+            const mz = document.getElementById('mainZone');
+            const vp = document.getElementById('view-player');
+            this._stageResizeObserver = new ResizeObserver(() => {
+                if (this._updatingMinDock) return;
+                this.clampAllToViewport();
+            });
+            if (mz) this._stageResizeObserver.observe(mz);
+            if (vp) this._stageResizeObserver.observe(vp);
+        }
+        if (typeof MutationObserver !== 'undefined' && !this._bodyClassObserver && document.body) {
+            let prevPlay = document.body.classList.contains('play-mode');
+            let prevDark = this._isDarkTheme();
+            let prevLayoutSig = [
+                document.body.classList.contains('stage-tools-open'),
+                document.body.classList.contains('mobile-layout-active')
+            ].join('|');
+            this._bodyClassObserver = new MutationObserver(() => {
+                const nowPlay = document.body.classList.contains('play-mode');
+                const nowDark = this._isDarkTheme();
+                const nowLayoutSig = [
+                    document.body.classList.contains('stage-tools-open'),
+                    document.body.classList.contains('mobile-layout-active')
+                ].join('|');
+
+                if (nowDark !== prevDark) {
+                    prevDark = nowDark;
+                    Object.keys(this.instances || {}).forEach(id => this.applyViewPrefs(id));
+                }
+                if (nowPlay !== prevPlay) {
+                    prevPlay = nowPlay;
+                    Object.keys(this.instances || {}).forEach(id => {
+                        const inst = this.instances[id];
+                        if (inst && inst.isMinimized) {
+                            this._wakeMinimizedTab(id);
+                        }
+                    });
+                    this.clampAllToViewport();
+                } else if (nowLayoutSig !== prevLayoutSig) {
+                    prevLayoutSig = nowLayoutSig;
+                    this.clampAllToViewport();
+                }
+            });
+            this._bodyClassObserver.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+        }
     }
 };
 
@@ -1241,6 +1727,42 @@ if (typeof window !== 'undefined' && !window._floatingToolsResizeBound) {
             FloatingTools.clampAllToViewport();
         }
     });
+}
+
+// Συλλογή συνημμένων .abc που εμφανίζονται ήδη inline στο σώμα μέσω !score ... !/ (449/inline flow)
+function collectInlineAbcAttachments(song) {
+    const matched = new Set();
+    if (!song || !song.body || !Array.isArray(song.attachments) || !song.attachments.length) {
+        return matched;
+    }
+    const atts = song.attachments;
+    const rx = /!score\s+([^\n]*?)\s*!\//gi;
+    let m;
+    while ((m = rx.exec(song.body)) !== null) {
+        const raw = (m[1] || '').trim();
+        if (!raw) continue;
+        const atMatch = raw.match(/^(.*?)\s+@([^\s@]+)$/);
+        const scoreName = (atMatch ? atMatch[1] : raw).trim();
+        const scoreId = atMatch ? atMatch[2].trim() : '';
+
+        let hit = null;
+        if (scoreId) {
+            hit = atts.find(a => a && a.asset_id !== undefined && a.asset_id !== null && String(a.asset_id) === scoreId)
+                || atts.find(a => a && a.id !== undefined && a.id !== null && String(a.id) === scoreId);
+        }
+        if (!hit && scoreName) {
+            const targetLower = scoreName.toLowerCase();
+            const matchByName = (a) => {
+                if (!a || !a.name) return false;
+                const n = String(a.name).trim().toLowerCase();
+                return n === targetLower || n.replace(/\.abc$/i, '') === targetLower;
+            };
+            hit = atts.find(a => a && (typeof isAbcAttachment !== 'function' || isAbcAttachment(a)) && matchByName(a))
+                || atts.find(matchByName);
+        }
+        if (hit) matched.add(hit);
+    }
+    return matched;
 }
 
 // 7. Γέφυρα Αυτόματης Φόρτωσης (Ανοίγει τα attachments ενός τραγουδιού στη Σκηνή Desktop)
@@ -1272,19 +1794,26 @@ async function autoLoadAttachmentsForSong(song, opts) {
     const editorView = document.getElementById('view-editor');
     if (editorView && editorView.classList.contains('active-view')) return;
 
-    // Ανοίγει τα attachments του συγκεκριμένου τραγουδιού (με cascade offset)
-    song.attachments.forEach((doc, idx) => {
+    const inlineAbcSet = collectInlineAbcAttachments(song);
+    let cascadeIdx = 0;
+
+    // Ανοίγει τα μη-inline attachments του συγκεκριμένου τραγουδιού (με cascade offset)
+    song.attachments.forEach((doc) => {
+        const k = (typeof window.getAttachmentKind === 'function')
+            ? window.getAttachmentKind(doc)
+            : ((doc && doc.url && doc.url.toLowerCase().endsWith('.abc')) ? 'abc' : 'unknown');
+        // Όσες παρτιτούρες ABC προβάλλονται ήδη inline (!score) ΔΕΝ ανοίγουν αυτόματα ως αιωρούμενες
+        if (k === 'abc' && inlineAbcSet.has(doc)) return;
+
+        const docCascade = cascadeIdx++;
         const timerId = setTimeout(() => {
             if (typeof FloatingTools === 'undefined' || FloatingTools._isEditorOpen() || window.isVisualLayerOpen) return;
             if (typeof currentSongId !== 'undefined' && currentSongId !== song.id) return;
 
-            const k = (typeof window.getAttachmentKind === 'function')
-                ? window.getAttachmentKind(doc)
-                : ((doc.url && doc.url.toLowerCase().endsWith('.abc')) ? 'abc' : 'unknown');
             const docFileType = (k === 'abc') ? 'score' : k;
 
-            FloatingTools.loadContent(doc.url, docFileType, doc.name, doc, { cascadeIndex: idx });
-        }, idx * 80);
+            FloatingTools.loadContent(doc.url, docFileType, doc.name, doc, { cascadeIndex: docCascade });
+        }, docCascade * 80);
         if (typeof FloatingTools !== 'undefined') {
             FloatingTools._autoLoadTimers.push(timerId);
         }

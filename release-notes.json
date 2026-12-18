@@ -2,6 +2,74 @@
   "_comment": "Σημειώσεις έκδοσης, ΟΡΑΤΕΣ ΣΤΟΝ ΧΡΗΣΤΗ / User-facing Release Notes. Νεότερη έκδοση πρώτη / Newest first. type: new | fix | improved",
   "releases": [
     {
+      "version": "2.9.14",
+      "date": "2026-12-18",
+      "title": {
+        "el": "Ομαλή Ροή Παρτιτούρας Μέσα στους Στίχους (Inline ABC)",
+        "en": "Seamless Inline Score (ABC) Flow in Lyrics"
+      },
+      "title_solo": {
+        "el": "Ομαλή Ροή Παρτιτούρας Μέσα στους Στίχους (Inline ABC)",
+        "en": "Seamless Inline Score (ABC) Flow in Lyrics"
+      },
+      "items": [
+        {
+          "type": "improved",
+          "editions": ["pro", "solo"],
+          "text": {
+            "el": "Οι παρτιτούρες ABC που προβάλλονται ήδη μέσα στους στίχους δεν ανοίγουν πλέον αυτόματα και δεύτερη φορά σε αιωρούμενο παράθυρο (PDF, εικόνες και οι υπόλοιπες παρτιτούρες ανοίγουν κανονικά).",
+            "en": "ABC scores already rendered inline within the lyrics no longer auto-open a duplicate floating window on song load (PDFs, images, and non-inline scores still open automatically)."
+          }
+        },
+        {
+          "type": "improved",
+          "editions": ["pro", "solo"],
+          "text": {
+            "el": "Πατώντας μια inline παρτιτούρα μεγεθύνεται σε πλήρη οθόνη, το κλείσιμο (✕) τη μεταφέρει σε αιωρούμενο παράθυρο πάνω στη Σκηνή με την ίδια θέση και τονικότητα, και το κλείσιμο (✕) του αιωρούμενου την κλείνει εντελώς (με το πεντάλ στο τέλος επιστρέφετε κατευθείαν στους στίχους).",
+            "en": "Tapping an inline score maximizes it full-screen, closing it (✕) switches it into a Stage-bounded floating window preserving your saved spot and transposition, and closing the floating window (✕) dismisses it completely (exiting via pedal returns straight to lyrics)."
+          }
+        }
+      ]
+    },
+    {
+      "version": "2.9.13",
+      "date": "2026-12-18",
+      "title": {
+        "el": "Σταδιακή Διαφάνεια Χαρτιού & Αιωρούμενο Παράθυρο Μέσα στη Σκηνή",
+        "en": "Gradual Paper Transparency & Stage-Scoped Floating Window"
+      },
+      "title_solo": {
+        "el": "Σταδιακή Διαφάνεια Χαρτιού & Αιωρούμενο Παράθυρο Μέσα στη Σκηνή",
+        "en": "Gradual Paper Transparency & Stage-Scoped Floating Window"
+      },
+      "items": [
+        {
+          "type": "improved",
+          "editions": ["pro", "solo"],
+          "text": {
+            "el": "Το ρυθμιστικό διαφάνειας στο αιωρούμενο παράθυρο (PDF, ABC, εικόνες) ξεθωριάζει πλέον ομαλά μόνο το χαρτί από 100% έως διάφανο, κρατώντας τις νότες και τα γράμματα πάντα 100% ευανάγνωστα.",
+            "en": "The floating window opacity slider (PDF, ABC, images) now smoothly fades only the paper background from 100% to transparent while keeping notes and text 100% sharp."
+          }
+        },
+        {
+          "type": "new",
+          "editions": ["pro", "solo"],
+          "text": {
+            "el": "Νέο κουμπί «Αντιστροφή χρωμάτων» στο αιωρούμενο παράθυρο (με αποθήκευση ανά αρχείο): στο σκούρο θέμα ενεργοποιείται αυτόματα όταν μειώνετε τη διαφάνεια σε PDF και παρτιτούρες ABC, ποτέ αυτόματα σε φωτογραφίες.",
+            "en": "New Invert Colors button in the floating window header (saved per file): in dark themes it turns on automatically when fading PDF or ABC scores, never automatically on photos."
+          }
+        },
+        {
+          "type": "improved",
+          "editions": ["pro", "solo"],
+          "text": {
+            "el": "Το αιωρούμενο παράθυρο μένει πλέον αυστηρά μέσα στη Σκηνή (με σχετική θέση σε αλλαγή μεγέθους), ενώ όταν ελαχιστοποιηθεί γίνεται διακριτική σταθερή καρτέλα που δεν σκεπάζει στίχους, ξεθωριάζει μετά από 3 δευτερόλεπτα (ή σε Play) και ανοίγει με ένα πάτημα.",
+            "en": "The floating window now stays strictly inside the Stage area (keeping its relative spot on resize), and minimizes into a docked tab clear of lyrics that gently fades after 3 seconds (or in Play mode) and reopens on a single tap."
+          }
+        }
+      ]
+    },
+    {
       "version": "2.9.12",
       "date": "2026-12-17",
       "title": {

@@ -6699,15 +6699,42 @@ body.play-mode #compactBarTwinWarn {
     box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42);
     min-width: 220px;
     min-height: 160px;
+    --fw-paper-alpha: 1;
+}
+.fw-min-dock-slot {
+    display: none;
+    height: 48px;
+    min-height: 48px;
+    width: 100%;
+    flex-shrink: 0;
+    pointer-events: none;
+}
+body.play-mode .fw-min-dock-slot {
+    display: none !important;
 }
 .floating-window.is-minimized {
+    min-width: 0 !important;
     min-height: 0 !important;
-    height: auto !important;
+    height: 44px !important;
     resize: none !important;
+    opacity: 1;
+    transition: opacity 0.35s ease;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.32);
+}
+.floating-window.is-minimized.is-min-dimmed,
+body.play-mode .floating-window.is-minimized {
+    opacity: 0.25;
+}
+@media (hover: hover) and (pointer: fine) {
+    body:not(.play-mode) .floating-window.is-minimized:hover {
+        opacity: 1;
+    }
 }
 .floating-window.is-minimized .fw-header {
     padding: 4px 8px;
+    height: 44px;
     min-height: 44px;
+    box-sizing: border-box;
     border-bottom: none;
     cursor: pointer;
 }
@@ -6786,62 +6813,158 @@ body.play-mode #compactBarTwinWarn {
     .fw-opacity-slider { width: 42px; }
 }
 .floating-window.is-minimized .fw-opacity-wrap,
-.floating-window.is-minimized .fw-btn-lock {
+.floating-window.is-minimized .fw-btn-invert,
+.floating-window.is-minimized .fw-btn-lock,
+.floating-window.is-minimized .fw-btn-min {
     display: none !important;
 }
+.fw-controls button.fw-btn-invert.is-active {
+    background: var(--surface-ctl-active, rgba(59, 130, 246, 0.25));
+    color: var(--accent);
+}
 
-/* 443-8: Ημιδιαφανές αιωρούμενο παράθυρο & διαπερατότητα (η κεφαλίδα μένει πάντα αδιαφανής & ενεργή) */
+/* 449: Σταδιακή διαφάνεια χαρτιού (2 στρώσεις: κάτω μελάνι 100% καθαρό, πάνω χαρτί 0..100%) + προαιρετική αντιστροφή χρωμάτων */
 .floating-window.is-translucent {
     background: transparent !important;
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.14);
 }
-.floating-window.is-translucent .fw-header {
+.floating-window .fw-header {
     opacity: 1 !important;
     pointer-events: auto !important;
 }
 .floating-window.is-translucent .fw-body {
+    opacity: 1 !important;
+    background: transparent !important;
+}
+.floating-window.is-translucent .fw-abc-wrap {
+    background: transparent !important;
+    box-shadow: none !important;
+}
+/* ABC (SVG): Το χρώμα φόντου του χαρτιού ξεθωριάζει γραμμικά, το SVG/νότες μένουν πάντα opacity: 1 */
+.fw-abc-paper {
+    background-color: rgba(255, 255, 255, var(--fw-paper-alpha, 1));
     opacity: 1;
-    background: transparent !important;
 }
-.floating-window.is-translucent .fw-abc-wrap,
-.floating-window.is-translucent .fw-abc-paper,
-.floating-window.is-translucent .fw-pdf-wrap,
-.floating-window.is-translucent .fw-pdf-stage,
-.floating-window.is-translucent .fw-img-wrap {
-    background: transparent !important;
-    box-shadow: none !important;
+.floating-window.is-inverted .fw-abc-paper {
+    background-color: rgba(12, 16, 24, var(--fw-paper-alpha, 1));
 }
-.floating-window.is-translucent .fw-abc-paper,
-.floating-window.is-translucent .fw-pdf-stage,
-.floating-window.is-translucent .fw-img-wrap {
-    opacity: var(--fw-body-opacity, 1);
-}
-.floating-window.is-translucent .fw-pdf-stage canvas {
-    box-shadow: none !important;
-}
-body.theme-light .floating-window.is-translucent .fw-abc-paper,
-body.theme-light .floating-window.is-translucent .fw-pdf-stage,
-body.theme-light .floating-window.is-translucent .fw-img-wrap {
-    mix-blend-mode: multiply;
-}
-body:not(.theme-light) .floating-window.is-translucent .fw-abc-paper,
-body:not(.theme-light) .floating-window.is-translucent .fw-pdf-stage,
-body:not(.theme-light) .floating-window.is-translucent .fw-img-wrap {
-    mix-blend-mode: screen;
-}
-body:not(.theme-light) .floating-window.is-translucent .fw-abc-paper svg,
-body:not(.theme-light) .floating-window.is-translucent .fw-pdf-stage canvas,
-body:not(.theme-light) .floating-window.is-translucent .fw-img-wrap img {
+.floating-window.is-inverted .fw-abc-paper svg {
     filter: invert(1) contrast(1.08);
 }
-body:not(.theme-light) .floating-window.is-translucent .fw-abc-paper svg .abcjs-chord,
-body:not(.theme-light) .floating-window.is-translucent .fw-abc-paper svg .abcjs-annotation {
+.floating-window.is-inverted .fw-abc-paper svg .abcjs-chord,
+.floating-window.is-inverted .fw-abc-paper svg .abcjs-annotation {
     fill: #0ea5e9;
+}
+
+/* PDF (2 canvas layers): Πάνω κανονικό canvas ξεθωριάζει με --fw-paper-alpha, κάτω μελάνι μένει 100% με multiply/screen */
+.floating-window.is-translucent .fw-pdf-wrap {
+    background: rgba(241, 245, 249, var(--fw-paper-alpha, 1)) !important;
+    box-shadow: none !important;
+}
+.floating-window.is-inverted .fw-pdf-wrap {
+    background: rgba(12, 16, 24, var(--fw-paper-alpha, 1)) !important;
+}
+.floating-window.is-translucent .fw-pdf-stage {
+    background: transparent !important;
+}
+.fw-pdf-layer-box {
+    position: relative;
+    display: inline-block;
+    max-width: 100%;
+    line-height: 0;
+}
+.fw-pdf-paper-canvas {
+    position: relative;
+    z-index: 2;
+    display: block;
+    max-width: 100%;
+    height: auto;
+    opacity: var(--fw-paper-alpha, 1);
+    background: #fff;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
+}
+.floating-window.is-translucent .fw-pdf-paper-canvas {
+    background: transparent !important;
+    box-shadow: none !important;
+}
+.floating-window.is-inverted .fw-pdf-paper-canvas {
+    filter: invert(1) contrast(1.08);
+}
+.fw-pdf-ink-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 1;
+    pointer-events: none;
+    display: none;
+    opacity: 1;
+    background: transparent !important;
+    box-shadow: none !important;
+}
+body.theme-light .floating-window.is-translucent:not(.is-inverted) .fw-pdf-ink-canvas {
+    display: block;
+    mix-blend-mode: multiply;
+}
+body:not(.theme-light) .floating-window.is-translucent.is-inverted .fw-pdf-ink-canvas {
+    display: block;
+    filter: invert(1) contrast(1.08);
+    mix-blend-mode: screen;
+}
+
+/* Εικόνες (2 img layers): Ποτέ αυτόματο invert στο σκούρο θέμα· μόνο όταν ενεργοποιηθεί από τον χρήστη */
+.floating-window.is-translucent .fw-img-wrap {
+    background: rgba(17, 24, 39, var(--fw-paper-alpha, 1)) !important;
+    box-shadow: none !important;
+}
+body.theme-light .floating-window.is-translucent:not(.is-inverted) .fw-img-wrap {
+    background: rgba(241, 245, 249, var(--fw-paper-alpha, 1)) !important;
+}
+.fw-img-stage {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    max-width: 100%;
+    max-height: 100%;
+}
+.fw-img-paper {
+    position: relative;
+    z-index: 2;
+    display: block;
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    opacity: var(--fw-paper-alpha, 1);
+}
+.floating-window.is-inverted .fw-img-paper {
+    filter: invert(1) contrast(1.08);
+}
+.fw-img-ink {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    z-index: 1;
+    pointer-events: none;
+    display: none;
+    opacity: 1;
+}
+body.theme-light .floating-window.is-translucent:not(.is-inverted) .fw-img-ink {
+    display: block;
+    mix-blend-mode: multiply;
+}
+body:not(.theme-light) .floating-window.is-translucent.is-inverted .fw-img-ink {
+    display: block;
+    filter: invert(1) contrast(1.08);
+    mix-blend-mode: screen;
 }
 .floating-window.is-pass-through {
     pointer-events: none !important;
 }
 .floating-window.is-pass-through .fw-body,
+.floating-window.is-pass-through .fw-body *,
 .floating-window.is-pass-through .fw-resizer {
     pointer-events: none !important;
 }
@@ -6870,7 +6993,7 @@ body:not(.theme-light) .floating-window.is-translucent .fw-abc-paper svg .abcjs-
 }
 .fw-abc-paper {
     padding: 10px 12px;
-    background: #ffffff;
+    background: rgba(255, 255, 255, var(--fw-paper-alpha, 1));
     color: #111827;
     width: 100%;
     flex: 1;
@@ -6878,6 +7001,12 @@ body:not(.theme-light) .floating-window.is-translucent .fw-abc-paper svg .abcjs-
     box-sizing: border-box;
     overflow-y: auto;
     overflow-x: auto;
+    opacity: 1 !important;
+    mix-blend-mode: normal !important;
+}
+.floating-window.is-inverted .fw-abc-paper {
+    background: rgba(12, 16, 24, var(--fw-paper-alpha, 1));
+    color: #f8fafc;
 }
 .fw-abc-paper svg {
     display: block;
@@ -6950,12 +7079,10 @@ body:not(.theme-light) .floating-window.is-translucent .fw-abc-paper svg .abcjs-
     align-items: flex-start;
     padding: 8px;
 }
-.fw-pdf-stage canvas {
+.fw-pdf-stage canvas.fw-pdf-paper-canvas {
     display: block;
     max-width: 100%;
     height: auto;
-    background: #fff;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.18);
 }
 .fw-img-wrap {
     width: 100%;
@@ -6964,9 +7091,12 @@ body:not(.theme-light) .floating-window.is-translucent .fw-abc-paper svg .abcjs-
     display: flex;
     align-items: center;
     justify-content: center;
-    background: #111827;
+    background: rgba(17, 24, 39, var(--fw-paper-alpha, 1));
     padding: 6px;
     box-sizing: border-box;
+}
+body.theme-light .floating-window:not(.is-inverted) .fw-img-wrap {
+    background: rgba(241, 245, 249, var(--fw-paper-alpha, 1));
 }
 .fw-img-wrap img {
     max-width: 100%;
