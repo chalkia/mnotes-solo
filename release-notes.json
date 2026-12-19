@@ -2,705 +2,131 @@
   "_comment": "Σημειώσεις έκδοσης, ΟΡΑΤΕΣ ΣΤΟΝ ΧΡΗΣΤΗ / User-facing Release Notes. Νεότερη έκδοση πρώτη / Newest first. type: new | fix | improved",
   "releases": [
     {
-      "version": "2.9.26",
-      "date": "2026-12-19",
+      "version": "2.10.0",
+      "date": "2026-12-20",
       "title": {
-        "el": "Σωστή Μεταφορά Τραγουδιού στη Μπάντα",
-        "en": "Accurate Band Song Transfer Check"
+        "el": "Προσωπικό Capo, Εκτύπωση Παρτιτούρων, Συγχρονισμός Ρυθμίσεων & Offline Λίστες",
+        "en": "Personal Capo, Printable Scores, Synced Settings & Offline Setlists"
       },
       "title_solo": {
-        "el": "Βελτιώσεις & Σταθερότητα",
-        "en": "Improvements & Stability"
-      },
-      "items": [
-        {
-          "type": "fix",
-          "editions": ["pro"],
-          "text": {
-            "el": "Όταν στέλνετε στη μπάντα ένα τραγούδι που είχε διαγραφεί παλαιότερα, δεν εμφανίζεται πλέον μήνυμα «υπάρχει ήδη» — προστίθεται κανονικά ως νέο τραγούδι χωρίς να αγγίζεται το διαγραμμένο.",
-            "en": "Sending a previously deleted song back to a band no longer triggers an 'already exists' warning — it is added cleanly as a new song without touching the deleted record."
-          }
-        },
-        {
-          "type": "fix",
-          "editions": ["pro"],
-          "text": {
-            "el": "Ο έλεγχος σύγκρουσης κατά τη μεταφορά ελέγχει πλέον ταυτόχρονα τίτλο και καλλιτέχνη (όχι μόνο τίτλο).",
-            "en": "Conflict detection during band transfer now matches both title and artist (never title alone)."
-          }
-        }
-      ]
-    },
-    {
-      "version": "2.9.25",
-      "date": "2026-12-19",
-      "title": {
-        "el": "Καθαρότερος Διάλογος Διαγραμμένων Τραγουδιών Μπάντας",
-        "en": "Clearer Deleted Band Songs Dialog"
-      },
-      "title_solo": {
-        "el": "Βελτιώσεις & Σταθερότητα",
-        "en": "Improvements & Stability"
-      },
-      "items": [
-        {
-          "type": "improved",
-          "editions": ["pro"],
-          "text": {
-            "el": "Ο διάλογος για διαγραμμένα τραγούδια μπάντας (>3) έχει πλέον καθαρό κείμενο με το όνομα της μπάντας, ημερομηνία διαγραφής σε κάθε γραμμή (νεότερα πρώτα), κενά κουτάκια από προεπιλογή με «Επιλογή όλων», και δύο ξεκάθαρα κουμπιά: «Κράτα αντίγραφο (N)» και «Χωρίς αντίγραφα». Με ✕ / Esc κλείνει χωρίς να σημειώσει «το είδα».",
-            "en": "The bulk deleted band songs dialog (>3) now shows clear copy naming the band, deletion date on each row (newest first), unchecked checkboxes by default with 'Select all', and two clear buttons: 'Keep copy (N)' and 'No copies'. Closing with ✕ / Esc defers until next sync."
-          }
-        },
-        {
-          "type": "improved",
-          "editions": ["pro"],
-          "text": {
-            "el": "Ο μονός διάλογος (≤3 τραγούδια) χρησιμοποιεί πλέον τα ίδια ξεκάθαρα κείμενα με το όνομα της μπάντας.",
-            "en": "The single-song deleted dialog (≤3 songs) now uses the same clear wording naming the band."
-          }
-        }
-      ]
-    },
-    {
-      "version": "2.9.24",
-      "date": "2026-12-19",
-      "title": {
-        "el": "Ανάλογο Μέγεθος Παρτιτούρας στην Εκτύπωση",
-        "en": "Proportional Inline Score Sizing in Print / PDF"
-      },
-      "title_solo": {
-        "el": "Ανάλογο Μέγεθος Παρτιτούρας στην Εκτύπωση",
-        "en": "Proportional Inline Score Sizing in Print / PDF"
-      },
-      "items": [
-        {
-          "type": "improved",
-          "editions": ["pro", "solo"],
-          "text": {
-            "el": "Οι inline παρτιτούρες στην εκτύπωση PDF έχουν πλέον σταθερή κλίμακα ανάλογη με το μέγεθος των γραμμάτων των στίχων. Οι σύντομες φράσεις (1–2 μέτρα) δεν τεντώνονται σε όλο το πλάτος της σελίδας και οι μεγάλες σπάνε καθαρά σε περισσότερα συστήματα με την ίδια κλίμακα.",
-            "en": "Inline scores in PDF print now use a fixed scale proportional to the lyrics font size. Short phrases (1–2 measures) no longer stretch across the full page width, and longer scores wrap cleanly into multiple systems at the same scale."
-          }
-        }
-      ]
-    },
-    {
-      "version": "2.9.23",
-      "date": "2026-12-19",
-      "title": {
-        "el": "Η Ταμπλατούρα Ακολουθεί το Capo — Πεντάγραμμο στον Πραγματικό Ήχο",
-        "en": "Tablature Follows Capo — Staff Always at Sounding Pitch"
-      },
-      "title_solo": {
-        "el": "Η Ταμπλατούρα Ακολουθεί το Capo — Πεντάγραμμο στον Πραγματικό Ήχο",
-        "en": "Tablature Follows Capo — Staff Always at Sounding Pitch"
-      },
-      "items": [
-        {
-          "type": "improved",
-          "editions": ["pro", "solo"],
-          "text": {
-            "el": "Το πεντάγραμμο δείχνει πλέον πάντα τον πραγματικό ήχο (χωρίς να κατεβαίνει από το capo), ενώ οι συγχορδίες των στίχων και τα τάστα της ταμπλατούρας ακολουθούν το capo — με ένδειξη όπως «Κιθάρα capo 3».",
-            "en": "The musical staff now always shows sounding pitch (never shifted down by capo), while lyric chords and tablature frets follow the capo — showing a clear label such as 'Guitar capo 3'."
-          }
-        },
-        {
-          "type": "improved",
-          "editions": ["pro", "solo"],
-          "text": {
-            "el": "Ίδια συμπεριφορά παντού: inline παρτιτούρα, αιωρούμενο παράθυρο, μεγιστοποίηση και εκτύπωση PDF (όπου ο διακόπτης capo αλλάζει συγχορδίες και ταμπλατούρα, όχι το πεντάγραμμο).",
-            "en": "Consistent behavior everywhere: inline scores, floating window, fullscreen view, and PDF print (where the capo toggle updates chords and tablature while keeping the staff at sounding pitch)."
-          }
-        }
-      ]
-    },
-    {
-      "version": "2.9.22",
-      "date": "2026-12-19",
-      "title": {
-        "el": "Παρτιτούρες και Σχόλια στη Σωστή Θέση στην Εκτύπωση",
-        "en": "Inline Scores and Comments in Print / PDF"
-      },
-      "title_solo": {
-        "el": "Παρτιτούρες και Σχόλια στη Σωστή Θέση στην Εκτύπωση",
-        "en": "Inline Scores and Comments in Print / PDF"
-      },
-      "items": [
-        {
-          "type": "fix",
-          "editions": ["pro", "solo"],
-          "text": {
-            "el": "Τα σχόλια και οι ενσωματωμένες παρτιτούρες τυπώνονται πλέον στη θέση τους αντί για κωδικούς όπως «___CUE_0___».",
-            "en": "Comments and inline scores now print in place instead of raw placeholders like '___CUE_0___'."
-          }
-        },
-        {
-          "type": "new",
-          "editions": ["pro", "solo"],
-          "text": {
-            "el": "Οι παρτιτούρες τυπώνονται ασπρόμαυρες σε πλάτος σελίδας (με ταμπλατούρα όπου υπάρχει) και δεν σπάνε στη μέση ενός συστήματος ανάμεσα σε σελίδες. Η εκτύπωση περιμένει να ετοιμαστούν όλες οι παρτιτούρες και συνεχίζει με σαφές μήνυμα αν κάποια λείπει ή δεν είναι διαθέσιμη.",
-            "en": "Inline scores print in crisp black & white across the page width (with tablature when present) without splitting inside a staff system across page breaks. Printing waits for all scores to prepare and continues with a clear notice if one is missing or unavailable."
-          }
-        },
-        {
-          "type": "improved",
-          "editions": ["pro", "solo"],
-          "text": {
-            "el": "Στην επιλογή «Μόνο στίχοι» παραλείπονται οι παρτιτούρες και τα σχόλια τυπώνονται χωρίς τις συγχορδίες μέσα τους.",
-            "en": "In 'Lyrics Only' mode, scores are omitted and comments print without chords inside them."
-          }
-        }
-      ]
-    },
-    {
-      "version": "2.9.21",
-      "date": "2026-12-19",
-      "title": {
-        "el": "Αλλαγή Μεγέθους Αιωρούμενου και στο «Διαπερατό»",
-        "en": "Resize Floating Window in Pass-Through Mode"
-      },
-      "title_solo": {
-        "el": "Αλλαγή Μεγέθους Αιωρούμενου και στο «Διαπερατό»",
-        "en": "Resize Floating Window in Pass-Through Mode"
-      },
-      "items": [
-        {
-          "type": "fix",
-          "editions": ["pro", "solo"],
-          "text": {
-            "el": "Στο «Διαπερατό», περνούν στους στίχους μόνο τα πατήματα πάνω στο περιεχόμενο. Η κεφαλίδα (με το μενού «⋯», ελαχιστοποίηση, μεγιστοποίηση, κλείσιμο και σύρσιμο) και η γωνία αλλαγής μεγέθους κάτω δεξιά δουλεύουν πλέον πάντα.",
-            "en": "In pass-through mode, only taps and scrolls on the content pass through to the lyrics. The header (with the '⋯' menu, minimize, maximize, close and drag) and the bottom-right resize corner now always work."
-          }
-        },
-        {
-          "type": "improved",
-          "editions": ["pro", "solo"],
-          "text": {
-            "el": "Η γωνία αλλαγής μεγέθους του αιωρούμενου παραθύρου έχει μεγαλύτερη περιοχή αφής (24 px στον υπολογιστή, 36 px σε οθόνη αφής) και μένει πάντα πάνω από το περιεχόμενο σε PDF, εικόνες και παρτιτούρες.",
-            "en": "The floating window resize corner now has a larger hit target (24 px on desktop, 36 px on touch devices) and stays reliably on top of PDF, image and score content."
-          }
-        }
-      ]
-    },
-    {
-      "version": "2.9.20",
-      "date": "2026-12-19",
-      "title": {
-        "el": "Λίστες Χωρίς Internet & Ασφαλής Διαγραφή Τραγουδιού Μπάντας",
-        "en": "Offline Setlists & Safe Band Song Deletion"
-      },
-      "title_solo": {
-        "el": "Intro / Inter στην Ενότητα «Σκηνή & Κύλιση»",
-        "en": "Intro / Inter Moved to Stage & Scroll"
+        "el": "Εισαγωγή ABC, Προσωπικό Capo, Εκτύπωση Παρτιτούρων & Νέο Αιωρούμενο",
+        "en": "ABC Import, Personal Capo, Printable Scores & Upgraded Floating Window"
       },
       "items": [
         {
           "type": "new",
-          "editions": ["pro"],
+          "editions": [
+            "pro",
+            "solo"
+          ],
           "text": {
-            "el": "Οι αλλαγές στις λίστες σου (προσθήκη/αφαίρεση, νέα λίστα, μετονομασία, διαγραφή, Κάδος) μπαίνουν πλέον στην ουρά χωρίς internet και συγχωνεύονται ανά λίστα με το cloud, ώστε δύο συσκευές να μη σβήνουν η μία τη δουλειά της άλλης.",
-            "en": "Setlist changes (add/remove, create, rename, delete, Trash) now queue while offline and merge per list with the cloud so two devices never overwrite each other."
-          }
-        },
-        {
-          "type": "improved",
-          "editions": ["pro"],
-          "text": {
-            "el": "Όταν maestro/owner διαγράφει τραγούδι μπάντας χωρίς προσωπικό αντίγραφο, μπορεί να κρατήσει αντίγραφο στα Προσωπικά πριν τη διαγραφή. Τα μέλη ενημερώνονται μία φορά σε όλες τις συσκευές (με έναν συγκεντρωτικό διάλογο όταν είναι πάνω από 3 τραγούδια).",
-            "en": "When a maestro/owner deletes a band song without a personal copy, they can keep a personal copy first. Members are notified once across all devices (using a single bulk dialog for more than 3 songs)."
-          }
-        },
-        {
-          "type": "fix",
-          "editions": ["pro"],
-          "text": {
-            "el": "Η αποστολή πρότασης και η διαγραφή αρχείου από το Cloud δείχνουν πλέον καθαρό μήνυμα όταν δεν υπάρχει σύνδεση, χωρίς καμία αποτυχημένη κλήση δικτύου.",
-            "en": "Sending a proposal and deleting a file from the Cloud now show clear offline messages with no failed network requests."
-          }
-        },
-        {
-          "type": "improved",
-          "editions": ["pro", "solo"],
-          "text": {
-            "el": "Τα πεδία προσαρμοσμένων ονομάτων Intro / Inter μεταφέρθηκαν στην ενότητα Ρυθμίσεων «Σκηνή & Κύλιση».",
-            "en": "The custom Intro / Inter label fields have moved into the Stage & Scroll Settings section."
-          }
-        }
-      ]
-    },
-    {
-      "version": "2.9.19",
-      "date": "2026-12-19",
-      "title": {
-        "el": "Ασφαλή Προσωπικά Αρχεία Χωρίς Internet",
-        "en": "Safe Personal Files Offline"
-      },
-      "title_solo": {
-        "el": "Σταθερότητα & Βελτιώσεις Δοκιμών",
-        "en": "Stability & Test Improvements"
-      },
-      "items": [
-        {
-          "type": "fix",
-          "editions": ["pro"],
-          "text": {
-            "el": "Όταν είσαι χωρίς internet σε τραγούδι μπάντας, τα προσωπικά αρχεία και οι ηχογραφήσεις μένουν αυστηρά προσωπικά και συγχρονίζονται χωρίς να αντικαθιστούν παλιές λίστες ή αρχεία άλλων μελών.",
-            "en": "When offline on a band song, private attachments and recordings stay strictly personal and sync by appending without overwriting existing lists or other members' files."
-          }
-        },
-        {
-          "type": "improved",
-          "editions": ["pro"],
-          "text": {
-            "el": "Αν προσπαθήσεις να ανεβάσεις νέο αρχείο χωρίς internet, εμφανίζεται αμέσως καθαρό μήνυμα ότι χρειάζεται σύνδεση, χωρίς να μένουν ελλιπείς εγγραφές στην ουρά.",
-            "en": "Attempting to upload a new file while offline now immediately displays a clear message that an internet connection is required, without queuing incomplete entries."
-          }
-        }
-      ]
-    },
-    {
-      "version": "2.9.18",
-      "date": "2026-12-19",
-      "title": {
-        "el": "Τα Συνημμένα Μένουν Όπως τα Άφησες",
-        "en": "Attachments Stay Exactly as You Left Them"
-      },
-      "title_solo": {
-        "el": "Τα Συνημμένα Μένουν Όπως τα Άφησες",
-        "en": "Attachments Stay Exactly as You Left Them"
-      },
-      "items": [
-        {
-          "type": "fix",
-          "editions": ["pro", "solo"],
-          "text": {
-            "el": "Όταν κλείνεις ένα PDF, εικόνα ή παρτιτούρα με ✕, παραμένει στη δεξιά μπάρα και δεν ξανανοίγει μόνο του όταν επιστρέφεις στο τραγούδι ή ανανεώνεις τη σελίδα.",
-            "en": "When you close a PDF, image, or score with ✕, it stays in the right sidebar and no longer reopens automatically when returning to the song or reloading the page."
-          }
-        },
-        {
-          "type": "improved",
-          "editions": ["pro", "solo"],
-          "text": {
-            "el": "Η εφαρμογή θυμάται πλέον μόνιμα στη συσκευή, ανά τραγούδι και ανά αρχείο, αν το άφησες κλειστό, ελαχιστοποιημένο, ανοιχτό σε παράθυρο (θέση, μέγεθος, σελίδα, κύλιση) ή ανοιχτό στη Σκηνή — ακόμα και μετά από επανεκκίνηση ή αποσύνδεση.",
-            "en": "The app now remembers on this device, per song and per file, whether you left it closed, minimized, floating (position, size, page, scroll), or open on Stage — even after restarting or signing out."
-          }
-        },
-        {
-          "type": "improved",
-          "editions": ["pro", "solo"],
-          "text": {
-            "el": "Αν προστεθεί νέο συνημμένο σε τραγούδι που έχει ήδη αποθηκευμένη διάταξη, ανοίγει μόνο το νέο αρχείο χωρίς να ξανανοίγουν όσα είχες κλείσει.",
-            "en": "When a new attachment is added to a song with saved state, only the new file opens automatically while previously closed files stay closed."
-          }
-        }
-      ]
-    },
-    {
-      "version": "2.9.17",
-      "date": "2026-12-18",
-      "title": {
-        "el": "Οι Ρυθμίσεις Ακολουθούν τον Λογαριασμό & Αποθήκευση Μετρονόμου",
-        "en": "Account-Synced Settings & Saved Metronome Pitch"
-      },
-      "title_solo": {
-        "el": "Αποθήκευση Ήχου Μετρονόμου",
-        "en": "Saved Metronome Pitch"
-      },
-      "items": [
-        {
-          "type": "new",
-          "editions": ["pro"],
-          "text": {
-            "el": "Οι μουσικές και πάγιες προτιμήσεις σας (θέμα, γλώσσα, αλλοιώσεις, μέγιστο Capo, ονόματα Intro/Inter, διαφάνεια προσαρτημάτων, όργανο κουρδιστηριού, καθυστέρηση Play και μαθημένοι χρόνοι έναρξης) ακολουθούν πλέον τον λογαριασμό σας σε όλες τις συσκευές με συγχώνευση βάσει πιο πρόσφατης αλλαγής, ενώ ρυθμίσεις οθόνης, πεντάλ και θέσεις παραθύρων μένουν στη συσκευή.",
-            "en": "Your musical and personal preferences (theme, language, accidentals, max Capo, Intro/Inter labels, attachment opacity, tuner instrument, Play delay, and learned song start timings) now sync across all your devices using most-recent-wins merging, while screen, pedal, and window layout settings remain per device."
-          }
-        },
-        {
-          "type": "fix",
-          "editions": ["pro", "solo"],
-          "text": {
-            "el": "Η συχνότητα ήχου του μετρονόμου στις Ρυθμίσεις αποθηκεύεται πλέον κανονικά και διατηρείται μετά από ανανέωση.",
-            "en": "The metronome tick frequency in Settings now persists properly across reloads."
-          }
-        }
-      ]
-    },
-    {
-      "version": "2.9.16",
-      "date": "2026-12-18",
-      "title": {
-        "el": "Προσαρμοσμένα Ονόματα «Intro» και «Inter»",
-        "en": "Custom Names for \"Intro\" and \"Inter\""
-      },
-      "title_solo": {
-        "el": "Προσαρμοσμένα Ονόματα «Intro» και «Inter»",
-        "en": "Custom Names for \"Intro\" and \"Inter\""
-      },
-      "items": [
-        {
-          "type": "new",
-          "editions": ["pro", "solo"],
-          "text": {
-            "el": "Στις Ρυθμίσεις (ενότητα «Συγχορδίες & Τρανσπόζο») μπορείτε πλέον να ορίσετε τα δικά σας ονόματα για την Εισαγωγή και το Ενδιάμεσο (έως 16 χαρακτήρες, π.χ. «Εισαγωγή» και «Γύρισμα»), τα οποία εμφανίζονται αμέσως στη Σκηνή και στην εκτύπωση PDF.",
-            "en": "In Settings (Chords & Transpose) you can now set your own custom names for Intro and Inter (up to 16 characters, e.g. \"Εισαγωγή\" and \"Γύρισμα\"), applied immediately on Stage and in PDF printouts."
-          }
-        }
-      ]
-    },
-    {
-      "version": "2.9.15",
-      "date": "2026-12-18",
-      "title": {
-        "el": "Λεπτή Κεφαλίδα Αιωρούμενου, Αποθήκευση Μεγέθους & Καθαρή Αντιστροφή ABC",
-        "en": "Slimmer Floating Header, Saved Size & Crisp Dark ABC Inversion"
-      },
-      "title_solo": {
-        "el": "Λεπτή Κεφαλίδα Αιωρούμενου, Αποθήκευση Μεγέθους & Καθαρή Αντιστροφή ABC",
-        "en": "Slimmer Floating Header, Saved Size & Crisp Dark ABC Inversion"
-      },
-      "items": [
-        {
-          "type": "improved",
-          "editions": ["pro", "solo"],
-          "text": {
-            "el": "Η κεφαλίδα του αιωρούμενου παραθύρου έγινε πολύ λεπτότερη για περισσότερο χώρο στην παρτιτούρα, με τα «Διαπερατό» και «Αντιστροφή χρωμάτων» τακτοποιημένα στο μενού «⋯», ενώ η διαφάνεια (0–100%) μεταφέρθηκε στις Ρυθμίσεις με ζωντανή προεπισκόπηση.",
-            "en": "The floating window header is now much slimmer to maximize score space, with Pass-through and Invert colors tucked under the \"⋯\" menu and attachment opacity (0–100%) moved to Settings with live preview."
-          }
-        },
-        {
-          "type": "fix",
-          "editions": ["pro", "solo"],
-          "text": {
-            "el": "Οι παρτιτούρες ABC σε αντιστροφή/σκούρο θέμα εμφανίζουν πλέον καθαρές ανοιχτόχρωμες νότες σε αιωρούμενο παράθυρο και μεγιστοποίηση, ενώ η αλλαγή μεγέθους σταματά αυστηρά στα όρια της Σκηνής και αποθηκεύεται.",
-            "en": "ABC scores with Invert/dark theme now render sharp light notes in both floating window and maximized view, and window resizing stays strictly inside Stage bounds while persisting across sessions."
-          }
-        }
-      ]
-    },
-    {
-      "version": "2.9.14",
-      "date": "2026-12-18",
-      "title": {
-        "el": "Ομαλή Ροή Παρτιτούρας Μέσα στους Στίχους (Inline ABC)",
-        "en": "Seamless Inline Score (ABC) Flow in Lyrics"
-      },
-      "title_solo": {
-        "el": "Ομαλή Ροή Παρτιτούρας Μέσα στους Στίχους (Inline ABC)",
-        "en": "Seamless Inline Score (ABC) Flow in Lyrics"
-      },
-      "items": [
-        {
-          "type": "improved",
-          "editions": ["pro", "solo"],
-          "text": {
-            "el": "Οι παρτιτούρες ABC που προβάλλονται ήδη μέσα στους στίχους δεν ανοίγουν πλέον αυτόματα και δεύτερη φορά σε αιωρούμενο παράθυρο (PDF, εικόνες και οι υπόλοιπες παρτιτούρες ανοίγουν κανονικά).",
-            "en": "ABC scores already rendered inline within the lyrics no longer auto-open a duplicate floating window on song load (PDFs, images, and non-inline scores still open automatically)."
-          }
-        },
-        {
-          "type": "improved",
-          "editions": ["pro", "solo"],
-          "text": {
-            "el": "Πατώντας μια inline παρτιτούρα μεγεθύνεται σε πλήρη οθόνη, το κλείσιμο (✕) τη μεταφέρει σε αιωρούμενο παράθυρο πάνω στη Σκηνή με την ίδια θέση και τονικότητα, και το κλείσιμο (✕) του αιωρούμενου την κλείνει εντελώς (με το πεντάλ στο τέλος επιστρέφετε κατευθείαν στους στίχους).",
-            "en": "Tapping an inline score maximizes it full-screen, closing it (✕) switches it into a Stage-bounded floating window preserving your saved spot and transposition, and closing the floating window (✕) dismisses it completely (exiting via pedal returns straight to lyrics)."
-          }
-        }
-      ]
-    },
-    {
-      "version": "2.9.13",
-      "date": "2026-12-18",
-      "title": {
-        "el": "Σταδιακή Διαφάνεια Χαρτιού & Αιωρούμενο Παράθυρο Μέσα στη Σκηνή",
-        "en": "Gradual Paper Transparency & Stage-Scoped Floating Window"
-      },
-      "title_solo": {
-        "el": "Σταδιακή Διαφάνεια Χαρτιού & Αιωρούμενο Παράθυρο Μέσα στη Σκηνή",
-        "en": "Gradual Paper Transparency & Stage-Scoped Floating Window"
-      },
-      "items": [
-        {
-          "type": "improved",
-          "editions": ["pro", "solo"],
-          "text": {
-            "el": "Το ρυθμιστικό διαφάνειας στο αιωρούμενο παράθυρο (PDF, ABC, εικόνες) ξεθωριάζει πλέον ομαλά μόνο το χαρτί από 100% έως διάφανο, κρατώντας τις νότες και τα γράμματα πάντα 100% ευανάγνωστα.",
-            "en": "The floating window opacity slider (PDF, ABC, images) now smoothly fades only the paper background from 100% to transparent while keeping notes and text 100% sharp."
+            "el": "Νέο κουμπί αποθήκευσης τόνου και capo απευθείας από τη Σκηνή (και το συρτάρι κινητού). Το capo είναι πάντα προσωπικό, ενώ ο υπεύθυνος μπάντας επιλέγει αν ο τόνος θα σωθεί για όλη τη μπάντα ή μόνο για τον εαυτό του.",
+            "en": "New Save key & capo button right on the Stage (and mobile drawer). Capo is always personal, while a band owner/maestro chooses whether to save the key for the whole band or personally."
           }
         },
         {
           "type": "new",
-          "editions": ["pro", "solo"],
+          "editions": [
+            "pro"
+          ],
           "text": {
-            "el": "Νέο κουμπί «Αντιστροφή χρωμάτων» στο αιωρούμενο παράθυρο (με αποθήκευση ανά αρχείο): στο σκούρο θέμα ενεργοποιείται αυτόματα όταν μειώνετε τη διαφάνεια σε PDF και παρτιτούρες ABC, ποτέ αυτόματα σε φωτογραφίες.",
-            "en": "New Invert Colors button in the floating window header (saved per file): in dark themes it turns on automatically when fading PDF or ABC scores, never automatically on photos."
+            "el": "Νέο παράθυρο επιλογών πριν την εξαγωγή PDF (Μόνο στίχοι, Τύπωνε το capo μου, Εξώφυλλο, Πίνακας περιεχομένων με τονικότητα, Αρίθμηση τραγουδιών) με συγχρονισμό προτιμήσεων στον λογαριασμό.",
+            "en": "New options dialog before PDF export (Lyrics only, Print my capo, Cover page, Table of contents with keys, Song numbering) with account-synced preferences."
           }
         },
         {
           "type": "improved",
-          "editions": ["pro", "solo"],
+          "editions": [
+            "pro",
+            "solo"
+          ],
           "text": {
-            "el": "Το αιωρούμενο παράθυρο μένει πλέον αυστηρά μέσα στη Σκηνή (με σχετική θέση σε αλλαγή μεγέθους), ενώ όταν ελαχιστοποιηθεί γίνεται διακριτική σταθερή καρτέλα που δεν σκεπάζει στίχους, ξεθωριάζει μετά από 3 δευτερόλεπτα (ή σε Play) και ανοίγει με ένα πάτημα.",
-            "en": "The floating window now stays strictly inside the Stage area (keeping its relative spot on resize), and minimizes into a docked tab clear of lyrics that gently fades after 3 seconds (or in Play mode) and reopens on a single tap."
-          }
-        }
-      ]
-    },
-    {
-      "version": "2.9.12",
-      "date": "2026-12-17",
-      "title": {
-        "el": "Συνέχιση Κύλισης στο Play & Χρόνος Έναρξης σε Βίντεο YouTube",
-        "en": "Play Auto-Scroll Continuation & YouTube Video Start Time"
-      },
-      "title_solo": {
-        "el": "Συνέχιση Κύλισης στο Play & Χρόνος Έναρξης σε Βίντεο YouTube",
-        "en": "Play Auto-Scroll Continuation & YouTube Video Start Time"
-      },
-      "items": [
-        {
-          "type": "fix",
-          "editions": ["pro", "solo"],
-          "text": {
-            "el": "Στο Play mode, όταν αλλάζετε τραγούδι με το πεντάλ (ή κράτημα/βέλος), η αυτόματη κύλιση ξεκινά ξανά αυτόματα στο νέο τραγούδι με τον δικό του χρόνο έναρξης χωρίς έξοδο από το Play.",
-            "en": "In Play mode, switching to the next/previous song via pedal now automatically starts auto-scroll on the new song using its own start delay without exiting Play."
-          }
-        },
-        {
-          "type": "fix",
-          "editions": ["pro", "solo"],
-          "text": {
-            "el": "Ο χρόνος αναμονής πριν την κύλιση που μαθαίνει η εφαρμογή αποθηκεύεται πλέον αυστηρά για το τραγούδι που παίζετε εκείνη τη στιγμή (και μηδενίζεται μετά από Παύση/Stop ή αλλαγή τραγουδιού), ώστε να μη μεταφέρεται σε επόμενα τραγούδια.",
-            "en": "Learned scroll-start timing is now saved strictly for the currently playing song (and reset cleanly on Pause/Stop or song switch), preventing one song's delay from overwriting another."
-          }
-        },
-        {
-          "type": "new",
-          "editions": ["pro", "solo"],
-          "text": {
-            "el": "Οι σύνδεσμοι YouTube με χρόνο έναρξης (π.χ. ?t=95, 1m35s, 1:35 ή &start=95) ξεκινούν πλέον το βίντεο από το συγκεκριμένο σημείο — τόσο στο βίντεο τραγουδιού όσο και σε συνδέσμους ήχου και μετά την αντίστροφη μέτρηση έναρξης.",
-            "en": "YouTube links with a timestamp (e.g. ?t=95, 1m35s, 1:35, or &start=95) now start playback from that exact position across song video, embedded players, web audio links, and play countdowns."
-          }
-        }
-      ]
-    },
-    {
-      "version": "2.9.11",
-      "date": "2026-12-15",
-      "title": {
-        "el": "Εισαγωγή Παρτιτούρας ABC (.abc) στο mNotes Solo",
-        "en": "ABC Score Import (.abc) in mNotes Solo"
-      },
-      "title_solo": {
-        "el": "Εισαγωγή Παρτιτούρας ABC (.abc) & Νέο Όριο Αρχείων",
-        "en": "ABC Score Import (.abc) & File Limit"
-      },
-      "items": [
-        {
-          "type": "new",
-          "editions": ["solo"],
-          "text": {
-            "el": "Μπορείς πλέον να προσθέτεις αρχεία παρτιτούρας .abc απευθείας στα τραγούδια σου, να τα εισάγεις μέσα στους στίχους (!score) από τη Μορφοποίηση του Επεξεργαστή και να τα προβάλλεις (ένθετο, inline και πλήρη οθόνη) με μετατόπιση τόνου.",
-            "en": "You can now attach .abc score files directly to your songs, insert them inline (!score) from the Editor Format menu, and view them (floating, inline, and full-screen) with song transposition."
+            "el": "Οι inline παρτιτούρες και τα σχόλια τυπώνονται πλέον στη θέση τους σε PDF (όχι ως κωδικοί «___CUE_0___»), ασπρόμαυρα και σε μέγεθος ανάλογο με τα γράμματα των στίχων — χωρίς να τεντώνονται οι σύντομες φράσεις.",
+            "en": "Inline scores and comments now print in place in PDF (no raw '___CUE_0___' placeholders), crisp black & white, scaled proportionally to lyrics font size without stretching short phrases."
           }
         },
         {
           "type": "improved",
-          "editions": ["solo"],
+          "editions": [
+            "pro",
+            "solo"
+          ],
           "text": {
-            "el": "Η δωρεάν έκδοση του mNotes Solo περιλαμβάνει αρχεία (PDF, ABC, εικόνες) και ηχογραφήσεις σε έως 3 τραγούδια, με ευδιάκριτο μετρητή προόδου. Η πλήρης έκδοση ξεκλειδώνει απεριόριστα αρχεία σε όλα τα τραγούδια.",
-            "en": "The free edition of mNotes Solo includes files (PDF, ABC, images) and recordings on up to 3 songs, with a clear usage counter. The full edition unlocks unlimited files across all songs."
-          }
-        }
-      ]
-    },
-    {
-      "version": "2.9.10",
-      "date": "2026-12-14",
-      "title": {
-        "el": "Σταθερός Τίτλος Τραγουδιού στην Εκκίνηση",
-        "en": "Consistent Song Title on Startup"
-      },
-      "title_solo": {
-        "el": "Σταθερός Τίτλος Τραγουδιού στην Εκκίνηση",
-        "en": "Consistent Song Title on Startup"
-      },
-      "items": [
-        {
-          "type": "fix",
-          "editions": ["pro", "solo"],
-          "text": {
-            "el": "Διορθώθηκε η εμφάνιση του τίτλου του τραγουδιού κατά το άνοιγμα/ανανέωση της εφαρμογής και την εναλλαγή βιβλιοθήκης, ώστε να μην αντικαθίσταται από «mNotes - Τα Τραγούδια μου».",
-            "en": "Fixed the Stage header title on startup, reload, and workspace switching so it always displays the active song's title instead of placeholder text."
-          }
-        }
-      ]
-    },
-    {
-      "version": "2.9.9",
-      "date": "2026-12-14",
-      "title": {
-        "el": "Σταθερή Σκηνή & Κάρτα Άδειας Λίστας",
-        "en": "Always-Ready Stage & Empty List Guidance"
-      },
-      "title_solo": {
-        "el": "Σταθερή Σκηνή & Κάρτα Άδειας Λίστας",
-        "en": "Always-Ready Stage & Empty List Guidance"
-      },
-      "items": [
-        {
-          "type": "improved",
-          "editions": ["pro", "solo"],
-          "text": {
-            "el": "Η Σκηνή δεν αδειάζει πλέον σε κενή λίστα, φίλτρο χωρίς αποτελέσματα ή διαγραφή: κρατά το τρέχον τραγούδι ή φορτώνει αυτόματα το πρώτο της Βιβλιοθήκης.",
-            "en": "The Stage no longer goes blank on empty lists, non-matching filters, or deletions: it keeps the current song or loads the first Library song automatically."
-          }
-        },
-        {
-          "type": "new",
-          "editions": ["pro", "solo"],
-          "text": {
-            "el": "Οι άδειες λίστες δείχνουν καθαρή κάρτα στη στήλη με οδηγία προσθήκης από τη Βιβλιοθήκη και κουμπί «Άνοιγμα Βιβλιοθήκης».",
-            "en": "Empty setlists now display a helpful sidebar card with instructions to add songs from your Library and an \"Open Library\" button."
-          }
-        }
-      ]
-    },
-    {
-      "version": "2.9.8",
-      "date": "2026-12-13",
-      "title": {
-        "el": "Νέο Παράθυρο Εκτύπωσης PDF, Ημιδιαφανή Αιωρούμενα & Καθαρότερες Ρυθμίσεις",
-        "en": "New PDF Print Modal, Translucent Floating Score & Cleaner Settings"
-      },
-      "title_solo": {
-        "el": "Ημιδιαφανή Αιωρούμενα & Καθαρότερες Ρυθμίσεις",
-        "en": "Translucent Floating Score & Cleaner Settings"
-      },
-      "items": [
-        {
-          "type": "new",
-          "editions": ["pro"],
-          "text": {
-            "el": "Λίστες → Εξαγωγή PDF: νέο παράθυρο επιλογών πριν την εκτύπωση (Μόνο στίχοι, Τύπωνε το capo μου, Εξώφυλλο, Πίνακας περιεχομένων με Τονικότητα, Αρίθμηση τραγουδιών), με συγχρονισμό προτιμήσεων στον λογαριασμό.",
-            "en": "Setlists → Export PDF: new print options modal before printing (Lyrics only, Print my capo, Cover page, Table of contents with Key, Song numbering), synced across your devices."
-          }
-        },
-        {
-          "type": "new",
-          "editions": ["pro", "solo"],
-          "text": {
-            "el": "Ημιδιαφανές & διαπερατό αιωρούμενο παράθυρο: ρύθμιση διαφάνειας στην κεφαλίδα (με αυτόματη εξαφάνιση φόντου παρτιτούρας) και διακόπτης 🔒 «Διαπερατό» ώστε τα κλικ και η κύλιση να περνούν στους στίχους.",
-            "en": "Translucent & pass-through floating window: opacity slider in the header (blending out paper background) and 🔒 pass-through toggle so clicks and scrolling reach the lyrics underneath."
+            "el": "Το πεντάγραμμο δείχνει πάντα τον πραγματικό ήχο (χωρίς να κατεβαίνει από το capo), ενώ οι συγχορδίες και τα τάστα της ταμπλατούρας ακολουθούν το capo (π.χ. «Κιθάρα capo 3») παντού: inline, αιωρούμενο, μεγιστοποίηση και εκτύπωση.",
+            "en": "The musical staff always shows sounding pitch (never shifted down by capo), while chords and tablature frets follow the capo (e.g. 'Guitar capo 3') everywhere: inline, floating, fullscreen, and print."
           }
         },
         {
           "type": "improved",
-          "editions": ["pro", "solo"],
+          "editions": [
+            "pro",
+            "solo"
+          ],
           "text": {
-            "el": "Απλούστερες Ρυθμίσεις: οι παρτιτούρες !score μέσα στο τραγούδι εμφανίζονται πλέον πάντα inline, ενώ στην Solo τα αποθηκευμένα capo φορτώνουν σωστά κατά την εκκίνηση.",
-            "en": "Cleaner Settings: inline !score notation now always renders inside the song, and Solo properly restores saved capo settings on startup."
+            "el": "Ανανεωμένο αιωρούμενο παράθυρο με λεπτή κεφαλίδα, σταδιακή διαφάνεια στις Ρυθμίσεις, καθαρή αντιστροφή χρωμάτων ABC, λειτουργία «Διαπερατό» (με την κεφαλίδα και τη γωνία αλλαγής μεγέθους πάντα ενεργές), σταθερή ελαχιστοποιημένη καρτέλα, όρια μέσα στη Σκηνή και μόνιμη μνήμη θέσης/μεγέθους/κλεισίματος ανά τραγούδι.",
+            "en": "Upgraded floating window with a slimmer header, gradual opacity in Settings, crisp dark ABC inversion, Pass-Through mode (header and resize corner always usable), anchored minimized tab, stage bounds, and persistent per-song position/size/closed state."
+          }
+        },
+        {
+          "type": "new",
+          "editions": [
+            "pro"
+          ],
+          "text": {
+            "el": "Οι βασικές μουσικές και προσωπικές ρυθμίσεις σας (θέμα, γλώσσα, ταξινόμηση, Intro/Inter, διαφάνεια, κουρδιστήρι, ήχος μετρονόμου, χρονισμοί κύλισης) ακολουθούν πλέον αυτόματα τον λογαριασμό σας σε όλες τις συσκευές.",
+            "en": "Your core musical and personal preferences (theme, language, sorting, Intro/Inter labels, opacity, tuner, metronome pitch, scroll timings) now sync automatically across all your devices."
+          }
+        },
+        {
+          "type": "new",
+          "editions": [
+            "pro",
+            "solo"
+          ],
+          "text": {
+            "el": "Προσαρμοσμένα ονόματα για «Intro» και «Inter» από τις Ρυθμίσεις (Σκηνή & Κύλιση), σεβασμός στον χρόνο έναρξης συνδέσμων YouTube (?t= / start=) και αυτόματη συνέχιση της κύλισης όταν αλλάζετε τραγούδι με πεντάλ σε λειτουργία Play.",
+            "en": "Custom names for 'Intro' and 'Inter' in Settings (Stage & Scroll), start-time support for YouTube links (?t= / start=), and seamless auto-scroll continuation when switching songs by pedal in Play mode."
           }
         },
         {
           "type": "improved",
-          "editions": ["pro"],
+          "editions": [
+            "pro",
+            "solo"
+          ],
           "text": {
-            "el": "Όταν διαγράφεται τραγούδι από τη μπάντα και υπάρχει ίδιο στα Προσωπικά, εμφανίζεται μία φορά ξεκάθαρη επιλογή (Αντικατάσταση δικού μου / Κράτηση ως κλώνου / Άφησέ το) με τίτλο και καλλιτέχνη.",
-            "en": "When a band song is deleted and matches one in Personal, a single clear prompt shows title & artist with Replace mine / Keep as clone / Leave it options."
-          }
-        }
-      ]
-    },
-    {
-      "version": "2.9.7",
-      "date": "2026-12-13",
-      "title": {
-        "el": "Σταθερός Editor & Αιωρούμενα Παράθυρα στην Περιστροφή / Αλλαγή Μεγέθους",
-        "en": "Stable Editor & Floating Windows on Rotation / Resize"
-      },
-      "title_solo": {
-        "el": "Σταθερός Editor & Αιωρούμενα στην Περιστροφή",
-        "en": "Stable Editor & Floating Windows on Rotation"
-      },
-      "items": [
-        {
-          "type": "fix",
-          "editions": ["pro", "solo"],
-          "text": {
-            "el": "Κατά την περιστροφή οθόνης ή αλλαγή μεγέθους παραθύρου παραμένετε στον Επεξεργαστή με όλες τις μη αποθηκευμένες αλλαγές και το πρόχειρο άθικτα.",
-            "en": "Screen rotation or window resizing no longer exits the Editor — all unsaved edits and drafts stay intact."
-          }
-        },
-        {
-          "type": "fix",
-          "editions": ["pro", "solo"],
-          "text": {
-            "el": "Τα ελαχιστοποιημένα και ανοιχτά αιωρούμενα παράθυρα, καθώς και η πλήρης προβολή παρτιτούρας PDF, διατηρούν την κατάσταση και τη σελίδα τους στην περιστροφή χωρίς να επαναφορτώνονται.",
-            "en": "Minimized and open floating windows as well as fullscreen PDF score views preserve their exact state and page across orientation and viewport changes."
-          }
-        }
-      ]
-    },
-    {
-      "version": "2.9.5",
-      "date": "2026-12-12",
-      "title": {
-        "el": "mStudio ABC: Ακρόαση Νότας & Επιλογή/Αναπαραγωγή Τμήματος",
-        "en": "mStudio ABC: Note Audition & Section Selection Playback"
-      },
-      "items": [
-        {
-          "type": "new",
-          "editions": ["pro"],
-          "text": {
-            "el": "Στον επεξεργαστή ABC του mStudio, το δεύτερο κλικ σε μια επιλεγμένη νότα ή συγχορδία την ακούει μεμονωμένα στη σωστή διάρκεια, όργανο και μετατόπιση.",
-            "en": "In the mStudio ABC editor, a second click on a selected note or chord auditions it in isolation at the current tempo, instrument, and transposition."
+            "el": "Η Σκηνή δεν αδειάζει ποτέ και δείχνει πάντα τον σωστό τίτλο στην εκκίνηση. Στην περιστροφή οθόνης ή αλλαγή μεγέθους παραμένετε στον Επεξεργαστή χωρίς απώλεια αλλαγών, ενώ τα αιωρούμενα και τα PDF κρατούν τη θέση και τη σελίδα τους.",
+            "en": "The Stage never opens blank and always displays the correct song title at startup. Screen rotation or resizing keeps you in the Editor with unsaved edits intact, and floating windows / PDFs keep their position and page."
           }
         },
         {
           "type": "new",
-          "editions": ["pro"],
+          "editions": [
+            "pro"
+          ],
           "text": {
-            "el": "Επιλογή τμήματος στο πεντάγραμμο (με σύρσιμο πλαισίου ή κλικ + Shift+κλικ σε μία ή περισσότερες γραμμές) και αναπαραγωγή μόνο του επιλεγμένου μέρους με δρομέα και προαιρετική επανάληψη.",
-            "en": "Select a passage directly on the staff (via drag-box marquee or click + Shift+click across lines) and play only that section with cursor follow and optional looping."
-          }
-        }
-      ]
-    },
-    {
-      "version": "2.9.4",
-      "date": "2026-12-11",
-      "title": {
-        "el": "Προσωπικό Capo, Αποθήκευση Τόνου στη Σκηνή & Εκτύπωση Capo",
-        "en": "Personal Capo, Stage Key/Capo Save & Print Toggle"
-      },
-      "title_solo": {
-        "el": "Αποθήκευση Τόνου & Capo στη Σκηνή",
-        "en": "Save Key & Capo on Stage"
-      },
-      "items": [
-        {
-          "type": "new",
-          "editions": ["pro", "solo"],
-          "text": {
-            "el": "Νέο κουμπί αποθήκευσης τόνου & capo απευθείας από τη Σκηνή (και το συρτάρι κινητού) — σώζει το προσωπικό σου capo χωρίς να επηρεάζει τα υπόλοιπα μέλη της μπάντας.",
-            "en": "New Stage button (desktop & mobile drawer) to save your current key & capo directly — keeps your personal capo separate from bandmates."
-          }
-        },
-        {
-          "type": "improved",
-          "editions": ["pro"],
-          "text": {
-            "el": "Ο Owner/Maestro μπορεί να αποθηκεύσει τον νέο τόνο «Για όλη τη μπάντα» ή «Μόνο για μένα», ενώ τα μέλη σώζουν προσωπικό τόνο & capo χωρίς περιττούς κλώνους.",
-            "en": "Band Owners/Maestros can save a key change for the whole band or personally, while members keep their own key & capo without creating unnecessary clones."
+            "el": "Οι αλλαγές στις λίστες και τα προσωπικά αρχεία μπαίνουν με ασφάλεια στην ουρά χωρίς internet (χωρίς να μπλέκονται με της μπάντας). Νέος καθαρός διάλογος για διαγραμμένα τραγούδια μπάντας με επιλογή αντιγράφου στα Προσωπικά, και σωστός έλεγχος τίτλος + καλλιτέχνης (εξαιρώντας τα σβησμένα) κατά τη μεταφορά στη μπάντα.",
+            "en": "Setlist edits and personal files queue safely offline (never leaking to band songs). New clear dialog for deleted band songs with optional personal copy, and accurate title + artist conflict checks (ignoring deleted songs) during band transfer."
           }
         },
         {
           "type": "new",
-          "editions": ["pro"],
+          "editions": [
+            "pro"
+          ],
           "text": {
-            "el": "Επιλογή «Τύπωνε το capo μου» στον Λογαριασμό (με συγχρονισμό) και στο παράθυρο εκτύπωσης PDF, με άμεση προεπισκόπηση.",
-            "en": "Synced 'Print my capo' setting in Account and live toggle inside the PDF print preview window."
+            "el": "Στον επεξεργαστή ABC του mStudio, το δεύτερο κλικ σε επιλεγμένη νότα ή συγχορδία την ακούει μεμονωμένα, ενώ μπορείτε να επιλέξετε τμήμα στο πεντάγραμμο για αναπαραγωγή μόνο εκείνου του μέρους (με δρομέα και επανάληψη).",
+            "en": "In the mStudio ABC editor, a second click on a selected note or chord auditions it individually, and you can select a section on the staff to play back just that passage (with cursor and loop)."
+          }
+        },
+        {
+          "type": "new",
+          "editions": [
+            "solo"
+          ],
+          "text": {
+            "el": "Το mNotes Solo υποστηρίζει πλέον εισαγωγή παρτιτούρων .abc (με εμφάνιση, ταμπλατούρα και μετατόπιση τόνου). Η δωρεάν έκδοση περιλαμβάνει αρχεία (PDF, ABC, εικόνες) και ηχογραφήσεις σε έως 3 τραγούδια· η πλήρης έκδοση ξεκλειδώνει απεριόριστα.",
+            "en": "mNotes Solo now supports importing .abc scores (with rendering, tablature, and transposition). Solo Free includes files (PDF, ABC, images) and recordings on up to 3 songs; Full Solo unlocks unlimited songs."
           }
         }
       ]

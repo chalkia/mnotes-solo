@@ -15,7 +15,10 @@ window.addEventListener('load', function() {
         const appVer = (typeof window.MNOTES_VERSION === 'string' && window.MNOTES_VERSION) ? window.MNOTES_VERSION : '';
         const lastVer = localStorage.getItem('mnotes_last_version');
         if (typeof window.updateWhatsNewDot === 'function') window.updateWhatsNewDot();
-        if (appVer && lastVer !== appVer) {
+        const isUpgrade = (typeof window.compareMnotesVersions === 'function')
+            ? (Boolean(lastVer) && window.compareMnotesVersions(appVer, lastVer) > 0)
+            : (lastVer !== appVer);
+        if (appVer && (!lastVer || isUpgrade)) {
             if (lastVer) {
                 // Ποτέ σε Play mode: παραλείπεται αν η Σκηνή είναι σε Play
                 const inPlay = document.body && document.body.classList.contains('play-mode');

@@ -44,8 +44,30 @@
             .replace(/"/g, '&quot;');
     }
 
+    function cmpVer(a, b) {
+        if (typeof globalThis !== 'undefined' && typeof globalThis.compareMnotesVersions === 'function') {
+            return globalThis.compareMnotesVersions(a, b);
+        }
+        var pa = String(a || '').trim().replace(/^v/i, '').split(/[-T]/)[0].match(/^(\d+)\.(\d+)\.(\d+)/);
+        var pb = String(b || '').trim().replace(/^v/i, '').split(/[-T]/)[0].match(/^(\d+)\.(\d+)\.(\d+)/);
+        var na = pa ? [Number(pa[1]), Number(pa[2]), Number(pa[3])] : [0, 0, 0];
+        var nb = pb ? [Number(pb[1]), Number(pb[2]), Number(pb[3])] : [0, 0, 0];
+        for (var i = 0; i < 3; i++) {
+            if (na[i] !== nb[i]) return na[i] > nb[i] ? 1 : -1;
+        }
+        return 0;
+    }
+
     function newestVersion(data) {
-        return (data && data.releases && data.releases.length) ? data.releases[0].version : null;
+        var list = (data && Array.isArray(data.releases)) ? data.releases : [];
+        if (!list.length) return null;
+        var best = list[0].version || null;
+        for (var i = 1; i < list.length; i++) {
+            if (list[i] && list[i].version && (!best || cmpVer(list[i].version, best) > 0)) {
+                best = list[i].version;
+            }
+        }
+        return best;
     }
 
     function filterReleaseItems(items, edition) {
@@ -69,6 +91,7 @@
                 out.push({ version: rel.version, date: rel.date, title: effectiveTitle, items: filtered });
             }
         }
+        out.sort(function (a, b) { return cmpVer(b.version, a.version); });
         return out;
     }
 
@@ -120,7 +143,7 @@
                 if (!latest) return;
                 var seen = null;
                 try { seen = localStorage.getItem(SEEN_KEY); } catch (e) {}
-                if (seen === latest) return;
+                if (seen && cmpVer(latest, seen) <= 0) return;
                 var dot = document.getElementById('navReleaseDot');
                 if (dot) dot.style.display = 'inline-block';
             })
@@ -221,6 +244,6 @@
         module.exports = { filterReleaseItems: filterReleaseItems, filterReleasesForEdition: filterReleasesForEdition };
     }
     if (typeof module !== 'undefined' && module.exports) {
-        module.exports = { filterReleaseItems: filterReleaseItems, filterReleasesForEdition: filterReleasesForEdition };
+        module.exports = { filterReleaseItems: filterReleaseItems, filterReleasesForEdition: filterReleasesForEdition, newestVersion: newestVersion, compareVersions: cmpVer };
     }
 })();

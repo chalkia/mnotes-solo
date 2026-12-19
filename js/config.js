@@ -8,9 +8,29 @@ const CONFIG = {
     GOOGLE_CLIENT_ID: "your-google-client-id.apps.googleusercontent.com"
 };
 
-window.MNOTES_VERSION = '2.9.26';
+window.MNOTES_VERSION = '2.10.0';
 if (typeof globalThis !== 'undefined') {
-    globalThis.MNOTES_VERSION = '2.9.26';
+    globalThis.MNOTES_VERSION = '2.10.0';
+}
+
+// 465/2.10.0: ενιαία αριθμητική σύγκριση εκδόσεων ανά τμήμα (major.minor.patch), αγνοώντας T / ημερομηνία / hash
+window.parseMnotesVersion = function(v) {
+    if (!v || typeof v !== 'string') return [0, 0, 0];
+    const clean = v.trim().replace(/^v/i, '').split(/[-T]/)[0];
+    const m = clean.match(/^(\d+)\.(\d+)\.(\d+)/);
+    return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : [0, 0, 0];
+};
+window.compareMnotesVersions = function(a, b) {
+    const pa = window.parseMnotesVersion(a);
+    const pb = window.parseMnotesVersion(b);
+    for (let i = 0; i < 3; i++) {
+        if (pa[i] !== pb[i]) return pa[i] > pb[i] ? 1 : -1;
+    }
+    return 0;
+};
+if (typeof globalThis !== 'undefined') {
+    globalThis.parseMnotesVersion = window.parseMnotesVersion;
+    globalThis.compareMnotesVersions = window.compareMnotesVersions;
 }
 
 

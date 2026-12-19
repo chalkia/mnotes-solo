@@ -881,7 +881,10 @@ window.updateWhatsNewDot = function() {
     const appVer = (typeof window.MNOTES_VERSION === 'string' && window.MNOTES_VERSION) ? window.MNOTES_VERSION : '';
     let seenVer = '';
     try { seenVer = localStorage.getItem('mnotes_seen_release') || ''; } catch (e) {}
-    dot.style.display = (appVer && seenVer !== appVer) ? 'inline-block' : 'none';
+    const isNewer = (typeof window.compareMnotesVersions === 'function')
+        ? (!seenVer || window.compareMnotesVersions(appVer, seenVer) > 0)
+        : (seenVer !== appVer);
+    dot.style.display = (appVer && isNewer) ? 'inline-block' : 'none';
 };
 
 window.showWhatsNewModal = function() {
