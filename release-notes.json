@@ -2,6 +2,44 @@
   "_comment": "Σημειώσεις έκδοσης, ΟΡΑΤΕΣ ΣΤΟΝ ΧΡΗΣΤΗ / User-facing Release Notes. Νεότερη έκδοση πρώτη / Newest first. type: new | fix | improved",
   "releases": [
     {
+      "version": "2.9.22",
+      "date": "2026-12-19",
+      "title": {
+        "el": "Παρτιτούρες και Σχόλια στη Σωστή Θέση στην Εκτύπωση",
+        "en": "Inline Scores and Comments in Print / PDF"
+      },
+      "title_solo": {
+        "el": "Παρτιτούρες και Σχόλια στη Σωστή Θέση στην Εκτύπωση",
+        "en": "Inline Scores and Comments in Print / PDF"
+      },
+      "items": [
+        {
+          "type": "fix",
+          "editions": ["pro", "solo"],
+          "text": {
+            "el": "Τα σχόλια και οι ενσωματωμένες παρτιτούρες τυπώνονται πλέον στη θέση τους αντί για κωδικούς όπως «___CUE_0___».",
+            "en": "Comments and inline scores now print in place instead of raw placeholders like '___CUE_0___'."
+          }
+        },
+        {
+          "type": "new",
+          "editions": ["pro", "solo"],
+          "text": {
+            "el": "Οι παρτιτούρες τυπώνονται ασπρόμαυρες σε πλάτος σελίδας (με ταμπλατούρα όπου υπάρχει) και δεν σπάνε στη μέση ενός συστήματος ανάμεσα σε σελίδες. Η εκτύπωση περιμένει να ετοιμαστούν όλες οι παρτιτούρες και συνεχίζει με σαφές μήνυμα αν κάποια λείπει ή δεν είναι διαθέσιμη.",
+            "en": "Inline scores print in crisp black & white across the page width (with tablature when present) without splitting inside a staff system across page breaks. Printing waits for all scores to prepare and continues with a clear notice if one is missing or unavailable."
+          }
+        },
+        {
+          "type": "improved",
+          "editions": ["pro", "solo"],
+          "text": {
+            "el": "Στην επιλογή «Μόνο στίχοι» παραλείπονται οι παρτιτούρες και τα σχόλια τυπώνονται χωρίς τις συγχορδίες μέσα τους.",
+            "en": "In 'Lyrics Only' mode, scores are omitted and comments print without chords inside them."
+          }
+        }
+      ]
+    },
+    {
       "version": "2.9.21",
       "date": "2026-12-19",
       "title": {

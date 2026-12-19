@@ -312,8 +312,17 @@ window.mNotes.ui.export = window.mNotes.ui.export || {};
             let introBlock = introSectionHtml !== "" ? `<div class="intro-section">${introSectionHtml}</div>` : "";
             title = title.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
 
+            var activeMarkupDict = {};
             if (window.mNotes && window.mNotes.ui && window.mNotes.ui.player && typeof window.mNotes.ui.player.formatMarkup === 'function') {
-                bodyRaw = window.mNotes.ui.player.formatMarkup(bodyRaw, s);
+                bodyRaw = window.mNotes.ui.player.formatMarkup(bodyRaw, s, {
+                    mode: 'print',
+                    transposeVal: transposeVal,
+                    songTranspose: personalTranspose,
+                    lyricsOnly: printLyricsOnly
+                });
+                if (typeof window.mNotes.ui.player.getMarkupDictionary === 'function') {
+                    activeMarkupDict = window.mNotes.ui.player.getMarkupDictionary() || {};
+                }
             } else if (typeof formatStrumming === 'function') {
                 bodyRaw = formatStrumming(bodyRaw);
             }
@@ -329,15 +338,25 @@ window.mNotes.ui.export = window.mNotes.ui.export || {};
                     htmlBody += '<div class="print-row empty-row">&nbsp;</div>';
                     return;
                 }
-                if (trimmed.startsWith('___CUE_') && trimmed.endsWith('___')) {
+                if (/^___SCORE_\d+___$/.test(trimmed)) {
+                    htmlBody += `<div class="print-row score-row">${trimmed}</div>`;
+                    return;
+                }
+                if (/^___CUE_\d+___$/.test(trimmed)) {
                     htmlBody += `<div class="print-row cue-row">${trimmed}</div>`;
+                    return;
+                }
+                if (/^___STRUM_\d+___$/.test(trimmed)) {
+                    htmlBody += `<div class="print-row strum-row">${trimmed}</div>`;
                     return;
                 }
                 let rawLyrics = line
                     .replace(new RegExp(`\\[${chordRx}\\]`, 'g'), '')
                     .replace(new RegExp(`!${chordRx}!?`, 'g'), '');
-                let hasText = /[\p{L}]/u.test(rawLyrics); 
-                let isChordsOnly = !hasText;
+                let rawLyricsNoPh = rawLyrics.replace(/___[A-Z]+_\d+___/g, '');
+                let hasText = /[\p{L}]/u.test(rawLyricsNoPh);
+                let hasPlaceholders = /___[A-Z]+_\d+___/.test(line);
+                let isChordsOnly = !hasText && !hasPlaceholders;
                 let rowClass = isChordsOnly ? 'print-row chords-only-row' : 'print-row';
                 if (line.includes('|') && isChordsOnly) rowClass += ' chords-grid-row';
                 var rowHtml = `<div class="${rowClass}">`;
@@ -470,11 +489,16 @@ window.mNotes.ui.export = window.mNotes.ui.export || {};
             });
             if (inSection) { htmlBody += '</div>'; }
 
-            // Replace markup dictionary placeholders
-            if (typeof strumDictionary !== 'undefined') {
-                Object.keys(strumDictionary).forEach(placeholder => {
-                    htmlBody = htmlBody.replace(placeholder, strumDictionary[placeholder]);
-                });
+            // Replace all markup dictionary placeholders (___CUE_n___, ___SCORE_n___, ___STRUM_n___)
+            const mergedDict = Object.assign({}, (typeof strumDictionary !== 'undefined' && strumDictionary) ? strumDictionary : {}, activeMarkupDict || {});
+            Object.keys(mergedDict).forEach(placeholder => {
+                htmlBody = htmlBody.split(placeholder).join(mergedDict[placeholder]);
+            });
+            // Safety net: never leak raw placeholders to print output
+            const leftover = htmlBody.match(/___[A-Z]+_\d+___/g);
+            if (leftover && leftover.length > 0) {
+                console.warn('[ExportPDF] Unresolved markup placeholder(s) removed:', leftover);
+                htmlBody = htmlBody.replace(/___[A-Z]+_\d+___/g, '');
             }
 
             let pageBreakClass = index < liveSetlist.length - 1 ? 'page-break' : '';
@@ -495,20 +519,173 @@ window.mNotes.ui.export = window.mNotes.ui.export || {};
         }
 
         var fullHtmlBody = buildPrintPagesHtml(initialPrintMyCapo);
+        const topLeftover = fullHtmlBody.match(/___[A-Z]+_\d+___/g);
+        if (topLeftover && topLeftover.length > 0) {
+            console.warn('[ExportPDF] Unresolved placeholder(s) removed from full output:', topLeftover);
+            fullHtmlBody = fullHtmlBody.replace(/___[A-Z]+_\d+___/g, '');
+        }
         const capoToggleLabel = (typeof t === 'function') ? t('lbl_print_my_capo', 'Τύπωνε το capo μου') : 'Τύπωνε το capo μου';
         const printBtnLabel = (typeof t === 'function' && t('btn_print', 'Εκτύπωση')) || 'Εκτύπωση';
+        const preparingLabel = (typeof t === 'function' && t('msg_preparing_scores', 'Προετοιμασία παρτιτουρών…')) || 'Προετοιμασία παρτιτουρών…';
+        const unavailableLabel = (typeof t === 'function' && t('msg_score_unavailable', 'Η παρτιτούρα δεν είναι διαθέσιμη')) || 'Η παρτιτούρα δεν είναι διαθέσιμη';
+        const unavailableOfflineLabel = (typeof t === 'function' && t('msg_score_unavailable_offline', 'Η παρτιτούρα δεν είναι διαθέσιμη χωρίς σύνδεση')) || 'Η παρτιτούρα δεν είναι διαθέσιμη χωρίς σύνδεση';
+
+        function escapePrintHtml(str) {
+            return String(str == null ? '' : str)
+                .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        }
+
+        function withTimeout(promise, ms) {
+            return new Promise((resolve, reject) => {
+                const timer = setTimeout(() => {
+                    const err = new Error('TIMEOUT');
+                    err.code = 'TIMEOUT';
+                    reject(err);
+                }, ms);
+                promise.then(
+                    val => { clearTimeout(timer); resolve(val); },
+                    err => { clearTimeout(timer); reject(err); }
+                );
+            });
+        }
+
+        function renderAbcToStaticSvgHtml(abcText, savedTr, songTr, songKey) {
+            if (typeof ABCJS === 'undefined') {
+                throw new Error('ABCJS unavailable');
+            }
+            const totalVt = (parseInt(savedTr, 10) || 0) + (parseInt(songTr, 10) || 0);
+            const prep = (typeof window.prepareAbcRender === 'function')
+                ? window.prepareAbcRender(abcText, totalVt, { songKey: songKey || '', chordSemitones: parseInt(songTr, 10) || 0 })
+                : { text: abcText, visualTranspose: totalVt };
+            const renderText = prep.text;
+            const scratch = document.createElement('div');
+            scratch.style.cssText = 'position:fixed; left:-99999px; top:0; width:720px; visibility:hidden; pointer-events:none; background:#fff; color:#000;';
+            scratch.id = 'print-abc-scratch-' + Math.random().toString(36).slice(2);
+            document.body.appendChild(scratch);
+            try {
+                const renderOptions = {
+                    responsive: 'resize',
+                    oneSvgPerLine: true,
+                    paddingleft: 2,
+                    paddingright: 6,
+                    add_classes: true,
+                    staffwidth: 680
+                };
+                if (prep.visualTranspose) renderOptions.visualTranspose = prep.visualTranspose;
+                const tabInfo = (typeof window.parseMnotesTab === 'function')
+                    ? window.parseMnotesTab(renderText)
+                    : { enabled: false };
+                if (tabInfo.enabled && tabInfo.tuning) {
+                    renderOptions.tablature = [{
+                        instrument: (tabInfo.instrument === 'bass' ? 'bass' : 'guitar'),
+                        tuning: tabInfo.tuning
+                    }];
+                }
+                ABCJS.renderAbc(scratch.id, renderText, renderOptions);
+                scratch.querySelectorAll('.abcjs-tab-staff .abcjs-clef').forEach(clef => {
+                    clef.style.display = 'none';
+                });
+                return scratch.innerHTML;
+            } finally {
+                scratch.remove();
+            }
+        }
+
+        function hydratePrintScores(pagesRootEl, statusEl, printBtnEl, autoPrint) {
+            if (!pagesRootEl || typeof pagesRootEl.querySelectorAll !== 'function') {
+                if (autoPrint) setTimeout(() => { try { printWin.print(); } catch (e) {} }, 500);
+                return Promise.resolve();
+            }
+            const nodes = Array.from(pagesRootEl.querySelectorAll('.print-inline-abc[data-print-abc-url], .print-inline-abc[data-print-abc-inline]'));
+            if (nodes.length === 0) {
+                pagesRootEl.dataset.scoresReady = 'true';
+                if (statusEl) statusEl.style.display = 'none';
+                if (printBtnEl) printBtnEl.disabled = false;
+                if (autoPrint) setTimeout(() => { try { printWin.print(); } catch (e) {} }, 300);
+                return Promise.resolve();
+            }
+            pagesRootEl.dataset.scoresReady = 'false';
+            if (statusEl) {
+                statusEl.textContent = preparingLabel;
+                statusEl.style.display = 'inline-block';
+            }
+            if (printBtnEl) printBtnEl.disabled = true;
+
+            const fetchAbc = (url) => {
+                if (window.mNotes && window.mNotes.ui && window.mNotes.ui.player && typeof window.mNotes.ui.player.fetchInlineAbcText === 'function') {
+                    return window.mNotes.ui.player.fetchInlineAbcText(url);
+                }
+                if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+                    const err = new Error('OFFLINE');
+                    err.code = 'OFFLINE';
+                    return Promise.reject(err);
+                }
+                return fetch(url, { cache: 'no-cache' }).then(r => {
+                    if (!r.ok) throw new Error('HTTP ' + r.status);
+                    return r.text();
+                });
+            };
+
+            const tasks = nodes.map(el => {
+                const paper = el.querySelector('.print-inline-abc-paper');
+                if (!paper) return Promise.resolve();
+                const inlineText = el.getAttribute('data-print-abc-inline');
+                const url = el.getAttribute('data-print-abc-url') || '';
+                const savedTr = parseInt(el.getAttribute('data-print-abc-saved-tr'), 10) || 0;
+                const songTr = parseInt(el.getAttribute('data-print-abc-song-tr'), 10) || 0;
+                const songKey = el.getAttribute('data-print-abc-song-key') || '';
+
+                const loadPromise = inlineText
+                    ? Promise.resolve(inlineText)
+                    : withTimeout(fetchAbc(url), 8000);
+
+                return loadPromise.then(abcText => {
+                    if (!abcText) throw new Error('Empty ABC');
+                    paper.innerHTML = renderAbcToStaticSvgHtml(abcText, savedTr, songTr, songKey);
+                    el.dataset.printAbcLoaded = '1';
+                }).catch(err => {
+                    const isOfflineErr = err && err.code === 'OFFLINE';
+                    const msg = isOfflineErr ? unavailableOfflineLabel : unavailableLabel;
+                    console.warn('[ExportPDF] Inline ABC failed:', url || '(inline)', err && err.message || err);
+                    paper.innerHTML = `<div class="print-inline-abc-error">${escapePrintHtml(msg)}</div>`;
+                    el.dataset.printAbcLoaded = 'error';
+                });
+            });
+
+            return Promise.all(tasks).then(() => {
+                pagesRootEl.dataset.scoresReady = 'true';
+                if (statusEl) statusEl.style.display = 'none';
+                if (printBtnEl) printBtnEl.disabled = false;
+                if (autoPrint) setTimeout(() => { try { printWin.print(); } catch (e) {} }, 250);
+            });
+        }
 
         const printWin = window.open('', '', 'width=900,height=800');
         if (!printWin || !printWin.document) return;
+        const printBaseHref = (typeof window !== 'undefined' && window.location && window.location.href)
+            ? escapePrintHtml(window.location.href.split('#')[0])
+            : '';
+        const printCssUrl = (typeof window !== 'undefined' && window.location && window.location.href)
+            ? escapePrintHtml(new URL('css/print.css', window.location.href).href)
+            : 'css/print.css';
         if (typeof printWin.document.open === 'function') printWin.document.open();
-        printWin.document.write(`<html><head><title>mNotes PDF</title>`);
-        printWin.document.write(`<link rel="stylesheet" href="css/print.css">`);
-        printWin.document.write(`<style>@media print { .no-print { display: none !important; } } .print-toolbar { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 16px; background:#f4f4f6; border-bottom:1px solid #ddd; font-family:sans-serif; font-size:14px; position:sticky; top:0; z-index:10; } .print-toolbar label { display:inline-flex; align-items:center; gap:8px; cursor:pointer; font-weight:600; color:#222; } .print-toolbar button { padding:6px 14px; border-radius:6px; border:1px solid #ccc; background:#fff; cursor:pointer; font-weight:600; }</style>`);
-        printWin.document.write(`</head><body><div class="print-toolbar no-print"><label><input type="checkbox" id="printWinCapoToggle"${initialPrintMyCapo ? ' checked' : ''}><span>${capoToggleLabel}</span></label><button type="button" id="btnPrintNow">${printBtnLabel}</button></div><div id="printPagesRoot">${fullHtmlBody}</div></body></html>`);
+        printWin.document.write(`<html><head>${printBaseHref ? `<base href="${printBaseHref}">` : ''}<title>mNotes PDF</title>`);
+        printWin.document.write(`<link rel="stylesheet" href="${printCssUrl}">`);
+        printWin.document.write(`<style id="printCssInline"></style>`);
+        printWin.document.write(`<style>@media print { .no-print { display: none !important; } } .print-toolbar { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 16px; background:#f4f4f6; border-bottom:1px solid #ddd; font-family:sans-serif; font-size:14px; position:sticky; top:0; z-index:10; } .print-toolbar label { display:inline-flex; align-items:center; gap:8px; cursor:pointer; font-weight:600; color:#222; } .print-toolbar-right { display:inline-flex; align-items:center; gap:10px; } .print-status { color:#555; font-style:italic; font-size:13px; } .print-toolbar button { padding:6px 14px; border-radius:6px; border:1px solid #ccc; background:#fff; cursor:pointer; font-weight:600; } .print-toolbar button:disabled { opacity:0.5; cursor:wait; }</style>`);
+        printWin.document.write(`</head><body><div class="print-toolbar no-print"><label><input type="checkbox" id="printWinCapoToggle"${initialPrintMyCapo ? ' checked' : ''}><span>${capoToggleLabel}</span></label><div class="print-toolbar-right"><span id="printStatusText" class="print-status" style="display:none;"></span><button type="button" id="btnPrintNow">${printBtnLabel}</button></div></div><div id="printPagesRoot">${fullHtmlBody}</div></body></html>`);
         printWin.document.close();
+        if (typeof fetch === 'function' && typeof printWin.document.getElementById === 'function') {
+            fetch(printCssUrl).then(r => r.ok ? r.text() : '').then(cssText => {
+                const inlineStyle = printWin.document.getElementById('printCssInline');
+                if (inlineStyle && cssText) inlineStyle.textContent = cssText;
+            }).catch(() => {});
+        }
         if (typeof printWin.document.getElementById === 'function') {
             const capoToggleEl = printWin.document.getElementById('printWinCapoToggle');
             const pagesRootEl = printWin.document.getElementById('printPagesRoot');
+            const statusEl = printWin.document.getElementById('printStatusText');
+            const btnPrintNow = printWin.document.getElementById('btnPrintNow');
             if (capoToggleEl && pagesRootEl) {
                 capoToggleEl.addEventListener('change', () => {
                     const nextVal = !!capoToggleEl.checked;
@@ -518,17 +695,20 @@ window.mNotes.ui.export = window.mNotes.ui.export || {};
                         try { localStorage.setItem('mnotes_pref_print_my_capo', nextVal ? 'true' : 'false'); } catch (e) {}
                     }
                     pagesRootEl.innerHTML = buildPrintPagesHtml(nextVal);
+                    hydratePrintScores(pagesRootEl, statusEl, btnPrintNow, false);
                 });
             }
-            const btnPrintNow = printWin.document.getElementById('btnPrintNow');
             if (btnPrintNow) {
                 btnPrintNow.addEventListener('click', () => {
                     try { printWin.print(); } catch (e) {}
                 });
             }
+            printWin.focus();
+            hydratePrintScores(pagesRootEl, statusEl, btnPrintNow, true);
+        } else {
+            printWin.focus();
+            setTimeout(() => { printWin.print(); }, 500);
         }
-        printWin.focus();
-        setTimeout(() => { printWin.print(); }, 500);
     };
 
     // --- Aliases ---

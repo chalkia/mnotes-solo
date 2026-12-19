@@ -661,13 +661,25 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
         audioCore.currentTime = audioCore.duration * (val / 100);
     };
 
-    player.formatMarkup = function(text, song) {
+    player.getMarkupDictionary = function() {
+        return markupDictionary;
+    };
+
+    player.formatMarkup = function(text, song, options) {
         if (!text) return text;
         markupDictionary = {};
         markupCounter = 0;
         strumDictionary = {};
         strumCounter = 0;
-        let transposeVal = (typeof state !== 'undefined' && state.t !== undefined) ? (state.t - state.c) : 0;
+        const opts = (options && typeof options === 'object') ? options : {};
+        const isPrint = opts.mode === 'print';
+        const lyricsOnly = !!(isPrint && opts.lyricsOnly);
+        let transposeVal = (isPrint && typeof opts.transposeVal === 'number')
+            ? opts.transposeVal
+            : ((typeof state !== 'undefined' && state.t !== undefined) ? (state.t - state.c) : 0);
+        const songTransposeForScore = (isPrint && typeof opts.songTranspose === 'number')
+            ? opts.songTranspose
+            : ((song && song.personal_transpose) ? (parseInt(song.personal_transpose, 10) || 0) : 0);
         let baseKey = (song && song.key) ? song.key : "-";
         const cRx = getChordRxStr();
 
@@ -680,23 +692,35 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
             commentText = commentText.trim();
             if (!commentText) return "";
 
-            // Transpose any chords inside comment (e.g. [Am] or !Am!)
-            commentText = commentText.replace(new RegExp(`\\[(${cRx})\\]`, 'g'), (m, chord) => {
-                let noteDisp = chord;
-                if (typeof getNote === 'function') {
-                    try { noteDisp = getNote(chord, transposeVal, { baseKey: baseKey, keyTranspose: transposeVal }); } catch(e) {}
-                }
-                return `<span class="chord inline-chord" style="margin:0 3px;">${noteDisp}</span>`;
-            });
-            commentText = commentText.replace(new RegExp(`!(${cRx})!`, 'g'), (m, chord) => {
-                let noteDisp = chord;
-                if (typeof getNote === 'function') {
-                    try { noteDisp = getNote(chord, transposeVal, { baseKey: baseKey, keyTranspose: transposeVal }); } catch(e) {}
-                }
-                return `<span class="chord inline-chord" style="margin:0 3px;">${noteDisp}</span>`;
-            });
+            if (lyricsOnly) {
+                // 460: Στο «Μόνο στίχοι» τα σχόλια τυπώνονται χωρίς τις συγχορδίες μέσα τους
+                commentText = commentText
+                    .replace(new RegExp(`\\[(${cRx})\\]`, 'g'), '')
+                    .replace(new RegExp(`!(${cRx})!`, 'g'), '')
+                    .replace(/\s{2,}/g, ' ')
+                    .trim();
+                if (!commentText) return "";
+            } else {
+                // Transpose any chords inside comment (e.g. [Am] or !Am!)
+                commentText = commentText.replace(new RegExp(`\\[(${cRx})\\]`, 'g'), (m, chord) => {
+                    let noteDisp = chord;
+                    if (typeof getNote === 'function') {
+                        try { noteDisp = getNote(chord, transposeVal, { baseKey: baseKey, keyTranspose: transposeVal }); } catch(e) {}
+                    }
+                    return `<span class="chord inline-chord" style="margin:0 3px;">${noteDisp}</span>`;
+                });
+                commentText = commentText.replace(new RegExp(`!(${cRx})!`, 'g'), (m, chord) => {
+                    let noteDisp = chord;
+                    if (typeof getNote === 'function') {
+                        try { noteDisp = getNote(chord, transposeVal, { baseKey: baseKey, keyTranspose: transposeVal }); } catch(e) {}
+                    }
+                    return `<span class="chord inline-chord" style="margin:0 3px;">${noteDisp}</span>`;
+                });
+            }
 
-            let finalHtml = `<span class="stage-cue-pill"><i class="fas fa-info-circle"></i> <span>${commentText}</span></span>`;
+            let finalHtml = isPrint
+                ? `<span class="print-cue">${commentText}</span>`
+                : `<span class="stage-cue-pill"><i class="fas fa-info-circle"></i> <span>${commentText}</span></span>`;
             let placeholderId = `___CUE_${markupCounter++}___`;
             markupDictionary[placeholderId] = finalHtml;
             let isOwnLine = match.endsWith('\n');
@@ -705,6 +729,9 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
 
         // 2. Strumming: !str: ... !/ or !str ... !/ or !strum: ... !/ (§Σ7.1)
         text = text.replace(/(?:!(?:strum|str)\s*(?::\s*)?([^\n!]*?)(?:!\/|!|$|\n)|\{strum:\s*([^}]*?)\})/gi, function(match, p1, p2) {
+            if (lyricsOnly) {
+                return match.endsWith('\n') ? "\n" : " ";
+            }
             let pattern = (p1 !== undefined ? p1 : p2) || "";
             let visualStrum = (pattern || "").trim().toUpperCase().split('').map(char => {
                 if (char === 'D') return '<span style="margin:0 2px; font-weight:900;">↓</span>';
@@ -714,7 +741,9 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
                 return `<span style="margin:0 2px; font-weight:bold;">${char}</span>`;
             }).join('');
             
-            let finalHtml = `<span class="strum-inline" style="display:inline-block; background:var(--bg-panel, #eee); border:1px solid var(--border-color, #ccc); padding:2px 8px; border-radius:6px; margin:2px 5px; color:var(--text-main, #000); font-size:0.9rem; font-family:sans-serif; transform:translateY(-2px);"><i class="fas fa-guitar" style="color:var(--accent, #00ff00); margin-right:5px;"></i>${visualStrum}</span>`;
+            let finalHtml = isPrint
+                ? `<span class="print-strum">${visualStrum}</span>`
+                : `<span class="strum-inline" style="display:inline-block; background:var(--bg-panel, #eee); border:1px solid var(--border-color, #ccc); padding:2px 8px; border-radius:6px; margin:2px 5px; color:var(--text-main, #000); font-size:0.9rem; font-family:sans-serif; transform:translateY(-2px);"><i class="fas fa-guitar" style="color:var(--accent, #00ff00); margin-right:5px;"></i>${visualStrum}</span>`;
             
             let placeholderId = `___STRUM_${markupCounter++}___`;
             markupDictionary[placeholderId] = finalHtml;
@@ -731,6 +760,9 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
         const atts = (song && Array.isArray(song.attachments)) ? song.attachments : [];
 
         text = text.replace(/!score\s+([^\n]*?)\s*!\//gi, function(match, innerRaw) {
+            if (lyricsOnly) {
+                return match.endsWith('\n') ? '\n' : '';
+            }
             const raw = (innerRaw || '').trim();
             if (!raw) return '';
             const atMatch = raw.match(/^(.*?)\s+@([^\s@]+)$/);
@@ -759,14 +791,22 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
                 const missingMsg = (typeof t === 'function')
                     ? t('msg_missing_score', 'Λείπει η παρτιτούρα «{name}»').replace('{name}', escHtml(disp))
                     : `Λείπει η παρτιτούρα «${escHtml(disp)}»`;
-                finalHtml = `<div class="stage-inline-abc stage-inline-abc-missing"><i class="fas fa-exclamation-triangle"></i> <span>${missingMsg}</span></div>`;
+                finalHtml = isPrint
+                    ? `<div class="print-inline-abc print-inline-abc-missing">${missingMsg}</div>`
+                    : `<div class="stage-inline-abc stage-inline-abc-missing"><i class="fas fa-exclamation-triangle"></i> <span>${missingMsg}</span></div>`;
             } else {
                 const dispName = escHtml(String(matched.name || scoreName || 'ABC').replace(/\.abc$/i, ''));
                 const safeUrl = escHtml(matched.url || '');
                 const safeId = escHtml(matched.asset_id || matched.id || scoreId || '');
                 const savedTr = parseInt(matched.transpose, 10) || 0;
-                const inlineAttr = matched.content ? ` data-abc-inline="${escHtml(matched.content)}"` : '';
-                finalHtml = `<div class="stage-inline-abc is-clickable" data-abc-url="${safeUrl}" data-abc-id="${safeId}" data-abc-title="${dispName}" data-abc-transpose="${savedTr}"${inlineAttr} title="${escHtml(typeof t === 'function' ? t('title_tap_maximize', 'Πάτησε για μεγιστοποίηση') : 'Πάτησε για μεγιστοποίηση')}"><div class="stage-inline-abc-title"><span class="stage-inline-abc-title-main"><i class="fas fa-music"></i> <span>${dispName}</span></span><span class="stage-inline-abc-expand" aria-hidden="true"><i class="fas fa-expand"></i></span></div><div class="stage-inline-abc-paper"></div></div>`;
+                if (isPrint) {
+                    const inlineAttr = matched.content ? ` data-print-abc-inline="${escHtml(matched.content)}"` : '';
+                    const safeSongKey = escHtml(baseKey !== '-' ? baseKey : '');
+                    finalHtml = `<div class="print-inline-abc" data-print-abc-url="${safeUrl}" data-print-abc-id="${safeId}" data-print-abc-title="${dispName}" data-print-abc-saved-tr="${savedTr}" data-print-abc-song-tr="${songTransposeForScore}" data-print-abc-song-key="${safeSongKey}"${inlineAttr}><div class="print-inline-abc-title">${dispName}</div><div class="print-inline-abc-paper"></div></div>`;
+                } else {
+                    const inlineAttr = matched.content ? ` data-abc-inline="${escHtml(matched.content)}"` : '';
+                    finalHtml = `<div class="stage-inline-abc is-clickable" data-abc-url="${safeUrl}" data-abc-id="${safeId}" data-abc-title="${dispName}" data-abc-transpose="${savedTr}"${inlineAttr} title="${escHtml(typeof t === 'function' ? t('title_tap_maximize', 'Πάτησε για μεγιστοποίηση') : 'Πάτησε για μεγιστοποίηση')}"><div class="stage-inline-abc-title"><span class="stage-inline-abc-title-main"><i class="fas fa-music"></i> <span>${dispName}</span></span><span class="stage-inline-abc-expand" aria-hidden="true"><i class="fas fa-expand"></i></span></div><div class="stage-inline-abc-paper"></div></div>`;
+                }
             }
 
             const placeholderId = `___SCORE_${markupCounter++}___`;
@@ -1003,6 +1043,36 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
     };
 
     const _inlineAbcTextCache = {};
+    player.fetchInlineAbcText = function(url) {
+        if (!url) return Promise.reject(new Error('Missing URL'));
+        if (_inlineAbcTextCache[url]) {
+            return Promise.resolve(_inlineAbcTextCache[url]);
+        }
+        if (url.startsWith('local://') && typeof window.soloGetLocalAssetText === 'function') {
+            return window.soloGetLocalAssetText(url).then(txt => {
+                if (!txt) throw new Error('Empty local ABC');
+                _inlineAbcTextCache[url] = txt;
+                return txt;
+            });
+        }
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+            const err = new Error('OFFLINE');
+            err.code = 'OFFLINE';
+            return Promise.reject(err);
+        }
+        return fetch(url, { cache: 'no-cache' }).then(r => {
+            if (!r.ok) throw new Error('HTTP ' + r.status);
+            return r.text();
+        }).then(txt => {
+            _inlineAbcTextCache[url] = txt;
+            return txt;
+        });
+    };
+
+    player.getCachedInlineAbcText = function(url) {
+        return (url && _inlineAbcTextCache[url]) ? _inlineAbcTextCache[url] : null;
+    };
+
     player.clearInlineAbcCache = function(url) {
         if (url) {
             delete _inlineAbcTextCache[url];
@@ -1127,23 +1197,11 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
             if (inlineText) {
                 renderCurrent(inlineText);
             } else if (url) {
-                if (_inlineAbcTextCache[url]) {
-                    renderCurrent(_inlineAbcTextCache[url]);
-                } else if (url.startsWith('local://') && typeof window.soloGetLocalAssetText === 'function') {
-                    window.soloGetLocalAssetText(url).then(txt => {
-                        if (txt) { _inlineAbcTextCache[url] = txt; renderCurrent(txt); }
-                    }).catch(() => {});
-                } else {
-                    fetch(url, { cache: 'no-cache' }).then(r => {
-                        if (!r.ok) throw new Error('HTTP ' + r.status);
-                        return r.text();
-                    }).then(txt => {
-                        _inlineAbcTextCache[url] = txt;
-                        renderCurrent(txt);
-                    }).catch(err => {
-                        console.warn('[InlineABC] Failed to load score:', url, err);
-                    });
-                }
+                player.fetchInlineAbcText(url).then(txt => {
+                    if (txt) renderCurrent(txt);
+                }).catch(err => {
+                    console.warn('[InlineABC] Failed to load score:', url, err);
+                });
             }
         });
     };
