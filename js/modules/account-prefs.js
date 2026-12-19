@@ -259,9 +259,31 @@
         };
     }
 
+    var SEEN_DELETED_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000;
+
+    function mergeSeenDeletedMap(existingRaw, incomingRaw, nowMs) {
+        var now = (typeof nowMs === 'number' && Number.isFinite(nowMs) && nowMs > 0) ? Math.floor(nowMs) : Date.now();
+        var cutoff = now - SEEN_DELETED_MAX_AGE_MS;
+        var out = {};
+        var absorb = function(src) {
+            if (!src || typeof src !== 'object' || Array.isArray(src)) return;
+            var ks = Object.keys(src);
+            for (var i = 0; i < ks.length; i++) {
+                var id = String(ks[i] || '').trim();
+                var ts = Number(src[ks[i]]);
+                if (!id || !Number.isFinite(ts) || ts < cutoff) continue;
+                ts = Math.floor(ts);
+                if (!out[id] || ts > out[id]) out[id] = ts;
+            }
+        };
+        absorb(existingRaw);
+        absorb(incomingRaw);
+        return out;
+    }
+
     /**
      * Συγχωνεύει patch αλλαγών πάνω στο πιο πρόσφατο profiles.preferences από τη βάση,
-     * διατηρώντας ανέπαφα print, printMyCapo, custom πεδία και νεότερες αλλαγές άλλων συσκευών.
+     * διατηρώντας ανέπαφα print, printMyCapo, seenDeletedBandSongs, custom πεδία και νεότερες αλλαγές άλλων συσκευών.
      */
     function mergePreferencesForWrite(serverPrefsRaw, incomingData, validSongIds) {
         var base = (serverPrefsRaw && typeof serverPrefsRaw === 'object' && !Array.isArray(serverPrefsRaw))
@@ -274,6 +296,9 @@
         }
         if (Object.prototype.hasOwnProperty.call(data, 'printMyCapo')) {
             base.printMyCapo = data.printMyCapo;
+        }
+        if (data.seenDeletedBandSongs && typeof data.seenDeletedBandSongs === 'object') {
+            base.seenDeletedBandSongs = mergeSeenDeletedMap(base.seenDeletedBandSongs, data.seenDeletedBandSongs, data.nowMs);
         }
 
         // Υποστήριξη και legacy flat patch χωρίς appPatch (π.χ. savePrintPreferences)
@@ -317,6 +342,9 @@
 
         if (Object.prototype.hasOwnProperty.call(next, 'print')) prev.print = next.print;
         if (Object.prototype.hasOwnProperty.call(next, 'printMyCapo')) prev.printMyCapo = next.printMyCapo;
+        if (next.seenDeletedBandSongs && typeof next.seenDeletedBandSongs === 'object') {
+            prev.seenDeletedBandSongs = mergeSeenDeletedMap(prev.seenDeletedBandSongs, next.seenDeletedBandSongs, next.nowMs);
+        }
         if (next.uid) prev.uid = next.uid;
 
         var prevApp = (prev.appPatch && typeof prev.appPatch === 'object') ? Object.assign({}, prev.appPatch) : {};
@@ -356,6 +384,7 @@
         diffAccountPrefs: diffAccountPrefs,
         mergeAccountPrefs: mergeAccountPrefs,
         mergePreferencesForWrite: mergePreferencesForWrite,
+        mergeSeenDeletedMap: mergeSeenDeletedMap,
         coalescePrefsQueuePatch: coalescePrefsQueuePatch,
         estimateSongTimingBytes: estimateSongTimingBytes
     };

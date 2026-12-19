@@ -788,6 +788,11 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
             return;
         }
 
+        if (!navigator.onLine) {
+            showToast(t('msg_offline_delete_cloud_asset', 'Χρειάζεται σύνδεση για διαγραφή αρχείου από το Cloud.'), 'warning');
+            return;
+        }
+
         const confirmMsg = trAsset('msg_delete_from_library_confirm', 'Διαγραφή του "{name}" (Μεταφορά στον κάδο);').replace('{name}', assetName || assetObj.custom_name || '');
         if (!(await window.mConfirm(confirmMsg, true))) return;
 

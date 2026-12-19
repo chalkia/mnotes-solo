@@ -12,8 +12,145 @@ window.mNotes.ui.setlists = window.mNotes.ui.setlists || {};
 
     // --- LOGIC SECTION ---
 
+    logic.getStorageKeyForScope = function(scope) {
+        return (!scope || scope === 'personal') ? 'mnotes_personal_setlists' : `mnotes_band_setlists_${scope}`;
+    };
+
     logic.getStorageKey = function() {
-        return currentGroupId === 'personal' ? 'mnotes_personal_setlists' : `mnotes_band_setlists_${currentGroupId}`;
+        return logic.getStorageKeyForScope(currentGroupId);
+    };
+
+    logic.getDirtyKey = function(scope) {
+        const s = scope || currentGroupId || 'personal';
+        return `mnotes_setlists_dirty_${s}`;
+    };
+
+    logic.readDirtyMap = function(scope) {
+        try {
+            const raw = localStorage.getItem(logic.getDirtyKey(scope));
+            const parsed = raw ? JSON.parse(raw) : {};
+            return (parsed && typeof parsed === 'object') ? parsed : {};
+        } catch (_) {
+            return {};
+        }
+    };
+
+    logic.writeDirtyMap = function(map, scope) {
+        try {
+            const key = logic.getDirtyKey(scope);
+            if (!map || Object.keys(map).length === 0) {
+                localStorage.removeItem(key);
+            } else {
+                const json = JSON.stringify(map);
+                if (typeof safeSetLocal === 'function') safeSetLocal(key, json);
+                else localStorage.setItem(key, json);
+            }
+        } catch (_) {}
+    };
+
+    logic.markDirty = function(name, action, scope) {
+        if (!name) return;
+        const s = scope || currentGroupId || 'personal';
+        const map = logic.readDirtyMap(s);
+        map[name] = { action: action === 'delete' ? 'delete' : 'upsert', ts: Date.now() };
+        logic.writeDirtyMap(map, s);
+    };
+
+    logic.mergeSetlistsByDirty = function(cloudSetlists, localSetlists, dirtyMap) {
+        const merged = (cloudSetlists && typeof cloudSetlists === 'object')
+            ? JSON.parse(JSON.stringify(cloudSetlists))
+            : {};
+        const localObj = (localSetlists && typeof localSetlists === 'object') ? localSetlists : {};
+        const dirty = (dirtyMap && typeof dirtyMap === 'object') ? dirtyMap : {};
+        Object.keys(dirty).forEach(listName => {
+            const meta = dirty[listName];
+            if (!meta) return;
+            const act = typeof meta === 'object' ? meta.action : 'upsert';
+            if (act === 'delete') {
+                delete merged[listName];
+            } else if (Object.prototype.hasOwnProperty.call(localObj, listName)) {
+                merged[listName] = JSON.parse(JSON.stringify(localObj[listName]));
+            }
+        });
+        return merged;
+    };
+
+    logic.hasPendingSyncForScope = function(scope) {
+        const s = scope || currentGroupId || 'personal';
+        if (Object.keys(logic.readDirtyMap(s)).length > 0) return true;
+        try {
+            const q = JSON.parse(localStorage.getItem('mnotes_sync_queue') || '[]');
+            return Array.isArray(q) && q.some(it => it && it.type === 'SAVE_SETLISTS' && it.data && String(it.data.scope) === String(s));
+        } catch (_) {
+            return false;
+        }
+    };
+
+    logic.syncToCloudForScope = async function(scope, dirtyOverride) {
+        const s = scope || currentGroupId || 'personal';
+        if (typeof currentUser === 'undefined' || !currentUser || !navigator.onLine) {
+            return { ok: false, offline: true };
+        }
+        const isPersonal = (s === 'personal');
+        if (!isPersonal && (typeof roleCan !== 'function' || !roleCan('UPDATE_BAND_SETLIST'))) {
+            return { ok: true, skipped: true };
+        }
+        const localKey = logic.getStorageKeyForScope(s);
+        let localObj = {};
+        try {
+            localObj = (s === currentGroupId && typeof allSetlists === 'object' && allSetlists)
+                ? allSetlists
+                : (JSON.parse(localStorage.getItem(localKey) || '{}') || {});
+        } catch (_) { localObj = {}; }
+
+        const storedDirty = logic.readDirtyMap(s);
+        const dirty = Object.assign({}, storedDirty, (dirtyOverride && typeof dirtyOverride === 'object') ? dirtyOverride : {});
+        const dirtySnapshotTs = {};
+        Object.keys(dirty).forEach(k => {
+            dirtySnapshotTs[k] = (dirty[k] && typeof dirty[k] === 'object') ? (dirty[k].ts || 0) : 0;
+        });
+
+        let cloudObj = {};
+        if (isPersonal) {
+            const { data, error: selErr } = await supabaseClient.from('profiles').select('setlists').eq('id', currentUser.id).maybeSingle();
+            if (selErr) throw selErr;
+            cloudObj = (data && data.setlists && typeof data.setlists === 'object') ? data.setlists : {};
+        } else {
+            const { data, error: selErr } = await supabaseClient.from('groups').select('setlists').eq('id', s).maybeSingle();
+            if (selErr) throw selErr;
+            cloudObj = (data && data.setlists && typeof data.setlists === 'object') ? data.setlists : {};
+        }
+
+        const merged = Object.keys(dirty).length > 0
+            ? logic.mergeSetlistsByDirty(cloudObj, localObj, dirty)
+            : JSON.parse(JSON.stringify(localObj));
+
+        if (!isPersonal && !merged["🗑️ Κάδος"]) {
+            merged["🗑️ Κάδος"] = { type: 'local', songs: [] };
+        }
+
+        if (isPersonal) {
+            const { error: updErr } = await supabaseClient.from('profiles').update({ setlists: merged }).eq('id', currentUser.id);
+            if (updErr) throw updErr;
+        } else {
+            const { error: updErr } = await supabaseClient.from('groups').update({ setlists: merged }).eq('id', s);
+            if (updErr) throw updErr;
+        }
+
+        // Clear only dirty entries that weren't modified again during the async write
+        const afterDirty = logic.readDirtyMap(s);
+        Object.keys(dirtySnapshotTs).forEach(k => {
+            const curTs = (afterDirty[k] && typeof afterDirty[k] === 'object') ? (afterDirty[k].ts || 0) : 0;
+            if (curTs <= dirtySnapshotTs[k]) delete afterDirty[k];
+        });
+        logic.writeDirtyMap(afterDirty, s);
+
+        if (typeof safeSetLocal === 'function') safeSetLocal(localKey, JSON.stringify(merged));
+        else localStorage.setItem(localKey, JSON.stringify(merged));
+        if (s === currentGroupId && typeof allSetlists === 'object') {
+            allSetlists = merged;
+        }
+        return { ok: true, merged };
     };
 
     logic.getActiveNameKey = function() {
@@ -36,7 +173,14 @@ window.mNotes.ui.setlists = window.mNotes.ui.setlists || {};
         
         if (typeof currentUser !== 'undefined' && currentUser && navigator.onLine) {
             try {
-                if (currentGroupId === 'personal') {
+                // Α4: Αν υπάρχουν εκκρεμείς τοπικές αλλαγές λιστών, ανέβασε πρώτα (merge με το cloud)
+                // ώστε να μη σβηστούν ποτέ οι τοπικές αλλαγές.
+                if (logic.hasPendingSyncForScope(currentGroupId)) {
+                    const syncRes = await logic.syncToCloudForScope(currentGroupId);
+                    if (syncRes && syncRes.ok && syncRes.merged) {
+                        allSetlists = syncRes.merged;
+                    }
+                } else if (currentGroupId === 'personal') {
                     const { data } = await supabaseClient.from('profiles').select('setlists').eq('id', currentUser.id).maybeSingle();
                     if (data && data.setlists) {
                         let hasChanges = false;
@@ -116,27 +260,34 @@ window.mNotes.ui.setlists = window.mNotes.ui.setlists || {};
         ui.updateDropdown();
     };
 
-    logic.save = async function(activeName) {
+    logic.save = async function(activeName, opts) {
         const activeNameKey = logic.getActiveNameKey();
         var name = activeName || logic.getActiveName();
         if (name && Object.prototype.hasOwnProperty.call(allSetlists, name)) allSetlists[name].songs = liveSetlist;
-        
+
         safeSetLocal(logic.getStorageKey(), JSON.stringify(allSetlists));
         if (activeName) safeSetLocal(activeNameKey, activeName);
-        
-        if (typeof currentUser !== 'undefined' && currentUser && navigator.onLine) {
-            if (currentGroupId === 'personal') {
-                supabaseClient.from('profiles').update({ setlists: allSetlists }).eq('id', currentUser.id).then(({error}) => {
-                    if (error) console.error("[SETLISTS] Cloud Setlist Update Error:", error);
-                });
-            } else {
-                const isGod = roleCan('UPDATE_BAND_SETLIST');
-                if (isGod) {
-                    supabaseClient.from('groups').update({ setlists: allSetlists }).eq('id', currentGroupId).then(({error}) => {
-                        if (error) console.error("[SETLISTS] Band Setlist Update Error:", error);
-                    });
+
+        const canWriteCloud = typeof currentUser !== 'undefined' && currentUser &&
+            (currentGroupId === 'personal' || roleCan('UPDATE_BAND_SETLIST'));
+        if (!canWriteCloud) return;
+
+        if (!(opts && opts.skipDirty) && name) {
+            logic.markDirty(name, 'upsert', currentGroupId);
+        }
+
+        const dirtySnapshot = logic.readDirtyMap(currentGroupId);
+        if (navigator.onLine) {
+            try {
+                await logic.syncToCloudForScope(currentGroupId, dirtySnapshot);
+            } catch (error) {
+                console.error("[SETLISTS] Cloud Setlist Update Error:", error);
+                if (typeof addToSyncQueue === 'function') {
+                    addToSyncQueue('SAVE_SETLISTS', { scope: currentGroupId, dirty: dirtySnapshot });
                 }
             }
+        } else if (typeof addToSyncQueue === 'function') {
+            addToSyncQueue('SAVE_SETLISTS', { scope: currentGroupId, dirty: dirtySnapshot });
         }
     };
 
@@ -196,6 +347,8 @@ window.mNotes.ui.setlists = window.mNotes.ui.setlists || {};
         if (newName && newName !== currentSetlistName && !allSetlists[newName]) {
             allSetlists[newName] = allSetlists[currentSetlistName]; 
             delete allSetlists[currentSetlistName];
+            logic.markDirty(currentSetlistName, 'delete', currentGroupId);
+            logic.markDirty(newName, 'upsert', currentGroupId);
             safeSetLocal(logic.getActiveNameKey(), newName); 
             logic.save(newName); 
             ui.updateDropdown();
@@ -226,10 +379,11 @@ window.mNotes.ui.setlists = window.mNotes.ui.setlists || {};
             : (typeof mConfirm === 'function' ? await mConfirm(msg, true) : false);
         if (confirmed) {
             delete allSetlists[currentSetlistName]; 
+            logic.markDirty(currentSetlistName, 'delete', currentGroupId);
             const keys = Object.keys(allSetlists);
             const fallbackName = keys.find(k => k !== "🗑️ Κάδος") || keys[0];
             ui.switch(fallbackName); 
-            logic.save(fallbackName); 
+            logic.save(fallbackName, { skipDirty: true }); 
             ui.updateDropdown();
         }
     };

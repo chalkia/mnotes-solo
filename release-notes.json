@@ -2,6 +2,52 @@
   "_comment": "Σημειώσεις έκδοσης, ΟΡΑΤΕΣ ΣΤΟΝ ΧΡΗΣΤΗ / User-facing Release Notes. Νεότερη έκδοση πρώτη / Newest first. type: new | fix | improved",
   "releases": [
     {
+      "version": "2.9.20",
+      "date": "2026-12-19",
+      "title": {
+        "el": "Λίστες Χωρίς Internet & Ασφαλής Διαγραφή Τραγουδιού Μπάντας",
+        "en": "Offline Setlists & Safe Band Song Deletion"
+      },
+      "title_solo": {
+        "el": "Intro / Inter στην Ενότητα «Σκηνή & Κύλιση»",
+        "en": "Intro / Inter Moved to Stage & Scroll"
+      },
+      "items": [
+        {
+          "type": "new",
+          "editions": ["pro"],
+          "text": {
+            "el": "Οι αλλαγές στις λίστες σου (προσθήκη/αφαίρεση, νέα λίστα, μετονομασία, διαγραφή, Κάδος) μπαίνουν πλέον στην ουρά χωρίς internet και συγχωνεύονται ανά λίστα με το cloud, ώστε δύο συσκευές να μη σβήνουν η μία τη δουλειά της άλλης.",
+            "en": "Setlist changes (add/remove, create, rename, delete, Trash) now queue while offline and merge per list with the cloud so two devices never overwrite each other."
+          }
+        },
+        {
+          "type": "improved",
+          "editions": ["pro"],
+          "text": {
+            "el": "Όταν maestro/owner διαγράφει τραγούδι μπάντας χωρίς προσωπικό αντίγραφο, μπορεί να κρατήσει αντίγραφο στα Προσωπικά πριν τη διαγραφή. Τα μέλη ενημερώνονται μία φορά σε όλες τις συσκευές (με έναν συγκεντρωτικό διάλογο όταν είναι πάνω από 3 τραγούδια).",
+            "en": "When a maestro/owner deletes a band song without a personal copy, they can keep a personal copy first. Members are notified once across all devices (using a single bulk dialog for more than 3 songs)."
+          }
+        },
+        {
+          "type": "fix",
+          "editions": ["pro"],
+          "text": {
+            "el": "Η αποστολή πρότασης και η διαγραφή αρχείου από το Cloud δείχνουν πλέον καθαρό μήνυμα όταν δεν υπάρχει σύνδεση, χωρίς καμία αποτυχημένη κλήση δικτύου.",
+            "en": "Sending a proposal and deleting a file from the Cloud now show clear offline messages with no failed network requests."
+          }
+        },
+        {
+          "type": "improved",
+          "editions": ["pro", "solo"],
+          "text": {
+            "el": "Τα πεδία προσαρμοσμένων ονομάτων Intro / Inter μεταφέρθηκαν στην ενότητα Ρυθμίσεων «Σκηνή & Κύλιση».",
+            "en": "The custom Intro / Inter label fields have moved into the Stage & Scroll Settings section."
+          }
+        }
+      ]
+    },
+    {
       "version": "2.9.19",
       "date": "2026-12-19",
       "title": {

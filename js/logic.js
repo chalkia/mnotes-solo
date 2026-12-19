@@ -1855,140 +1855,40 @@ async function loadContextData(options = {}) {
                             if (Array.isArray(parsedSeen)) seenDelList = parsedSeen.map(String);
                         } catch (_) {}
                     }
-                    const seenDelSet = new Set(seenDelList);
-                    const normTitleArtist = (str) => String(str || '')
-                        .trim()
-                        .normalize('NFD')
-                        .replace(/[\u0300-\u036f]/g, '')
-                        .toLowerCase()
-                        .replace(/ς/g, 'σ')
-                        .replace(/\s+/g, ' ');
-                    const formatSongLabel = (song) => {
-                        const ttl = String(song && song.title ? song.title : '').trim();
-                        const art = String(song && song.artist ? song.artist : '').trim();
-                        const quoted = (typeof currentLang !== 'undefined' && currentLang === 'en') ? `"${ttl}"` : `«${ttl}»`;
-                        return art ? `${quoted} (${art})` : quoted;
-                    };
+                    const serverSeenMap = pruneSeenDeletedBandSongs(
+                        (typeof userProfile !== 'undefined' && userProfile && userProfile.preferences && userProfile.preferences.seenDeletedBandSongs) || {}
+                    );
+                    const seenDelSet = new Set([...seenDelList, ...Object.keys(serverSeenMap)]);
+                    const newlySeenMap = {};
                     const markSeenDeletedMaster = (sid) => {
                         const keyId = String(sid);
-                        if (seenDelSet.has(keyId)) return;
-                        seenDelSet.add(keyId);
-                        seenDelList.push(keyId);
-                        if (seenDelList.length > 500) {
-                            const dropped = seenDelList.splice(0, seenDelList.length - 500);
-                            dropped.forEach(d => seenDelSet.delete(d));
+                        if (!seenDelSet.has(keyId)) {
+                            seenDelSet.add(keyId);
+                            seenDelList.push(keyId);
                         }
-                        if (seenDelKey) safeSetLocal(seenDelKey, JSON.stringify(seenDelList));
+                        newlySeenMap[keyId] = Date.now();
                     };
 
-                    const buildDeletedMasterPersonalCopy = (src) => {
-                        const copy = {
-                            ...src,
-                            id: "s_" + Date.now() + "_" + Math.random().toString(36).substring(2, 7),
-                            group_id: null,
-                            user_id: currentUser.id,
-                            is_clone: true,
-                            parent_id: src.id,
-                            conductorNotes: "",
-                            is_deleted: false,
-                            updated_at: new Date().toISOString()
-                        };
-                        delete copy.capo;
-                        delete copy.capo_print;
-                        return copy;
-                    };
+                    // Ημερομηνία εισόδου μέλους στη μπάντα (για Β2: αγνοούμε τραγούδια σβησμένα πριν μπει το μέλος)
+                    let memberJoinedAtMs = 0;
+                    if (Array.isArray(typeof myGroups !== 'undefined' ? myGroups : null)) {
+                        const gRow = myGroups.find(g => g && g.group_id === ctxGroupId);
+                        if (gRow && gRow.created_at) memberJoinedAtMs = new Date(gRow.created_at).getTime() || 0;
+                    }
+                    const nowMs = Date.now();
+                    const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
+                    const eligibleDeleted = [];
 
                     for (const cloudSong of cloudDeltas) {
                         if (cloudSong.is_deleted) {
-                            // 🗑️ Διεγραμμένο τραγούδι: ρώτα ΜΟΝΟ μία φορά αν υπήρχε τοπικά
-                            if (!String(cloudSong.id).startsWith('demo') && localMap.has(cloudSong.id) && !seenDelSet.has(String(cloudSong.id))) {
-                                markSeenDeletedMaster(cloudSong.id);
-                                const songLabel = formatSongLabel(cloudSong);
-                                const targetTitle = normTitleArtist(cloudSong.title);
-                                const targetArtist = normTitleArtist(cloudSong.artist);
-                                let existingClone = myPersonalData.find(s => s && !s.is_deleted && s.parent_id === cloudSong.id);
-                                let existingIndependent = !existingClone
-                                    ? myPersonalData.find(s =>
-                                        s && !s.is_deleted && !s.group_id && s.parent_id !== cloudSong.id &&
-                                        normTitleArtist(s.title) === targetTitle &&
-                                        normTitleArtist(s.artist) === targetArtist
-                                    )
-                                    : null;
-
-                                if (existingClone) {
-                                    const msgClone = t('msg_master_deleted_clone', `📢 Η μπάντα διέγραψε το {song}.\nΈχεις ήδη έναν Κλώνο στα Προσωπικά σου.\nΘέλεις να τον ενημερώσεις με την τελευταία έκδοση;`).replace('{song}', songLabel);
-                                    if (await mConfirm(msgClone)) {
-                                        existingClone.title = cloudSong.title;
-                                        existingClone.artist = cloudSong.artist || '';
-                                        existingClone.body = cloudSong.body;
-                                        existingClone.key = cloudSong.key;
-                                        existingClone.intro = cloudSong.intro || '';
-                                        existingClone.interlude = cloudSong.interlude || '';
-                                        existingClone.tags = Array.isArray(cloudSong.tags) ? [...cloudSong.tags] : [];
-                                        existingClone.updated_at = new Date().toISOString();
-                                        personalDataChanged = true;
-                                        await supabaseClient.from('songs').upsert(window.sanitizeForDatabase(existingClone, currentUser.id, null));
-                                    }
-                                } else if (existingIndependent) {
-                                    const msgIndep = t('msg_master_deleted_indep', `📢 Η μπάντα διέγραψε το {song}.\nΒρέθηκε ίδιο στα Προσωπικά. Τι θέλεις να κάνεις;`).replace('{song}', songLabel);
-                                    let indepChoice = null;
-                                    if (window.mDialog && typeof window.mDialog.choice === 'function') {
-                                        indepChoice = await window.mDialog.choice({
-                                            title: t('dlg_master_deleted_title', 'Διαγραφή τραγουδιού μπάντας'),
-                                            message: msgIndep,
-                                            tone: 'warning',
-                                            cancelText: t('btn_deleted_leave_it', 'Άφησέ το'),
-                                            options: [
-                                                {
-                                                    id: 'replace',
-                                                    label: t('btn_deleted_replace_mine', 'Αντικατάσταση του δικού μου'),
-                                                    subtitle: t('sub_deleted_replace_mine', 'Παίρνει όλο το τραγούδι της μπάντας (και τον τόνο)'),
-                                                    primary: true
-                                                },
-                                                {
-                                                    id: 'keep_clone',
-                                                    label: t('btn_deleted_keep_clone', 'Κράτα την έκδοση της μπάντας ως κλώνο'),
-                                                    subtitle: t('sub_deleted_keep_clone', 'Το δικό σου μένει άθικτο, μπαίνει δίπλα ως προσωπικό αντίγραφο')
-                                                }
-                                            ]
-                                        });
-                                    } else if (await mConfirm(msgIndep)) {
-                                        indepChoice = 'replace';
-                                    }
-
-                                    if (indepChoice === 'replace') {
-                                        existingIndependent.title = cloudSong.title;
-                                        existingIndependent.artist = cloudSong.artist || '';
-                                        existingIndependent.body = cloudSong.body;
-                                        existingIndependent.key = cloudSong.key;
-                                        existingIndependent.intro = cloudSong.intro || '';
-                                        existingIndependent.interlude = cloudSong.interlude || '';
-                                        existingIndependent.tags = Array.isArray(cloudSong.tags) ? [...cloudSong.tags] : [];
-                                        existingIndependent.notes = cloudSong.notes || existingIndependent.notes || '';
-                                        existingIndependent.attachments = Array.isArray(cloudSong.attachments) ? [...cloudSong.attachments] : [];
-                                        existingIndependent.rhythms = Array.isArray(cloudSong.rhythms) ? [...cloudSong.rhythms] : [];
-                                        existingIndependent.updated_at = new Date().toISOString();
-                                        personalDataChanged = true;
-                                        await supabaseClient.from('songs').upsert(window.sanitizeForDatabase(existingIndependent, currentUser.id, null));
-                                    } else if (indepChoice === 'keep_clone') {
-                                        const personalCopy = buildDeletedMasterPersonalCopy(cloudSong);
-                                        myPersonalData.push(personalCopy);
-                                        personalDataChanged = true;
-                                        await supabaseClient.from('songs').insert([window.sanitizeForDatabase(personalCopy, currentUser.id, null)]);
-                                    }
-                                } else {
-                                    const msgKeep = t('msg_master_deleted_keep', `📢 Η μπάντα διέγραψε το {song}. Θέλεις να κρατήσεις ένα προσωπικό αντίγραφο;`).replace('{song}', songLabel);
-                                    if (await mConfirm(msgKeep)) {
-                                        const personalCopy = buildDeletedMasterPersonalCopy(cloudSong);
-                                        myPersonalData.push(personalCopy);
-                                        personalDataChanged = true;
-                                        await supabaseClient.from('songs').insert([window.sanitizeForDatabase(personalCopy, currentUser.id, null)]);
-                                    }
-                                }
+                            const deletedAtMs = cloudSong.updated_at ? (new Date(cloudSong.updated_at).getTime() || 0) : 0;
+                            const isMaster = !cloudSong.is_clone;
+                            const isRecent = !deletedAtMs || (nowMs - deletedAtMs <= THIRTY_DAYS_MS);
+                            const isAfterJoin = !memberJoinedAtMs || !deletedAtMs || (deletedAtMs > memberJoinedAtMs);
+                            if (navigator.onLine && isMaster && !String(cloudSong.id).startsWith('demo') && isRecent && isAfterJoin && !seenDelSet.has(String(cloudSong.id))) {
+                                eligibleDeleted.push(cloudSong);
                             }
-                            // ✅ Αφαίρεση από τον χάρτη — ΔΕΝ ξαναπροστίθεται
                             localMap.delete(cloudSong.id);
-
                         } else {
                             // ✅ Μη-διεγραμμένο τραγούδι: ενημέρωσε τον χάρτη με την cloud έκδοση
                             localMap.set(cloudSong.id, cloudSong);
@@ -2053,6 +1953,97 @@ async function loadContextData(options = {}) {
                             }
 
                         }
+                    }
+                    if (eligibleDeleted.length > 3) {
+                        const keepSet = await showBulkDeletedBandSongsDialog(eligibleDeleted);
+                        for (const cloudSong of eligibleDeleted) {
+                            markSeenDeletedMaster(cloudSong.id);
+                            if (keepSet.has(String(cloudSong.id))) {
+                                const personalCopy = buildDeletedMasterPersonalCopy(cloudSong, currentUser.id);
+                                myPersonalData.push(personalCopy);
+                                personalDataChanged = true;
+                                await supabaseClient.from('songs').insert([window.sanitizeForDatabase(personalCopy, currentUser.id, null)]);
+                            }
+                        }
+                    } else {
+                        for (const cloudSong of eligibleDeleted) {
+                            markSeenDeletedMaster(cloudSong.id);
+                            const songLabel = formatBandSongLabel(cloudSong);
+                            const targetTitle = normTitleArtist(cloudSong.title);
+                            const targetArtist = normTitleArtist(cloudSong.artist);
+                            let existingClone = myPersonalData.find(s => s && !s.is_deleted && s.parent_id === cloudSong.id);
+                            let existingIndependent = !existingClone
+                                ? myPersonalData.find(s =>
+                                    s && !s.is_deleted && !s.group_id && s.parent_id !== cloudSong.id &&
+                                    normTitleArtist(s.title) === targetTitle &&
+                                    normTitleArtist(s.artist) === targetArtist
+                                )
+                                : null;
+
+                            if (existingClone) {
+                                const msgClone = t('msg_master_deleted_clone', `📢 Η μπάντα διέγραψε το {song}.\nΈχεις ήδη έναν Κλώνο στα Προσωπικά σου.\nΘέλεις να τον ενημερώσεις με την τελευταία έκδοση;`).replace('{song}', songLabel);
+                                if (await mConfirm(msgClone)) {
+                                    existingClone.title = cloudSong.title;
+                                    existingClone.artist = cloudSong.artist || '';
+                                    existingClone.body = cloudSong.body;
+                                    existingClone.key = cloudSong.key;
+                                    existingClone.intro = cloudSong.intro || '';
+                                    existingClone.interlude = cloudSong.interlude || '';
+                                    existingClone.tags = Array.isArray(cloudSong.tags) ? [...cloudSong.tags] : [];
+                                    existingClone.updated_at = new Date().toISOString();
+                                    personalDataChanged = true;
+                                    await supabaseClient.from('songs').upsert(window.sanitizeForDatabase(existingClone, currentUser.id, null));
+                                }
+                            } else if (existingIndependent) {
+                                const msgIndep = t('msg_master_deleted_indep', `📢 Η μπάντα διέγραψε το {song}.\nΒρέθηκε ίδιο στα Προσωπικά. Τι θέλεις να κάνεις;`).replace('{song}', songLabel);
+                                let indepChoice = null;
+                                if (window.mDialog && typeof window.mDialog.choice === 'function') {
+                                    indepChoice = await window.mDialog.choice({
+                                        title: t('dlg_master_deleted_title', 'Διαγραφή τραγουδιού μπάντας'),
+                                        message: msgIndep,
+                                        tone: 'warning',
+                                        cancelText: t('btn_deleted_leave_it', 'Άφησέ το'),
+                                        options: [
+                                            { id: 'replace', label: t('btn_deleted_replace_mine', 'Αντικατάσταση του δικού μου'), subtitle: t('sub_deleted_replace_mine', 'Παίρνει όλο το τραγούδι της μπάντας (και τον τόνο)'), primary: true },
+                                            { id: 'keep_clone', label: t('btn_deleted_keep_clone', 'Κράτα την έκδοση της μπάντας ως κλώνο'), subtitle: t('sub_deleted_keep_clone', 'Το δικό σου μένει άθικτο, μπαίνει δίπλα ως προσωπικό αντίγραφο') }
+                                        ]
+                                    });
+                                } else if (await mConfirm(msgIndep)) {
+                                    indepChoice = 'replace';
+                                }
+                                if (indepChoice === 'replace') {
+                                    existingIndependent.title = cloudSong.title;
+                                    existingIndependent.artist = cloudSong.artist || '';
+                                    existingIndependent.body = cloudSong.body;
+                                    existingIndependent.key = cloudSong.key;
+                                    existingIndependent.intro = cloudSong.intro || '';
+                                    existingIndependent.interlude = cloudSong.interlude || '';
+                                    existingIndependent.tags = Array.isArray(cloudSong.tags) ? [...cloudSong.tags] : [];
+                                    existingIndependent.notes = cloudSong.notes || existingIndependent.notes || '';
+                                    existingIndependent.attachments = Array.isArray(cloudSong.attachments) ? [...cloudSong.attachments] : [];
+                                    existingIndependent.rhythms = Array.isArray(cloudSong.rhythms) ? [...cloudSong.rhythms] : [];
+                                    existingIndependent.updated_at = new Date().toISOString();
+                                    personalDataChanged = true;
+                                    await supabaseClient.from('songs').upsert(window.sanitizeForDatabase(existingIndependent, currentUser.id, null));
+                                } else if (indepChoice === 'keep_clone') {
+                                    const personalCopy = buildDeletedMasterPersonalCopy(cloudSong, currentUser.id);
+                                    myPersonalData.push(personalCopy);
+                                    personalDataChanged = true;
+                                    await supabaseClient.from('songs').insert([window.sanitizeForDatabase(personalCopy, currentUser.id, null)]);
+                                }
+                            } else {
+                                const msgKeep = t('msg_master_deleted_keep', `📢 Η μπάντα διέγραψε το {song}. Θέλεις να κρατήσεις ένα προσωπικό αντίγραφο;`).replace('{song}', songLabel);
+                                if (await mConfirm(msgKeep)) {
+                                    const personalCopy = buildDeletedMasterPersonalCopy(cloudSong, currentUser.id);
+                                    myPersonalData.push(personalCopy);
+                                    personalDataChanged = true;
+                                    await supabaseClient.from('songs').insert([window.sanitizeForDatabase(personalCopy, currentUser.id, null)]);
+                                }
+                            }
+                        }
+                    }
+                    if (Object.keys(newlySeenMap).length > 0) {
+                        await persistSeenDeletedBandSongs(newlySeenMap);
                     }
                     currentLibrary = Array.from(localMap.values());
                     allLocalSongs = currentLibrary; // 🚀 FIX: Ensure we save the fetched songs to localStorage
@@ -3840,6 +3831,24 @@ window.updateOfflineState = updateOfflineState;
 
 function addToSyncQueue(type, data) {
     let queue = JSON.parse(localStorage.getItem('mnotes_sync_queue') || "[]");
+    if (type === 'SAVE_SETLISTS' && data && data.scope) {
+        const idx = queue.findIndex(it => it && it.type === 'SAVE_SETLISTS' && it.data && String(it.data.scope) === String(data.scope));
+        if (idx !== -1) {
+            const prevDirty = (queue[idx].data.dirty && typeof queue[idx].data.dirty === 'object') ? queue[idx].data.dirty : {};
+            const nextDirty = (data.dirty && typeof data.dirty === 'object') ? data.dirty : {};
+            const mergedDirty = Object.assign({}, prevDirty);
+            Object.keys(nextDirty).forEach(k => {
+                const prevTs = (mergedDirty[k] && typeof mergedDirty[k] === 'object') ? (mergedDirty[k].ts || 0) : 0;
+                const nextTs = (nextDirty[k] && typeof nextDirty[k] === 'object') ? (nextDirty[k].ts || 0) : 0;
+                if (nextTs >= prevTs) mergedDirty[k] = nextDirty[k];
+            });
+            queue[idx].data = { scope: data.scope, dirty: mergedDirty };
+            queue[idx].timestamp = Date.now();
+            safeSetLocal('mnotes_sync_queue', JSON.stringify(queue));
+            updateOfflineState();
+            return;
+        }
+    }
     if (type === 'SAVE_PREFERENCES' && typeof AccountPrefs !== 'undefined') {
         const idx = queue.findIndex(it => it && it.type === 'SAVE_PREFERENCES' && (!it.data?.uid || !data?.uid || String(it.data.uid) === String(data.uid)));
         if (idx !== -1) {
@@ -3986,6 +3995,12 @@ async function processSyncQueue() {
                         .update(payload)
                         .eq('id', d.song_id);
                     if (updErr) throw updErr;
+                }
+            } else if (item.type === 'SAVE_SETLISTS') {
+                const sl = window.mNotes?.logic?.setlists;
+                if (sl && typeof sl.syncToCloudForScope === 'function' && item.data && item.data.scope) {
+                    const res = await sl.syncToCloudForScope(item.data.scope, item.data.dirty);
+                    if (res && res.offline) throw new Error('Offline');
                 }
             } else if (item.type === 'SAVE_PREFERENCES') {
                 if (!isProAccountPrefsEnabled() && (item.data && item.data.appPatch)) {
@@ -4294,6 +4309,10 @@ async function submitProposal(songData, groupId) {
         // Το σχήμα του πίνακα proposals είναι ΣΥΜΠΑΓΕΣ: όλα τα πεδία του
         // τραγουδιού ζουν μέσα στο suggested_data (jsonb). Παλιότερα γράφαμε
         // title/body/key/... ως ξεχωριστές στήλες και song_id/proposed_by —
+        if (!navigator.onLine) {
+            showToast((typeof t === 'function') ? t('msg_offline_proposal_required', 'Χρειάζεται σύνδεση για αποστολή πρότασης.') : 'Χρειάζεται σύνδεση για αποστολή πρότασης.', 'warning');
+            return;
+        }
         // στήλες που δεν υπάρχουν. Το PostgREST απέρριπτε ΟΛΟΚΛΗΡΟ το αίτημα,
         // οπότε καμία πρόταση δεν έφευγε ποτέ.
         const { error } = await supabaseClient.from('proposals').insert([{
@@ -4423,6 +4442,10 @@ async function promoteItem(songId, itemType, itemObjStr) {
                 }
             };
 
+            if (!navigator.onLine) {
+                showToast((typeof t === 'function') ? t('msg_offline_proposal_required', 'Χρειάζεται σύνδεση για αποστολή πρότασης.') : 'Χρειάζεται σύνδεση για αποστολή πρότασης.', 'warning');
+                return;
+            }
             const { error: propErr } = await supabaseClient.from('proposals').insert([proposalPayload]);
             if (propErr) throw propErr;
 
@@ -4593,6 +4616,167 @@ async function redeemGiftCode() {
     }
 }
 
+// --- SHARED HELPERS (447β): κανονικοποίηση τίτλου/καλλιτέχνη & αντίγραφο σβησμένου master ---
+function normTitleArtist(str) {
+    return String(str || '')
+        .trim()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/ς/g, 'σ')
+        .replace(/\s+/g, ' ');
+}
+window.normTitleArtist = normTitleArtist;
+
+function formatBandSongLabel(song) {
+    const ttl = String(song && song.title ? song.title : '').trim();
+    const art = String(song && song.artist ? song.artist : '').trim();
+    const quoted = (typeof currentLang !== 'undefined' && currentLang === 'en') ? `"${ttl}"` : `«${ttl}»`;
+    return art ? `${quoted} (${art})` : quoted;
+}
+window.formatBandSongLabel = formatBandSongLabel;
+
+function buildDeletedMasterPersonalCopy(src, ownerUid) {
+    const uid = ownerUid || (typeof currentUser !== 'undefined' && currentUser ? currentUser.id : null);
+    const copy = {
+        ...src,
+        id: "s_" + Date.now() + "_" + Math.random().toString(36).substring(2, 7),
+        group_id: null,
+        user_id: uid,
+        is_clone: true,
+        parent_id: src.id,
+        conductorNotes: "",
+        is_deleted: false,
+        updated_at: new Date().toISOString()
+    };
+    delete copy.capo;
+    delete copy.capo_print;
+    return copy;
+}
+window.buildDeletedMasterPersonalCopy = buildDeletedMasterPersonalCopy;
+
+function hasPersonalCopyOfSong(song, personalSongs) {
+    if (!song || !Array.isArray(personalSongs)) return false;
+    const tTitle = normTitleArtist(song.title);
+    const tArtist = normTitleArtist(song.artist);
+    return personalSongs.some(ps => {
+        if (!ps || ps.is_deleted) return false;
+        if (ps.parent_id && ps.parent_id === song.id) return true;
+        return !ps.group_id && normTitleArtist(ps.title) === tTitle && normTitleArtist(ps.artist) === tArtist;
+    });
+}
+window.hasPersonalCopyOfSong = hasPersonalCopyOfSong;
+
+function pruneSeenDeletedBandSongs(map, nowMs) {
+    const now = (typeof nowMs === 'number' && Number.isFinite(nowMs) && nowMs > 0) ? Math.floor(nowMs) : Date.now();
+    const cutoff = now - (90 * 24 * 60 * 60 * 1000);
+    const out = {};
+    if (map && typeof map === 'object' && !Array.isArray(map)) {
+        Object.keys(map).forEach(k => {
+            const id = String(k || '').trim();
+            const ts = Number(map[k]);
+            if (id && Number.isFinite(ts) && ts >= cutoff) out[id] = Math.floor(ts);
+        });
+    }
+    return out;
+}
+window.pruneSeenDeletedBandSongs = pruneSeenDeletedBandSongs;
+
+async function persistSeenDeletedBandSongs(newIdsMap) {
+    if (!newIdsMap || typeof newIdsMap !== 'object' || Object.keys(newIdsMap).length === 0) return;
+    if (typeof currentUser === 'undefined' || !currentUser) return;
+    const uid = currentUser.id;
+    const seenDelKey = `mnotes_seen_deleted_masters_${uid}`;
+    let seenList = [];
+    try {
+        const raw = localStorage.getItem(seenDelKey);
+        const parsed = raw ? JSON.parse(raw) : [];
+        if (Array.isArray(parsed)) seenList = parsed.map(String);
+    } catch (_) {}
+    const seenSet = new Set(seenList);
+    Object.keys(newIdsMap).forEach(id => {
+        const sid = String(id);
+        if (!seenSet.has(sid)) { seenSet.add(sid); seenList.push(sid); }
+    });
+    if (seenList.length > 500) seenList = seenList.slice(seenList.length - 500);
+    if (typeof safeSetLocal === 'function') safeSetLocal(seenDelKey, JSON.stringify(seenList));
+
+    const cleanPatch = pruneSeenDeletedBandSongs(newIdsMap);
+    if (!navigator.onLine || typeof supabaseClient === 'undefined') {
+        if (typeof addToSyncQueue === 'function') {
+            addToSyncQueue('SAVE_PREFERENCES', { uid, seenDeletedBandSongs: cleanPatch });
+        }
+        return;
+    }
+    try {
+        const { data: profRow } = await supabaseClient
+            .from('profiles')
+            .select('preferences')
+            .eq('id', uid)
+            .maybeSingle();
+        const serverPrefs = (profRow && profRow.preferences && typeof profRow.preferences === 'object') ? profRow.preferences : {};
+        const merged = (typeof AccountPrefs !== 'undefined' && typeof AccountPrefs.mergePreferencesForWrite === 'function')
+            ? AccountPrefs.mergePreferencesForWrite(serverPrefs, { seenDeletedBandSongs: cleanPatch }, getKnownValidSongIds())
+            : { ...serverPrefs, seenDeletedBandSongs: pruneSeenDeletedBandSongs({ ...(serverPrefs.seenDeletedBandSongs || {}), ...cleanPatch }) };
+        const { error } = await supabaseClient.from('profiles').update({ preferences: merged }).eq('id', uid);
+        if (error) throw error;
+        if (typeof userProfile !== 'undefined' && userProfile) {
+            userProfile.preferences = merged;
+            if (typeof safeSetLocal === 'function') safeSetLocal(`mnotes_user_profile_${uid}`, JSON.stringify(userProfile));
+        }
+    } catch (err) {
+        console.warn('[SeenDeleted] Cloud persist failed, queuing:', err);
+        if (typeof addToSyncQueue === 'function') {
+            addToSyncQueue('SAVE_PREFERENCES', { uid, seenDeletedBandSongs: cleanPatch });
+        }
+    }
+}
+window.persistSeenDeletedBandSongs = persistSeenDeletedBandSongs;
+
+function showBulkDeletedBandSongsDialog(songs) {
+    return new Promise((resolve) => {
+        const overlay = document.createElement('div');
+        overlay.id = 'bulkDeletedMastersModal';
+        overlay.className = 'modal-overlay';
+        overlay.style.cssText = 'position:fixed; inset:0; background:rgba(0,0,0,0.75); display:flex; align-items:center; justify-content:center; z-index:4500; padding:16px;';
+        const esc = (s) => (window.mNotes?.ui?.utils?.escapeHtml ? window.mNotes.ui.utils.escapeHtml(s) : String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'));
+        const rowsHtml = songs.map((cs, i) => `
+            <label style="display:flex; align-items:center; gap:10px; padding:8px 10px; border:1px solid var(--border-color); border-radius:8px; cursor:pointer; background:var(--bg-body);">
+                <input type="checkbox" class="bulk-del-chk" data-idx="${i}" checked style="width:18px; height:18px;">
+                <span style="flex:1; color:var(--text-main); font-size:0.95rem;">${esc(formatBandSongLabel(cs))}</span>
+            </label>
+        `).join('');
+        overlay.innerHTML = `
+            <div style="background:var(--bg-panel); color:var(--text-main); border:1px solid var(--border-color); border-radius:14px; padding:20px; width:100%; max-width:460px; max-height:85vh; display:flex; flex-direction:column; gap:12px;">
+                <h3 style="margin:0; font-size:1.15rem;">${esc(t('dlg_bulk_deleted_title', 'Διεγραμμένα τραγούδια μπάντας'))} (${songs.length})</h3>
+                <p style="margin:0; font-size:0.9rem; color:var(--text-muted);">${esc(t('msg_bulk_deleted_intro', 'Η μπάντα διέγραψε τα παρακάτω τραγούδια. Επίλεξε για ποια θέλεις να κρατήσεις προσωπικό αντίγραφο στα Προσωπικά σου.'))}</p>
+                <div style="overflow-y:auto; display:flex; flex-direction:column; gap:8px; max-height:42vh;">${rowsHtml}</div>
+                <div style="display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end;">
+                    <button type="button" id="btnBulkDelLeaveAll" class="btn-secondary">${esc(t('btn_bulk_leave_all', 'Άφησέ τα όλα'))}</button>
+                    <button type="button" id="btnBulkDelSaveSel" class="btn-secondary">${esc(t('btn_bulk_keep_selected', 'Αποθήκευση επιλογών'))}</button>
+                    <button type="button" id="btnBulkDelKeepAll" class="btn-primary">${esc(t('btn_bulk_keep_all', 'Κράτα αντίγραφο σε όλα'))}</button>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(overlay);
+        const finish = (keepSet) => {
+            overlay.remove();
+            resolve(keepSet);
+        };
+        overlay.querySelector('#btnBulkDelLeaveAll').addEventListener('click', () => finish(new Set()));
+        overlay.querySelector('#btnBulkDelKeepAll').addEventListener('click', () => finish(new Set(songs.map(s => String(s.id)))));
+        overlay.querySelector('#btnBulkDelSaveSel').addEventListener('click', () => {
+            const set = new Set();
+            overlay.querySelectorAll('.bulk-del-chk:checked').forEach(chk => {
+                const idx = Number(chk.getAttribute('data-idx'));
+                if (songs[idx]) set.add(String(songs[idx].id));
+            });
+            finish(set);
+        });
+    });
+}
+window.showBulkDeletedBandSongsDialog = showBulkDeletedBandSongsDialog;
+
 async function deleteCurrentSong() {
     if (!currentSongId) return;
 
@@ -4619,18 +4803,88 @@ async function deleteCurrentSong() {
         : [];
 
     let confirmMsg = t('msg_confirm_delete', `Οριστική διαγραφή του "${s.title}";`);
+    let keepPersonalCopyFirst = false;
 
     if (isBandMaster) {
-        confirmMsg = t('msg_critical_delete_master', `⚠️ ΚΡΙΣΙΜΗ ΠΡΟΕΙΔΟΠΟΙΗΣΗ ⚠️\n\nΠρόκειται να διαγράψετε το κεντρικό τραγούδι "${s.title}" από την ΚΟΙΝΗ βιβλιοθήκη της Μπάντας!\n\nΑυτό θα αφαιρέσει το τραγούδι από όλα τα μέλη. Είστε ΑΠΟΛΥΤΑ σίγουροι;`);
-    } else if (isMyClone) {
-        confirmMsg = t('msg_confirm_delete_clone', `Οριστική διαγραφή του προσωπικού σας κλώνου για το "${s.title}";`);
-    } else if (isPersonalMaster && personalVersions.length > 0) {
-        confirmMsg = t('msg_confirm_delete_versions', '⚠️ Το τραγούδι "{title}" έχει {n} εκδόσεις.\n\nΗ διαγραφή θα αφαιρέσει ΚΑΙ τις {n} εκδόσεις μαζί.\n\nΕίστε σίγουροι;')
-            .replace('{title}', s.title)
-            .replace(/\{n\}/g, String(personalVersions.length));
+        let myPersonalList = [];
+        try {
+            myPersonalList = JSON.parse(localStorage.getItem('mnotes_data') || '[]');
+            if (!Array.isArray(myPersonalList)) myPersonalList = [];
+        } catch (_) { myPersonalList = []; }
+        const hasCopy = hasPersonalCopyOfSong(s, myPersonalList);
+        const songLabel = formatBandSongLabel(s);
+
+        if (!hasCopy && window.mDialog && typeof window.mDialog.choice === 'function') {
+            const noCopyChoice = await window.mDialog.choice({
+                title: t('dlg_delete_band_master_title', 'Διαγραφή από τη μπάντα'),
+                message: t('msg_delete_band_master_no_copy', `Σβήνεις το {song} από την μπάντα, για όλα τα μέλη.\nΔεν έχεις αντίγραφο στα Προσωπικά σου.`).replace('{song}', songLabel),
+                tone: 'danger',
+                cancelText: t('btn_cancel', 'Άκυρο'),
+                options: [
+                    {
+                        id: 'keep_and_delete',
+                        label: t('btn_keep_copy_and_delete', 'Κράτα αντίγραφο και σβήσε'),
+                        primary: true
+                    },
+                    {
+                        id: 'delete_no_copy',
+                        label: t('btn_delete_no_copy', 'Σβήσε χωρίς αντίγραφο'),
+                        danger: true
+                    }
+                ]
+            });
+            if (!noCopyChoice) return;
+            keepPersonalCopyFirst = (noCopyChoice === 'keep_and_delete');
+        } else {
+            confirmMsg = t('msg_critical_delete_master', `⚠️ ΚΡΙΣΙΜΗ ΠΡΟΕΙΔΟΠΟΙΗΣΗ ⚠️\n\nΠρόκειται να διαγράψετε το κεντρικό τραγούδι "${s.title}" από την ΚΟΙΝΗ βιβλιοθήκη της Μπάντας!\n\nΑυτό θα αφαιρέσει το τραγούδι από όλα τα μέλη. Είστε ΑΠΟΛΥΤΑ σίγουροι;`);
+            if (hasCopy) {
+                confirmMsg += `\n\n${t('msg_you_have_personal_copy', 'Έχεις αντίγραφο στα Προσωπικά σου.')}`;
+            }
+            if (!(await mConfirm(confirmMsg, true))) return;
+        }
+    } else {
+        if (isMyClone) {
+            confirmMsg = t('msg_confirm_delete_clone', `Οριστική διαγραφή του προσωπικού σας κλώνου για το "${s.title}";`);
+        } else if (isPersonalMaster && personalVersions.length > 0) {
+            confirmMsg = t('msg_confirm_delete_versions', '⚠️ Το τραγούδι "{title}" έχει {n} εκδόσεις.\n\nΗ διαγραφή θα αφαιρέσει ΚΑΙ τις {n} εκδόσεις μαζί.\n\nΕίστε σίγουροι;')
+                .replace('{title}', s.title)
+                .replace(/\{n\}/g, String(personalVersions.length));
+        }
+        if (!(await mConfirm(confirmMsg, true))) return;
     }
 
-    if (!(await mConfirm(confirmMsg, true))) return;
+    if (isBandMaster && keepPersonalCopyFirst) {
+        try {
+            const copy = buildDeletedMasterPersonalCopy(s, currentUser ? currentUser.id : null);
+            const dbCopy = (typeof window.sanitizeForDatabase === 'function' && currentUser)
+                ? window.sanitizeForDatabase(copy, currentUser.id, null)
+                : copy;
+            if (canUserPerform('USE_SUPABASE') && navigator.onLine && currentUser) {
+                const { error: copyErr } = await supabaseClient.from('songs').insert([dbCopy]);
+                if (copyErr) throw copyErr;
+            } else if (currentUser && typeof addToSyncQueue === 'function') {
+                addToSyncQueue('SAVE_SONG', dbCopy);
+            }
+            let pList = [];
+            try { pList = JSON.parse(localStorage.getItem('mnotes_data') || '[]'); } catch (_) { pList = []; }
+            if (!Array.isArray(pList)) pList = [];
+            pList.push(copy);
+            if (typeof safeSetLocal === 'function') safeSetLocal('mnotes_data', JSON.stringify(pList));
+            else localStorage.setItem('mnotes_data', JSON.stringify(pList));
+        } catch (copyFail) {
+            console.error('[Delete Band Master] Copy save failed — aborting delete:', copyFail);
+            const errMsg = copyFail && copyFail.message ? copyFail.message : String(copyFail || 'Error');
+            if (typeof showToast === 'function') {
+                showToast(t('msg_copy_failed_delete_aborted', 'Αποτυχία αποθήκευσης προσωπικού αντιγράφου — η διαγραφή ακυρώθηκε: ') + errMsg, 'error');
+            }
+            return;
+        }
+    }
+
+    if (isBandMaster && currentUser) {
+        // Ο maestro που έσβησε το τραγούδι δεν πρέπει να ξαναρωτηθεί ο ίδιος (447β-Β2)
+        persistSeenDeletedBandSongs({ [String(s.id)]: Date.now() }).catch(() => {});
+    }
 
     try {
         console.log(`🗑️ [DELETE] Εκκίνηση διαγραφής για: ${s.title}`);
