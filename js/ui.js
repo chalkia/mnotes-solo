@@ -527,7 +527,7 @@ function loadSong(id, forceMaster = false, preventMobileSwitch = false) {
     // Removed heavy save on open (F2)
 
     const hasVisualMem = !!(window.mNotes?.ui?.visuals?.hasSongMemory && window.mNotes.ui.visuals.hasSongMemory(s.id));
-    if (typeof autoLoadAttachmentsForSong === 'function') autoLoadAttachmentsForSong(s, { skipFloatingAutoLoad: hasVisualMem });
+    if (typeof autoLoadAttachmentsForSong === 'function') autoLoadAttachmentsForSong(s, { onlyNew: hasVisualMem });
     state.t = (s.personal_transpose !== undefined && s.personal_transpose !== null) ? (parseInt(s.personal_transpose, 10) || 0) : 0;
     state.c = (s.personal_capo !== undefined && s.personal_capo !== null) ? (parseInt(s.personal_capo, 10) || 0) : 0;
     if(typeof parseSongLogic === 'function') parseSongLogic(s);
@@ -545,7 +545,7 @@ function loadSong(id, forceMaster = false, preventMobileSwitch = false) {
     if (typeof renderSidebar === 'function') renderSidebar();
     if (typeof window.fitToolsSections === 'function') window.fitToolsSections();
 
-    if (hasVisualMem && prevId && prevId !== s.id && window.mNotes?.ui?.visuals?.restoreSongMemory) {
+    if (hasVisualMem && window.mNotes?.ui?.visuals?.restoreSongMemory) {
         window.mNotes.ui.visuals.restoreSongMemory(s);
     }
 

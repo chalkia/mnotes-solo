@@ -407,6 +407,66 @@ const FloatingTools = {
         return !!(ed && ed.classList.contains('active-view'));
     },
 
+    _getInstanceScrollTop: function(viewerId) {
+        const body = document.getElementById(`${viewerId}-body`);
+        if (!body) return 0;
+        const scroller = body.querySelector('.fw-abc-paper, .fw-pdf-stage, .fw-img-wrap');
+        return scroller ? Math.round(scroller.scrollTop || 0) : 0;
+    },
+
+    _persistAttachmentState: function(viewerId, patchOverride) {
+        const inst = this.instances[viewerId];
+        if (!inst || !window.mNotes?.ui?.visuals?.upsertAttachmentState) return;
+        const songId = inst._targetSongId || (typeof currentSongId !== 'undefined' ? currentSongId : null);
+        if (!songId) return;
+        const stableUrl = (inst.attObj && (inst.attObj.originalUrl || inst.attObj.url)) || (inst.el && inst.el.dataset.url) || inst.url || '';
+        const attProbe = inst.attObj
+            ? Object.assign({}, inst.attObj, { url: stableUrl || inst.attObj.url })
+            : { url: stableUrl, name: inst.title || '' };
+        const bounds = this.getStageBounds();
+        const page = inst.kind === 'pdf'
+            ? (inst.pdfPage || 1)
+            : (inst.kind === 'abc' ? (inst.abcPage || 1) : 1);
+        const relW = Number.isFinite(inst.relW) ? Math.round(inst.relW * 10000) / 10000 : ((bounds.width > 0 && inst.desiredWidth) ? Math.round(Math.min(1, Math.max(0.05, inst.desiredWidth / bounds.width)) * 10000) / 10000 : undefined);
+        const relH = Number.isFinite(inst.relH) ? Math.round(inst.relH * 10000) / 10000 : ((bounds.height > 0 && inst.desiredHeight) ? Math.round(Math.min(1, Math.max(0.05, inst.desiredHeight / bounds.height)) * 10000) / 10000 : undefined);
+        const patch = Object.assign({
+            kind: inst.kind && inst.kind !== 'unknown' ? inst.kind : undefined,
+            state: inst.isMinimized ? 'minimized' : 'floating',
+            relX: Number.isFinite(inst.relX) ? Math.round(inst.relX * 10000) / 10000 : undefined,
+            relY: Number.isFinite(inst.relY) ? Math.round(inst.relY * 10000) / 10000 : undefined,
+            relW,
+            relH,
+            page,
+            scrollTop: this._getInstanceScrollTop(viewerId),
+            zIndex: (inst.el && parseInt(inst.el.style.zIndex, 10)) || 500,
+            wasHiddenByVisualLayer: !!(inst.el && inst.el.dataset.hiddenByVisualLayer === '1')
+        }, patchOverride || {});
+        window.mNotes.ui.visuals.upsertAttachmentState(songId, attProbe, patch);
+    },
+
+    _schedulePersistAttachmentState: function(viewerId, delayMs) {
+        const inst = this.instances[viewerId];
+        if (!inst) return;
+        if (inst._statePersistTimer) clearTimeout(inst._statePersistTimer);
+        inst._statePersistTimer = setTimeout(() => {
+            const cur = this.instances[viewerId];
+            if (!cur) return;
+            cur._statePersistTimer = null;
+            if (cur._applyingLayout) return;
+            this._persistAttachmentState(viewerId);
+        }, Number.isFinite(delayMs) ? delayMs : 250);
+    },
+
+    _bindScrollPersist: function(viewerId, scrollerEl) {
+        if (!scrollerEl || scrollerEl._fwScrollPersistBound) return;
+        scrollerEl._fwScrollPersistBound = true;
+        scrollerEl.addEventListener('scroll', () => {
+            const inst = this.instances[viewerId];
+            if (!inst || inst.isMinimized || inst._applyingLayout || inst.el.style.display === 'none') return;
+            this._schedulePersistAttachmentState(viewerId, 250);
+        }, { passive: true });
+    },
+
     // Αποθηκεύει προσωρινά για 434 την κατάσταση όλων των ανοιχτών/ελαχιστοποιημένων αιωρούμενων παραθύρων
     captureAllState: function() {
         const list = [];
@@ -506,7 +566,7 @@ const FloatingTools = {
         document.querySelectorAll('.floating-window').forEach(el => el.remove());
     },
 
-    close: function(viewerId) {
+    close: function(viewerId, opts) {
         if (!viewerId) {
             this.closeAll();
             return;
@@ -519,10 +579,27 @@ const FloatingTools = {
         if (instance && instance._resizeTimer) {
             clearTimeout(instance._resizeTimer);
         }
+        if (instance && instance._statePersistTimer) {
+            clearTimeout(instance._statePersistTimer);
+            instance._statePersistTimer = null;
+        }
         this._clearMinFadeTimer(instance);
 
         const viewer = document.getElementById(viewerId);
         const closedUrl = (instance && ((instance.attObj && instance.attObj.originalUrl) || instance.url)) || (viewer && viewer.dataset.url) || '';
+        if (opts && opts.userClosed && window.mNotes?.ui?.visuals?.upsertAttachmentState) {
+            const songId = (instance && instance._targetSongId) || (typeof currentSongId !== 'undefined' ? currentSongId : null);
+            if (songId) {
+                const attProbe = (instance && instance.attObj)
+                    ? Object.assign({}, instance.attObj, { url: closedUrl || instance.attObj.url })
+                    : { url: closedUrl, name: (instance && instance.title) || '' };
+                window.mNotes.ui.visuals.upsertAttachmentState(songId, attProbe, {
+                    kind: (instance && instance.kind) || 'unknown',
+                    state: 'closed',
+                    wasHiddenByVisualLayer: false
+                });
+            }
+        }
         if (closedUrl) {
             try {
                 const allLayouts = this._readLayoutStore();
@@ -622,6 +699,7 @@ const FloatingTools = {
             const wrap = body.querySelector('.fw-img-wrap');
             const imgEl = body.querySelector('img.fw-img-paper');
             const imgInkEl = body.querySelector('img.fw-img-ink');
+            if (wrap) this._bindScrollPersist(viewerId, wrap);
             if (imgEl && inst._silentRestore) {
                 imgEl.addEventListener('error', () => {
                     console.warn('[FloatingTools] Silent image restore failed, closing:', viewerId);
@@ -724,6 +802,9 @@ const FloatingTools = {
             this.clampToViewport(viewerId);
             this.bringToFront(viewerId);
             if (!inst.isMinimized) this.refreshContent(viewerId);
+            if (!(opts && opts.silentRestore) && !hiddenByVisualLayer) {
+                this._persistAttachmentState(viewerId);
+            }
             return;
         }
 
@@ -777,7 +858,7 @@ const FloatingTools = {
                     <button type="button" class="fw-btn-more${(viewPrefs.passThrough || shouldInvert) ? ' has-active' : ''}" onclick="FloatingTools.toggleMoreMenu('${viewerId}', event)" title="${moreTitle}" aria-label="${moreTitle}" aria-expanded="false" aria-haspopup="true"><i class="fas fa-ellipsis-h" aria-hidden="true"></i></button>
                     <button type="button" class="fw-btn-min" onclick="FloatingTools.toggleMinimize('${viewerId}')" title="${esc(typeof t === 'function' ? t('ttl_minimize', 'Ελαχιστοποίηση') : 'Ελαχιστοποίηση')}" aria-label="${esc(typeof t === 'function' ? t('ttl_minimize', 'Ελαχιστοποίηση') : 'Ελαχιστοποίηση')}"><i class="fas fa-minus" aria-hidden="true"></i></button>
                     ${expandBtnHtml}
-                    <button type="button" class="fw-btn-close" onclick="FloatingTools.close('${viewerId}')" title="${esc(typeof t === 'function' ? t('btn_close', 'Κλείσιμο') : 'Κλείσιμο')}" aria-label="${esc(typeof t === 'function' ? t('btn_close', 'Κλείσιμο') : 'Κλείσιμο')}"><i class="fas fa-times" aria-hidden="true"></i></button>
+                    <button type="button" class="fw-btn-close" onclick="FloatingTools.close('${viewerId}', { userClosed: true })" title="${esc(typeof t === 'function' ? t('btn_close', 'Κλείσιμο') : 'Κλείσιμο')}" aria-label="${esc(typeof t === 'function' ? t('btn_close', 'Κλείσιμο') : 'Κλείσιμο')}"><i class="fas fa-times" aria-hidden="true"></i></button>
                 </div>
             </div>
             <div class="fw-more-menu" id="${viewerId}-more-menu" hidden role="menu">
@@ -890,6 +971,9 @@ const FloatingTools = {
         if (hiddenByVisualLayer) {
             viewer.dataset.hiddenByVisualLayer = '1';
             viewer.style.display = 'none';
+        }
+        if (!(opts && opts.silentRestore) && !hiddenByVisualLayer) {
+            this._persistAttachmentState(viewerId);
         }
 
         // ResizeObserver: επανασχεδίαση περιεχομένου όταν αλλάζει το πλάτος (όχι σιωπηλή επανεγγραφή αρχικού layout)
@@ -1116,7 +1200,8 @@ const FloatingTools = {
                 () => this.nextAbcPage(viewerId)
             );
         }
-        this.renderAbcPageInInstance(viewerId, inst.abcPage);
+        this.renderAbcPageInInstance(viewerId, inst.abcPage, { skipStateSave: true });
+        this._bindScrollPersist(viewerId, paper);
         if (inst._restoreScrollTop && Number(inst._restoreScrollTop) > 0) {
             const targetTop = Number(inst._restoreScrollTop);
             inst._restoreScrollTop = 0;
@@ -1127,7 +1212,7 @@ const FloatingTools = {
         }
     },
 
-    renderAbcPageInInstance: function(viewerId, pageNum) {
+    renderAbcPageInInstance: function(viewerId, pageNum, opts) {
         const inst = this.instances[viewerId];
         if (!inst) return;
         const total = inst.abcTotalPages || 1;
@@ -1149,6 +1234,9 @@ const FloatingTools = {
             const nextBtn = pager.querySelector('.fw-page-next');
             if (prevBtn) prevBtn.disabled = cur <= 1;
             if (nextBtn) nextBtn.disabled = cur >= total;
+        }
+        if (!(opts && opts.skipStateSave) && !inst._applyingLayout) {
+            this._schedulePersistAttachmentState(viewerId, 150);
         }
     },
 
@@ -1197,6 +1285,7 @@ const FloatingTools = {
             () => this.prevPdfPage(viewerId),
             () => this.nextPdfPage(viewerId)
         );
+        this._bindScrollPersist(viewerId, document.getElementById(`${viewerId}-pdf-stage`));
 
         const srcPromise = (inst.url && inst.url.startsWith('local://') && typeof window.soloGetLocalAssetArrayBuffer === 'function')
             ? window.soloGetLocalAssetArrayBuffer(inst.url).then(buf => ({ data: buf }))
@@ -1316,6 +1405,7 @@ const FloatingTools = {
         if (!inst || !inst.pdfObj || inst.pdfPage <= 1) return;
         inst.pdfPage--;
         this._renderPdfPageInInstance(viewerId);
+        this._schedulePersistAttachmentState(viewerId, 150);
     },
 
     nextPdfPage: function(viewerId) {
@@ -1323,6 +1413,7 @@ const FloatingTools = {
         if (!inst || !inst.pdfObj || inst.pdfPage >= inst.pdfObj.numPages) return;
         inst.pdfPage++;
         this._renderPdfPageInInstance(viewerId);
+        this._schedulePersistAttachmentState(viewerId, 150);
     },
 
     refreshContent: function(viewerId) {
@@ -1488,6 +1579,7 @@ const FloatingTools = {
             el.style.top = nextTop + 'px';
             el.style.left = nextLeft + 'px';
             FloatingTools._updateRelativePos(viewerId, nextLeft, nextTop, curW, curH);
+            FloatingTools._schedulePersistAttachmentState(viewerId, 250);
         }
 
         function closeDragElement(e) {
@@ -1590,6 +1682,7 @@ const FloatingTools = {
                 if (bounds.width > 0) inst.relW = Math.round(Math.min(1, Math.max(0.05, newW / bounds.width)) * 10000) / 10000;
                 if (bounds.height > 0) inst.relH = Math.round(Math.min(1, Math.max(0.05, newH / bounds.height)) * 10000) / 10000;
                 FloatingTools._updateRelativePos(viewerId, startLeft, startTop, newW, newH);
+                FloatingTools._schedulePersistAttachmentState(viewerId, 250);
             }
         }
         function stopResize() {
@@ -1614,7 +1707,7 @@ const FloatingTools = {
     },
 
     // Αποθηκεύει το layout με βάση το URL (θέση & μέγεθος σχετικά με τη Σκηνή, 449/449γ)
-    saveLayout: function(viewerId) {
+    saveLayout: function(viewerId, opts) {
         const instance = this.instances[viewerId];
         if (!instance) return;
         const el = instance.el;
@@ -1666,6 +1759,13 @@ const FloatingTools = {
 
         allLayouts[url] = layoutToSave;
         this._writeLayoutStore(allLayouts);
+        if (!(opts && opts.skipStateSave) && !instance._applyingLayout) {
+            if (instance._statePersistTimer) {
+                clearTimeout(instance._statePersistTimer);
+                instance._statePersistTimer = null;
+            }
+            this._persistAttachmentState(viewerId);
+        }
     },
 
     clampToViewport: function(viewerId, opts) {
@@ -1844,7 +1944,7 @@ const FloatingTools = {
 
         this.clampToViewport(viewerId);
         if (migratedStaleLayout) {
-            this.saveLayout(viewerId);
+            this.saveLayout(viewerId, { skipStateSave: true });
         }
     },
 
@@ -1978,8 +2078,12 @@ async function autoLoadAttachmentsForSong(song, opts) {
     const editorView = document.getElementById('view-editor');
     if (editorView && editorView.classList.contains('active-view')) return;
 
+    const onlyNew = !!(opts && opts.onlyNew);
     const inlineAbcSet = collectInlineAbcAttachments(song);
-    let cascadeIdx = 0;
+    const baseCascade = (onlyNew && window.mNotes?.ui?.visuals?.countOpenFloatingEntries)
+        ? window.mNotes.ui.visuals.countOpenFloatingEntries(song.id)
+        : 0;
+    let newIdx = 0;
 
     // Ανοίγει τα μη-inline attachments του συγκεκριμένου τραγουδιού (με cascade offset)
     song.attachments.forEach((doc) => {
@@ -1988,16 +2092,20 @@ async function autoLoadAttachmentsForSong(song, opts) {
             : ((doc && doc.url && doc.url.toLowerCase().endsWith('.abc')) ? 'abc' : 'unknown');
         // Όσες παρτιτούρες ABC προβάλλονται ήδη inline (!score) ΔΕΝ ανοίγουν αυτόματα ως αιωρούμενες
         if (k === 'abc' && inlineAbcSet.has(doc)) return;
+        // Σε τραγούδι με αποθηκευμένη κατάσταση, ανοίγουν μόνο τα ΝΕΑ συνημμένα (455)
+        if (onlyNew && window.mNotes?.ui?.visuals?.hasAttachmentMemoryEntry && window.mNotes.ui.visuals.hasAttachmentMemoryEntry(song.id, doc)) return;
 
-        const docCascade = cascadeIdx++;
+        const delayIdx = newIdx++;
+        const docCascade = baseCascade + delayIdx;
         const timerId = setTimeout(() => {
             if (typeof FloatingTools === 'undefined' || FloatingTools._isEditorOpen() || window.isVisualLayerOpen) return;
             if (typeof currentSongId !== 'undefined' && currentSongId !== song.id) return;
+            if (onlyNew && window.mNotes?.ui?.visuals?.hasAttachmentMemoryEntry && window.mNotes.ui.visuals.hasAttachmentMemoryEntry(song.id, doc)) return;
 
             const docFileType = (k === 'abc') ? 'score' : k;
 
-            FloatingTools.loadContent(doc.url, docFileType, doc.name, doc, { cascadeIndex: docCascade });
-        }, docCascade * 80);
+            FloatingTools.loadContent(doc.url, docFileType, doc.name, doc, { cascadeIndex: docCascade, targetSongId: song.id });
+        }, delayIdx * 80);
         if (typeof FloatingTools !== 'undefined') {
             FloatingTools._autoLoadTimers.push(timerId);
         }

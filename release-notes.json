@@ -2,6 +2,44 @@
   "_comment": "Σημειώσεις έκδοσης, ΟΡΑΤΕΣ ΣΤΟΝ ΧΡΗΣΤΗ / User-facing Release Notes. Νεότερη έκδοση πρώτη / Newest first. type: new | fix | improved",
   "releases": [
     {
+      "version": "2.9.18",
+      "date": "2026-12-19",
+      "title": {
+        "el": "Τα Συνημμένα Μένουν Όπως τα Άφησες",
+        "en": "Attachments Stay Exactly as You Left Them"
+      },
+      "title_solo": {
+        "el": "Τα Συνημμένα Μένουν Όπως τα Άφησες",
+        "en": "Attachments Stay Exactly as You Left Them"
+      },
+      "items": [
+        {
+          "type": "fix",
+          "editions": ["pro", "solo"],
+          "text": {
+            "el": "Όταν κλείνεις ένα PDF, εικόνα ή παρτιτούρα με ✕, παραμένει στη δεξιά μπάρα και δεν ξανανοίγει μόνο του όταν επιστρέφεις στο τραγούδι ή ανανεώνεις τη σελίδα.",
+            "en": "When you close a PDF, image, or score with ✕, it stays in the right sidebar and no longer reopens automatically when returning to the song or reloading the page."
+          }
+        },
+        {
+          "type": "improved",
+          "editions": ["pro", "solo"],
+          "text": {
+            "el": "Η εφαρμογή θυμάται πλέον μόνιμα στη συσκευή, ανά τραγούδι και ανά αρχείο, αν το άφησες κλειστό, ελαχιστοποιημένο, ανοιχτό σε παράθυρο (θέση, μέγεθος, σελίδα, κύλιση) ή ανοιχτό στη Σκηνή — ακόμα και μετά από επανεκκίνηση ή αποσύνδεση.",
+            "en": "The app now remembers on this device, per song and per file, whether you left it closed, minimized, floating (position, size, page, scroll), or open on Stage — even after restarting or signing out."
+          }
+        },
+        {
+          "type": "improved",
+          "editions": ["pro", "solo"],
+          "text": {
+            "el": "Αν προστεθεί νέο συνημμένο σε τραγούδι που έχει ήδη αποθηκευμένη διάταξη, ανοίγει μόνο το νέο αρχείο χωρίς να ξανανοίγουν όσα είχες κλείσει.",
+            "en": "When a new attachment is added to a song with saved state, only the new file opens automatically while previously closed files stay closed."
+          }
+        }
+      ]
+    },
+    {
       "version": "2.9.17",
       "date": "2026-12-18",
       "title": {

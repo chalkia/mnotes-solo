@@ -902,6 +902,9 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
                     window.saveSong(song);
                 }
 
+                if (listType === 'attachments' && window.mNotes?.ui?.visuals?.removeAttachmentFromMemory) {
+                    window.mNotes.ui.visuals.removeAttachmentFromMemory(songId, removedItem);
+                }
                 if ((listType === 'attachments' || listType === 'recordings') && typeof window.soloOnDetachAttachment === 'function') {
                     window.soloOnDetachAttachment(removedItem, window.library);
                 }

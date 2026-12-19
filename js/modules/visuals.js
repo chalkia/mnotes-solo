@@ -19,128 +19,466 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
     visualsMod.abcTotalPages = 0;
     visualsMod._abcSource = null;
 
-    const songVisualMemory = Object.create(null);
+    const ATT_STATE_STORAGE_KEY = 'mnotes_song_attachment_state';
+    const MAX_SAVED_SONGS = 300;
+    let _stagePersistTimer = null;
+    const _songStateCache = Object.create(null);
 
     function cloneAttObj(att) {
         if (!att || typeof att !== 'object') return null;
         return Object.assign({}, att);
     }
 
+    function getAttachmentKey(att) {
+        if (!att || typeof att !== 'object') return '';
+        if (att.id !== undefined && att.id !== null && String(att.id).trim() !== '') {
+            return 'id:' + String(att.id).trim();
+        }
+        if (att.asset_id !== undefined && att.asset_id !== null && String(att.asset_id).trim() !== '') {
+            return 'aid:' + String(att.asset_id).trim();
+        }
+        const rawUrl = String(att.originalUrl || att.url || '').trim();
+        if (rawUrl) return 'url:' + rawUrl;
+        return '';
+    }
+
+    function getAttachmentIdentity(att) {
+        if (!att || typeof att !== 'object') return { id: null, asset_id: null, url: '' };
+        return {
+            id: (att.id !== undefined && att.id !== null && String(att.id).trim() !== '') ? att.id : null,
+            asset_id: (att.asset_id !== undefined && att.asset_id !== null && String(att.asset_id).trim() !== '') ? att.asset_id : null,
+            url: String(att.originalUrl || att.url || '').trim()
+        };
+    }
+
+    function entryMatchesAttachment(entry, att) {
+        if (!entry || !att) return false;
+        const eId = (entry.id !== undefined && entry.id !== null && String(entry.id).trim() !== '') ? String(entry.id).trim() : null;
+        const eAid = (entry.asset_id !== undefined && entry.asset_id !== null && String(entry.asset_id).trim() !== '') ? String(entry.asset_id).trim() : null;
+        const aId = (att.id !== undefined && att.id !== null && String(att.id).trim() !== '') ? String(att.id).trim() : null;
+        const aAid = (att.asset_id !== undefined && att.asset_id !== null && String(att.asset_id).trim() !== '') ? String(att.asset_id).trim() : null;
+        if (eId && (eId === aId || eId === aAid)) return true;
+        if (eAid && (eAid === aId || eAid === aAid)) return true;
+        const eUrl = String(entry.url || '').trim();
+        const aUrl = String(att.originalUrl || att.url || '').trim();
+        const aRawUrl = String(att.url || '').trim();
+        return !!(eUrl && (eUrl === aUrl || (aRawUrl && eUrl === aRawUrl)));
+    }
+
+    function findItemKeyForAttachment(songRec, att) {
+        if (!songRec || !songRec.items || !att) return null;
+        const directKey = getAttachmentKey(att);
+        if (directKey && Object.prototype.hasOwnProperty.call(songRec.items, directKey)) {
+            return directKey;
+        }
+        const keys = Object.keys(songRec.items);
+        for (let i = 0; i < keys.length; i++) {
+            const k = keys[i];
+            if (entryMatchesAttachment(songRec.items[k], att)) return k;
+        }
+        return null;
+    }
+
     function findMatchingAttachment(song, snap) {
         const atts = (song && Array.isArray(song.attachments)) ? song.attachments : [];
         if (!atts.length || !snap) return null;
         const attObj = snap.attObj && typeof snap.attObj === 'object' ? snap.attObj : null;
-        const targetId = attObj && (attObj.id || attObj.asset_id || null);
-        const targetUrl = snap.url || (attObj && (attObj.originalUrl || attObj.url)) || '';
-        return atts.find(a => {
-            if (!a || !a.url) return false;
-            if (targetId && (a.id === targetId || a.asset_id === targetId)) return true;
-            return !!(targetUrl && a.url === targetUrl);
-        }) || null;
+        const probe = {
+            id: (attObj && attObj.id !== undefined) ? attObj.id : snap.id,
+            asset_id: (attObj && attObj.asset_id !== undefined) ? attObj.asset_id : snap.asset_id,
+            url: snap.url || (attObj && (attObj.originalUrl || attObj.url)) || ''
+        };
+        return atts.find(a => a && a.url && entryMatchesAttachment(probe, a)) || null;
     }
 
+    function readAttStateStore() {
+        try {
+            const raw = localStorage.getItem(ATT_STATE_STORAGE_KEY);
+            if (!raw) return { v: 1, songs: {} };
+            const parsed = JSON.parse(raw);
+            if (!parsed || typeof parsed !== 'object' || !parsed.songs || typeof parsed.songs !== 'object') {
+                return { v: 1, songs: {} };
+            }
+            return { v: 1, songs: parsed.songs };
+        } catch (_) {
+            return { v: 1, songs: {} };
+        }
+    }
+
+    function writeAttStateStore(store) {
+        if (!store || typeof store !== 'object') return;
+        const songs = (store.songs && typeof store.songs === 'object') ? store.songs : {};
+        try {
+            if (typeof window.getKnownValidSongIds === 'function') {
+                const validIds = window.getKnownValidSongIds();
+                if (validIds && validIds.size > 0) {
+                    Object.keys(songs).forEach(sid => {
+                        if (!validIds.has(sid)) delete songs[sid];
+                    });
+                }
+            }
+        } catch (_) {}
+
+        const keys = Object.keys(songs);
+        if (keys.length > MAX_SAVED_SONGS) {
+            keys.sort((a, b) => (Number(songs[a]?.lastUsed) || 0) - (Number(songs[b]?.lastUsed) || 0));
+            const dropCount = keys.length - MAX_SAVED_SONGS;
+            for (let i = 0; i < dropCount; i++) {
+                delete songs[keys[i]];
+            }
+        }
+
+        const out = JSON.stringify({ v: 1, songs });
+        try {
+            if (typeof safeSetLocal === 'function') safeSetLocal(ATT_STATE_STORAGE_KEY, out);
+            else localStorage.setItem(ATT_STATE_STORAGE_KEY, out);
+        } catch (_) {}
+    }
+
+    function getSongObjById(songId) {
+        if (!songId) return null;
+        if (typeof library !== 'undefined' && Array.isArray(library)) {
+            const found = library.find(x => x && x.id === songId);
+            if (found) return found;
+        }
+        if (typeof window.visiblePlaylist !== 'undefined' && Array.isArray(window.visiblePlaylist)) {
+            const found = window.visiblePlaylist.find(x => x && x.id === songId);
+            if (found) return found;
+        }
+        return null;
+    }
+
+    function pruneSongRecordAttachments(songRec, song) {
+        if (!songRec || !songRec.items || !song || !Array.isArray(song.attachments)) return false;
+        let changed = false;
+        Object.keys(songRec.items).forEach(k => {
+            const item = songRec.items[k];
+            if (!findMatchingAttachment(song, item)) {
+                delete songRec.items[k];
+                changed = true;
+            }
+        });
+        return changed;
+    }
+
+    function buildStageLayerSnapshot() {
+        const layer = document.getElementById('stageVisualLayer');
+        const isStageOpen = !!(window.isVisualLayerOpen || (layer && layer.style.display === 'flex'));
+        if (!isStageOpen || !visualsMod._activeDocMeta || !visualsMod._activeDocMeta.kind || visualsMod._activeDocMeta.kind === 'unknown') {
+            return null;
+        }
+        const meta = visualsMod._activeDocMeta;
+        const vc = document.getElementById('visualLayerContent');
+        const abcPaper = document.getElementById('stage-abc-paper');
+        const isHalf = !!(
+            (layer && layer.classList.contains('half-screen')) ||
+            (typeof userSettings !== 'undefined' && userSettings && userSettings.scoreOpenMode === 'half')
+        );
+        const page = (meta.kind === 'pdf')
+            ? (visualsMod.currentPdfPage || 1)
+            : (meta.kind === 'abc' ? (visualsMod.currentAbcPage || 1) : 1);
+        const scrollTop = Math.max(
+            vc ? Math.round(vc.scrollTop || 0) : 0,
+            abcPaper ? Math.round(abcPaper.scrollTop || 0) : 0
+        );
+        return {
+            mode: isHalf ? 'half' : 'full',
+            kind: meta.kind,
+            url: (meta.attObj && meta.attObj.originalUrl) || meta.url || (meta.attObj && meta.attObj.url) || '',
+            name: meta.name || '',
+            attObj: cloneAttObj(meta.attObj),
+            page,
+            scrollTop,
+            zoomStep: zoomStep || 0
+        };
+    }
+
+    function bindStageScrollPersist() {
+        const vc = document.getElementById('visualLayerContent');
+        if (vc && !vc._attStateScrollBound) {
+            vc._attStateScrollBound = true;
+            vc.addEventListener('scroll', () => {
+                if (!window.isVisualLayerOpen) return;
+                visualsMod.schedulePersistStageState(250);
+            }, { passive: true });
+        }
+        const paper = document.getElementById('stage-abc-paper');
+        if (paper && !paper._attStateScrollBound) {
+            paper._attStateScrollBound = true;
+            paper.addEventListener('scroll', () => {
+                if (!window.isVisualLayerOpen) return;
+                visualsMod.schedulePersistStageState(250);
+            }, { passive: true });
+        }
+    }
+
+    visualsMod.getAttachmentKey = getAttachmentKey;
+
     visualsMod.hasSongMemory = function(songId) {
-        return !!(songId && Object.prototype.hasOwnProperty.call(songVisualMemory, songId));
+        if (!songId) return false;
+        const store = readAttStateStore();
+        const rec = store.songs[songId];
+        return !!(rec && rec.items && typeof rec.items === 'object' && Object.keys(rec.items).length > 0);
+    };
+
+    visualsMod.hasAttachmentMemoryEntry = function(songId, att) {
+        if (!songId || !att) return false;
+        const store = readAttStateStore();
+        const rec = store.songs[songId];
+        if (!rec || !rec.items) return false;
+        return !!findItemKeyForAttachment(rec, att);
+    };
+
+    visualsMod.countOpenFloatingEntries = function(songId) {
+        if (!songId) return 0;
+        const store = readAttStateStore();
+        const rec = store.songs[songId];
+        if (!rec || !rec.items) return 0;
+        return Object.values(rec.items).filter(it => it && it.state === 'floating').length;
     };
 
     visualsMod.clearSongMemory = function(songId) {
+        const store = readAttStateStore();
         if (songId) {
-            delete songVisualMemory[songId];
+            delete store.songs[songId];
+            delete _songStateCache[songId];
         } else {
-            Object.keys(songVisualMemory).forEach(k => delete songVisualMemory[k]);
+            store.songs = {};
+            Object.keys(_songStateCache).forEach(k => delete _songStateCache[k]);
         }
+        writeAttStateStore(store);
+    };
+
+    visualsMod.upsertAttachmentState = function(songId, att, patch) {
+        if (!songId || !att || !patch || typeof patch !== 'object') return;
+        const store = readAttStateStore();
+        if (!store.songs[songId] || typeof store.songs[songId] !== 'object') {
+            store.songs[songId] = { lastUsed: Date.now(), items: {} };
+        }
+        const songRec = store.songs[songId];
+        if (!songRec.items || typeof songRec.items !== 'object') songRec.items = {};
+
+        const existingKey = findItemKeyForAttachment(songRec, att);
+        const key = existingKey || getAttachmentKey(att);
+        if (!key) return;
+        const prev = (existingKey && songRec.items[existingKey]) ? songRec.items[existingKey] : {};
+        const ident = getAttachmentIdentity(att);
+
+        const next = Object.assign({}, prev, patch, {
+            id: ident.id !== null ? ident.id : (prev.id !== undefined ? prev.id : null),
+            asset_id: ident.asset_id !== null ? ident.asset_id : (prev.asset_id !== undefined ? prev.asset_id : null),
+            url: ident.url || prev.url || ''
+        });
+        if (!next.kind && att) {
+            const k = (typeof window.getAttachmentKind === 'function') ? window.getAttachmentKind(att) : '';
+            if (k && k !== 'unknown') next.kind = k;
+        }
+        songRec.items[key] = next;
+        songRec.lastUsed = Date.now();
+        _songStateCache[songId] = songRec;
+        writeAttStateStore(store);
+    };
+
+    visualsMod.removeAttachmentFromMemory = function(songId, att) {
+        if (!songId || !att) return;
+        const store = readAttStateStore();
+        const songRec = store.songs[songId];
+        if (!songRec || !songRec.items) return;
+        const key = findItemKeyForAttachment(songRec, att);
+        if (!key) return;
+        delete songRec.items[key];
+        if (Object.keys(songRec.items).length === 0) {
+            delete store.songs[songId];
+            delete _songStateCache[songId];
+        } else {
+            songRec.lastUsed = Date.now();
+            _songStateCache[songId] = songRec;
+        }
+        writeAttStateStore(store);
+    };
+
+    visualsMod.persistStageAttachmentState = function() {
+        const songId = (typeof currentSongId !== 'undefined') ? currentSongId : null;
+        if (!songId) return;
+        const stageSnap = buildStageLayerSnapshot();
+        if (!stageSnap) return;
+        const attProbe = stageSnap.attObj ? Object.assign({}, stageSnap.attObj, { url: stageSnap.attObj.originalUrl || stageSnap.attObj.url || stageSnap.url }) : { url: stageSnap.url, name: stageSnap.name };
+        visualsMod.upsertAttachmentState(songId, attProbe, {
+            kind: stageSnap.kind,
+            state: 'stage',
+            mode: stageSnap.mode,
+            page: stageSnap.page,
+            scrollTop: stageSnap.scrollTop,
+            zoomStep: stageSnap.zoomStep
+        });
+    };
+
+    visualsMod.schedulePersistStageState = function(delayMs) {
+        clearTimeout(_stagePersistTimer);
+        _stagePersistTimer = setTimeout(() => {
+            _stagePersistTimer = null;
+            if (!window.isVisualLayerOpen) return;
+            visualsMod.persistStageAttachmentState();
+        }, Number.isFinite(delayMs) ? delayMs : 200);
     };
 
     visualsMod.captureSongMemory = function(songId) {
         if (!songId) return;
-        const layer = document.getElementById('stageVisualLayer');
-        const isStageOpen = !!(window.isVisualLayerOpen || (layer && layer.style.display === 'flex'));
-        let stageLayer = null;
+        clearTimeout(_stagePersistTimer);
+        _stagePersistTimer = null;
 
-        if (isStageOpen && visualsMod._activeDocMeta && visualsMod._activeDocMeta.kind && visualsMod._activeDocMeta.kind !== 'unknown') {
-            const meta = visualsMod._activeDocMeta;
-            const vc = document.getElementById('visualLayerContent');
-            const abcPaper = document.getElementById('stage-abc-paper');
-            const isHalf = !!(
-                (layer && layer.classList.contains('half-screen')) ||
-                (typeof userSettings !== 'undefined' && userSettings && userSettings.scoreOpenMode === 'half')
-            );
-            const page = (meta.kind === 'pdf')
-                ? (visualsMod.currentPdfPage || 1)
-                : (meta.kind === 'abc' ? (visualsMod.currentAbcPage || 1) : 1);
-            const scrollTop = Math.max(
-                vc ? Math.round(vc.scrollTop || 0) : 0,
-                abcPaper ? Math.round(abcPaper.scrollTop || 0) : 0
-            );
-            stageLayer = {
-                mode: isHalf ? 'half' : 'full',
-                kind: meta.kind,
-                url: meta.url || (meta.attObj && meta.attObj.url) || '',
-                name: meta.name || '',
-                attObj: cloneAttObj(meta.attObj),
-                page,
-                scrollTop,
-                zoomStep: zoomStep || 0
-            };
-        }
-
+        const stageLayer = buildStageLayerSnapshot();
         const floatingWindows = (typeof FloatingTools !== 'undefined' && typeof FloatingTools.captureAllState === 'function')
             ? FloatingTools.captureAllState()
             : [];
 
-        // Αν ο χρήστης έφυγε από desktop τραγούδι <80ms πριν τρέξουν τα auto-load timers και δεν έχει προηγούμενη μνήμη,
-        // μην το μαρκάρεις ως «κλεισμένο με ✕».
-        const hasPendingAutoTimers = (typeof FloatingTools !== 'undefined' && Array.isArray(FloatingTools._autoLoadTimers) && FloatingTools._autoLoadTimers.length > 0);
-        if (!stageLayer && floatingWindows.length === 0 && hasPendingAutoTimers && !visualsMod.hasSongMemory(songId)) {
+        const store = readAttStateStore();
+        const existingRec = store.songs[songId] && typeof store.songs[songId] === 'object' ? store.songs[songId] : null;
+        const hasExistingItems = !!(existingRec && existingRec.items && Object.keys(existingRec.items).length > 0);
+
+        // Αν δεν υπάρχει τίποτα ανοιχτό και δεν υπήρχε προηγούμενη καταγραφή (π.χ. γρήγορη αλλαγή <100ms πριν τρέξουν τα timers),
+        // μην γράψεις τίποτα — έτσι δεν μαρκάρεται κανένα συνημμένο ως κλεισμένο με ✕.
+        if (!stageLayer && floatingWindows.length === 0 && !hasExistingItems) {
             return;
         }
 
-        songVisualMemory[songId] = {
-            stageLayer,
-            floatingWindows
-        };
+        const songRec = existingRec || { lastUsed: Date.now(), items: {} };
+        if (!songRec.items || typeof songRec.items !== 'object') songRec.items = {};
+        let dirty = false;
+
+        // Συγχώνευση ανοιχτών/ελαχιστοποιημένων αιωρούμενων (διατηρούμε όσα έχουν ήδη state: 'closed')
+        floatingWindows.forEach(fw => {
+            const attProbe = fw.attObj ? Object.assign({}, fw.attObj, { url: fw.attObj.originalUrl || fw.attObj.url || fw.url }) : { url: fw.url, name: fw.title };
+            const existingKey = findItemKeyForAttachment(songRec, attProbe);
+            const key = existingKey || getAttachmentKey(attProbe);
+            if (!key) return;
+            const prev = (existingKey && songRec.items[existingKey]) ? songRec.items[existingKey] : {};
+            const ident = getAttachmentIdentity(attProbe);
+            songRec.items[key] = Object.assign({}, prev, {
+                id: ident.id !== null ? ident.id : (prev.id !== undefined ? prev.id : null),
+                asset_id: ident.asset_id !== null ? ident.asset_id : (prev.asset_id !== undefined ? prev.asset_id : null),
+                url: ident.url || prev.url || fw.url || '',
+                kind: fw.kind && fw.kind !== 'unknown' ? fw.kind : (prev.kind || 'unknown'),
+                state: fw.isMinimized ? 'minimized' : 'floating',
+                relX: Number.isFinite(fw.relX) ? fw.relX : prev.relX,
+                relY: Number.isFinite(fw.relY) ? fw.relY : prev.relY,
+                relW: Number.isFinite(fw.relW) ? fw.relW : prev.relW,
+                relH: Number.isFinite(fw.relH) ? fw.relH : prev.relH,
+                page: Number.isFinite(fw.page) && fw.page > 0 ? fw.page : (prev.page || 1),
+                scrollTop: Number.isFinite(fw.scrollTop) && fw.scrollTop >= 0 ? fw.scrollTop : (prev.scrollTop || 0),
+                zIndex: Number.isFinite(fw.zIndex) ? fw.zIndex : (prev.zIndex || 500),
+                wasHiddenByVisualLayer: !!fw.wasHiddenByVisualLayer
+            });
+            dirty = true;
+        });
+
+        // Αν υπάρχει ανοιχτό #stageVisualLayer, καταγράφεται ως state: 'stage' (διατηρώντας relX/relY/relW/relH αν είχε αιωρούμενο)
+        if (stageLayer) {
+            const attProbe = stageLayer.attObj ? Object.assign({}, stageLayer.attObj, { url: stageLayer.attObj.originalUrl || stageLayer.attObj.url || stageLayer.url }) : { url: stageLayer.url, name: stageLayer.name };
+            const existingKey = findItemKeyForAttachment(songRec, attProbe);
+            const key = existingKey || getAttachmentKey(attProbe);
+            if (key) {
+                const prev = (existingKey && songRec.items[existingKey]) ? songRec.items[existingKey] : {};
+                const ident = getAttachmentIdentity(attProbe);
+                songRec.items[key] = Object.assign({}, prev, {
+                    id: ident.id !== null ? ident.id : (prev.id !== undefined ? prev.id : null),
+                    asset_id: ident.asset_id !== null ? ident.asset_id : (prev.asset_id !== undefined ? prev.asset_id : null),
+                    url: ident.url || prev.url || stageLayer.url || '',
+                    kind: stageLayer.kind && stageLayer.kind !== 'unknown' ? stageLayer.kind : (prev.kind || 'unknown'),
+                    state: 'stage',
+                    mode: stageLayer.mode,
+                    page: Number.isFinite(stageLayer.page) && stageLayer.page > 0 ? stageLayer.page : 1,
+                    scrollTop: Number.isFinite(stageLayer.scrollTop) && stageLayer.scrollTop >= 0 ? stageLayer.scrollTop : 0,
+                    zoomStep: Number.isFinite(stageLayer.zoomStep) ? stageLayer.zoomStep : 0,
+                    wasHiddenByVisualLayer: false
+                });
+                dirty = true;
+            }
+        }
+
+        const songObj = getSongObjById(songId);
+        if (songObj && pruneSongRecordAttachments(songRec, songObj)) {
+            dirty = true;
+        }
+
+        if (dirty || hasExistingItems) {
+            if (Object.keys(songRec.items).length === 0) {
+                delete store.songs[songId];
+                delete _songStateCache[songId];
+            } else {
+                songRec.lastUsed = Date.now();
+                store.songs[songId] = songRec;
+                _songStateCache[songId] = songRec;
+            }
+            writeAttStateStore(store);
+        }
     };
 
     visualsMod.restoreSongMemory = function(song) {
-        if (!song || !song.id || !visualsMod.hasSongMemory(song.id)) return false;
-        const mem = songVisualMemory[song.id];
-        if (!mem) return false;
+        if (!song || !song.id) return false;
+        const store = readAttStateStore();
+        const mem = store.songs[song.id];
+        if (!mem || !mem.items || typeof mem.items !== 'object' || Object.keys(mem.items).length === 0) {
+            return false;
+        }
 
-        const validStageAtt = mem.stageLayer ? findMatchingAttachment(song, mem.stageLayer) : null;
+        const pruned = pruneSongRecordAttachments(mem, song);
+        if (Object.keys(mem.items).length === 0) {
+            delete store.songs[song.id];
+            delete _songStateCache[song.id];
+            if (pruned) writeAttStateStore(store);
+            return false;
+        }
+        mem.lastUsed = Date.now();
+        _songStateCache[song.id] = mem;
+        writeAttStateStore(store);
 
-        if (Array.isArray(mem.floatingWindows) && mem.floatingWindows.length > 0 &&
+        let stageItem = null;
+        let validStageAtt = null;
+        const floatingItems = [];
+
+        Object.keys(mem.items).forEach(k => {
+            const item = mem.items[k];
+            if (!item || item.state === 'closed') return;
+            const liveAtt = findMatchingAttachment(song, item);
+            if (!liveAtt) return;
+            if (item.state === 'stage' && !stageItem) {
+                stageItem = item;
+                validStageAtt = liveAtt;
+            } else if (item.state === 'floating' || item.state === 'minimized') {
+                floatingItems.push({ item, liveAtt });
+            }
+        });
+
+        if (floatingItems.length > 0 &&
             typeof FloatingTools !== 'undefined' && typeof FloatingTools.loadContent === 'function') {
-            const ordered = mem.floatingWindows.slice().sort((a, b) => (a.zIndex || 500) - (b.zIndex || 500));
-            ordered.forEach(fwSnap => {
-                const liveAtt = findMatchingAttachment(song, fwSnap);
-                if (!liveAtt) return;
+            floatingItems.sort((a, b) => (a.item.zIndex || 500) - (b.item.zIndex || 500));
+            floatingItems.forEach(({ item, liveAtt }) => {
                 const liveKind = (typeof window.getAttachmentKind === 'function')
                     ? window.getAttachmentKind(liveAtt)
-                    : (fwSnap.kind || 'unknown');
-                const typeArg = (liveKind === 'abc') ? 'score' : (liveKind || fwSnap.kind);
-                FloatingTools.loadContent(liveAtt.url, typeArg, liveAtt.name || fwSnap.title, liveAtt, {
+                    : (item.kind || 'unknown');
+                const typeArg = (liveKind === 'abc') ? 'score' : (liveKind || item.kind);
+                FloatingTools.loadContent(liveAtt.url, typeArg, liveAtt.name || '', liveAtt, {
                     userInitiated: true,
-                    startMinimized: !!fwSnap.isMinimized,
-                    forceExpanded: !fwSnap.isMinimized,
-                    hiddenByVisualLayer: !!(fwSnap.wasHiddenByVisualLayer && validStageAtt),
+                    startMinimized: item.state === 'minimized',
+                    forceExpanded: item.state === 'floating',
+                    hiddenByVisualLayer: !!(item.wasHiddenByVisualLayer && validStageAtt),
                     restoreRect: {
-                        left: fwSnap.left,
-                        top: fwSnap.top,
-                        relX: fwSnap.relX,
-                        relY: fwSnap.relY,
-                        width: fwSnap.width,
-                        height: fwSnap.height
+                        relX: Number.isFinite(item.relX) ? item.relX : undefined,
+                        relY: Number.isFinite(item.relY) ? item.relY : undefined,
+                        relW: Number.isFinite(item.relW) ? item.relW : undefined,
+                        relH: Number.isFinite(item.relH) ? item.relH : undefined
                     },
-                    restorePage: fwSnap.page || 1,
-                    restoreScrollTop: fwSnap.scrollTop || 0,
+                    restorePage: item.page || 1,
+                    restoreScrollTop: item.scrollTop || 0,
                     silentRestore: true,
                     targetSongId: song.id
                 });
             });
         }
 
-        if (mem.stageLayer && validStageAtt) {
-            const targetMode = (mem.stageLayer.mode === 'half') ? 'half' : 'full';
+        if (stageItem && validStageAtt) {
+            const targetMode = (stageItem.mode === 'half') ? 'half' : 'full';
             if (typeof window.setScoreOpenMode === 'function') {
                 window.setScoreOpenMode(targetMode);
             } else if (typeof userSettings !== 'undefined' && userSettings) {
@@ -150,14 +488,14 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
             const restoreOpts = {
                 silentRestore: true,
                 targetSongId: song.id,
-                restorePage: mem.stageLayer.page || 1,
-                restoreScrollTop: mem.stageLayer.scrollTop || 0,
-                restoreZoomStep: mem.stageLayer.zoomStep || 0
+                restorePage: stageItem.page || 1,
+                restoreScrollTop: stageItem.scrollTop || 0,
+                restoreZoomStep: stageItem.zoomStep || 0
             };
             const liveKind = (typeof window.getAttachmentKind === 'function')
                 ? window.getAttachmentKind(validStageAtt)
-                : mem.stageLayer.kind;
-            const liveName = validStageAtt.name || mem.stageLayer.name || '';
+                : stageItem.kind;
+            const liveName = validStageAtt.name || '';
             if (liveKind === 'abc') {
                 visualsMod.showScore(validStageAtt.url, liveName || 'ABC', validStageAtt, restoreOpts);
             } else if (liveKind === 'image') {
@@ -199,6 +537,7 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
         }
         if (!skipRelayout && window.isVisualLayerOpen) {
             requestAnimationFrame(() => visualsMod.relayoutActiveVisual());
+            visualsMod.schedulePersistStageState(150);
         }
     };
 
@@ -286,6 +625,10 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
         });
         window.isVisualLayerOpen = true;
         visualsMod.syncHalfModeUI(true);
+        bindStageScrollPersist();
+        if (!(docMeta && docMeta.silentRestore)) {
+            visualsMod.persistStageAttachmentState();
+        }
     };
 
     visualsMod.activeDocUrl = null;
@@ -375,7 +718,15 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
                 startMinimized: !isInlineOrigin,
                 forceExpanded: isInlineOrigin
             });
+        } else if (wasOpen && !isEd && !skipAutoMin && isInlineOrigin && isPedalExit && activeMeta && typeof currentSongId !== 'undefined' && currentSongId) {
+            const attProbe = activeMeta.attObj ? Object.assign({}, activeMeta.attObj, { url: activeMeta.attObj.originalUrl || activeMeta.attObj.url || activeMeta.url }) : { url: activeMeta.url, name: activeMeta.name };
+            visualsMod.upsertAttachmentState(currentSongId, attProbe, { kind: activeMeta.kind || 'abc', state: 'closed' });
+        } else if (wasOpen && !isEd && !skipAutoMin && activeRestored && activeMeta && typeof currentSongId !== 'undefined' && currentSongId) {
+            const attProbe = activeMeta.attObj ? Object.assign({}, activeMeta.attObj, { url: activeMeta.attObj.originalUrl || activeMeta.attObj.url || activeMeta.url }) : { url: activeMeta.url, name: activeMeta.name };
+            visualsMod.upsertAttachmentState(currentSongId, attProbe, { kind: activeMeta.kind || 'unknown', state: isInlineOrigin ? 'floating' : 'minimized' });
         }
+        clearTimeout(_stagePersistTimer);
+        _stagePersistTimer = null;
     };
 
     /* Ανάγνωση παρτιτούρας στη σκηνή.
@@ -443,6 +794,7 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
             url: origUrl,
             kind: 'image',
             name: name || 'Image',
+            silentRestore: !!(restoreOpts && restoreOpts.silentRestore),
             attObj: (attObj && typeof attObj === 'object') ? attObj : { url: origUrl, name: name || 'Image', file_type: 'image' }
         });
         visualsMod.setActiveDocUrl(origUrl);
@@ -681,6 +1033,10 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
                 ? `${cur} / ${total} · ${typeof t === 'function' ? t('lbl_pdf_exit_hint', 'Επόμενο ↵ Στίχοι') : 'Επόμενο ↵ Στίχοι'}`
                 : `${cur} / ${total}`;
         }
+        bindStageScrollPersist();
+        if (window.isVisualLayerOpen) {
+            visualsMod.schedulePersistStageState(150);
+        }
     };
 
     visualsMod.nextScorePage = function() {
@@ -756,6 +1112,7 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
                     kind: 'abc',
                     name: name || 'ABC',
                     attObj: probe,
+                    silentRestore: !!(restoreOpts && restoreOpts.silentRestore),
                     openedFrom: (restoreOpts && restoreOpts.openedFrom) ? restoreOpts.openedFrom : undefined
                 });
                 visualsMod._mountBodyPager('abc', 'window.prevScorePage', 'window.nextScorePage');
@@ -917,6 +1274,7 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
                 url: origUrl,
                 kind: 'pdf',
                 name: name || 'PDF',
+                silentRestore: !!(restoreOpts && restoreOpts.silentRestore),
                 attObj: (attObj && typeof attObj === 'object') ? attObj : { url: origUrl, name: name || 'PDF', file_type: 'pdf' }
             });
             visualsMod._mountBodyPager('pdf', 'window.prevPdfPage', 'window.nextPdfPage');
@@ -1055,6 +1413,7 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
         }
         visualsMod.currentPdfPage++;
         visualsMod.renderPdfPage();
+        visualsMod.schedulePersistStageState(150);
     };
 
     visualsMod.prevPdfPage = function() {
@@ -1065,6 +1424,7 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
         }
         visualsMod.currentPdfPage--;
         visualsMod.renderPdfPage();
+        visualsMod.schedulePersistStageState(150);
     };
     visualsMod.toggleViewMode = function() {
         const s = library.find(x => x.id === currentSongId);
