@@ -2140,14 +2140,14 @@ body.band-mode .top-nav {
 }
 
 .fw-resizer {
-    width: 20px;
-    height: 20px;
+    width: 24px;
+    height: 24px;
     background: transparent;
     position: absolute;
     right: 0;
     bottom: 0;
     cursor: nwse-resize;
-    
+    touch-action: none;
 }
 
 /* Εικονίδιο γωνίας για το resize */
@@ -2193,7 +2193,6 @@ body.band-mode .top-nav {
 #rhythmLoadModal, 
 #rhythmSaveModal { z-index: 5000; }
 .floating-window { z-index: 5000; }
-.fw-resizer { z-index: 5001; }
 
 /* ΕΠΙΠΕΔΟ 6: Ειδοποιήσεις & Υπέρτατα Στοιχεία (Toasts, Debug) */
 #toast { z-index: 40000; }
@@ -6945,8 +6944,8 @@ body.play-mode .floating-window.is-minimized {
         min-height: 42px;
     }
     .fw-resizer {
-        width: 34px;
-        height: 34px;
+        width: 36px;
+        height: 36px;
     }
 }
 body.mobile-layout-active .floating-window:not(.is-minimized) .fw-header {
@@ -7121,16 +7120,24 @@ body:not(.theme-light) .floating-window.is-translucent.is-inverted .fw-img-ink {
     pointer-events: none !important;
 }
 .floating-window.is-pass-through .fw-body,
-.floating-window.is-pass-through .fw-body *,
-.floating-window.is-pass-through .fw-resizer {
+.floating-window.is-pass-through .fw-body * {
     pointer-events: none !important;
 }
 .floating-window.is-pass-through .fw-header,
 .floating-window.is-pass-through .fw-header *,
 .floating-window.is-pass-through .fw-more-menu,
-.floating-window.is-pass-through .fw-more-menu * {
+.floating-window.is-pass-through .fw-more-menu *,
+.floating-window.is-pass-through .fw-resizer {
     pointer-events: auto !important;
+}
+.floating-window.is-pass-through .fw-header,
+.floating-window.is-pass-through .fw-header *,
+.floating-window.is-pass-through .fw-more-menu,
+.floating-window.is-pass-through .fw-more-menu * {
     opacity: 1 !important;
+}
+.floating-window.is-pass-through .fw-resizer::after {
+    opacity: 0.72;
 }
 .fw-body {
     flex: 1;

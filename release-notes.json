@@ -2,6 +2,36 @@
   "_comment": "Σημειώσεις έκδοσης, ΟΡΑΤΕΣ ΣΤΟΝ ΧΡΗΣΤΗ / User-facing Release Notes. Νεότερη έκδοση πρώτη / Newest first. type: new | fix | improved",
   "releases": [
     {
+      "version": "2.9.21",
+      "date": "2026-12-19",
+      "title": {
+        "el": "Αλλαγή Μεγέθους Αιωρούμενου και στο «Διαπερατό»",
+        "en": "Resize Floating Window in Pass-Through Mode"
+      },
+      "title_solo": {
+        "el": "Αλλαγή Μεγέθους Αιωρούμενου και στο «Διαπερατό»",
+        "en": "Resize Floating Window in Pass-Through Mode"
+      },
+      "items": [
+        {
+          "type": "fix",
+          "editions": ["pro", "solo"],
+          "text": {
+            "el": "Στο «Διαπερατό», περνούν στους στίχους μόνο τα πατήματα πάνω στο περιεχόμενο. Η κεφαλίδα (με το μενού «⋯», ελαχιστοποίηση, μεγιστοποίηση, κλείσιμο και σύρσιμο) και η γωνία αλλαγής μεγέθους κάτω δεξιά δουλεύουν πλέον πάντα.",
+            "en": "In pass-through mode, only taps and scrolls on the content pass through to the lyrics. The header (with the '⋯' menu, minimize, maximize, close and drag) and the bottom-right resize corner now always work."
+          }
+        },
+        {
+          "type": "improved",
+          "editions": ["pro", "solo"],
+          "text": {
+            "el": "Η γωνία αλλαγής μεγέθους του αιωρούμενου παραθύρου έχει μεγαλύτερη περιοχή αφής (24 px στον υπολογιστή, 36 px σε οθόνη αφής) και μένει πάντα πάνω από το περιεχόμενο σε PDF, εικόνες και παρτιτούρες.",
+            "en": "The floating window resize corner now has a larger hit target (24 px on desktop, 36 px on touch devices) and stays reliably on top of PDF, image and score content."
+          }
+        }
+      ]
+    },
+    {
       "version": "2.9.20",
       "date": "2026-12-19",
       "title": {
