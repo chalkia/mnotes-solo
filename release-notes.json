@@ -2,6 +2,28 @@
   "_comment": "Σημειώσεις έκδοσης, ΟΡΑΤΕΣ ΣΤΟΝ ΧΡΗΣΤΗ / User-facing Release Notes. Νεότερη έκδοση πρώτη / Newest first. type: new | fix | improved",
   "releases": [
     {
+      "version": "2.9.24",
+      "date": "2026-12-19",
+      "title": {
+        "el": "Ανάλογο Μέγεθος Παρτιτούρας στην Εκτύπωση",
+        "en": "Proportional Inline Score Sizing in Print / PDF"
+      },
+      "title_solo": {
+        "el": "Ανάλογο Μέγεθος Παρτιτούρας στην Εκτύπωση",
+        "en": "Proportional Inline Score Sizing in Print / PDF"
+      },
+      "items": [
+        {
+          "type": "improved",
+          "editions": ["pro", "solo"],
+          "text": {
+            "el": "Οι inline παρτιτούρες στην εκτύπωση PDF έχουν πλέον σταθερή κλίμακα ανάλογη με το μέγεθος των γραμμάτων των στίχων. Οι σύντομες φράσεις (1–2 μέτρα) δεν τεντώνονται σε όλο το πλάτος της σελίδας και οι μεγάλες σπάνε καθαρά σε περισσότερα συστήματα με την ίδια κλίμακα.",
+            "en": "Inline scores in PDF print now use a fixed scale proportional to the lyrics font size. Short phrases (1–2 measures) no longer stretch across the full page width, and longer scores wrap cleanly into multiple systems at the same scale."
+          }
+        }
+      ]
+    },
+    {
       "version": "2.9.23",
       "date": "2026-12-19",
       "title": {

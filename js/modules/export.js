@@ -550,10 +550,63 @@ window.mNotes.ui.export = window.mNotes.ui.export || {};
             });
         }
 
-        function renderAbcToStaticSvgHtml(abcText, savedTr, songTr, songKey, capo) {
+        // 462: Υπολογισμός κλίμακας ABCJS ανάλογης με το πραγματικό μέγεθος γραμματοσειράς στίχων στο παράθυρο εκτύπωσης
+        function computePrintScoreMetrics(pagesRootEl) {
+            let lyricFontPx = 15;
+            let lyricLineHeightPx = 18;
+            let availW = 700;
+            try {
+                const winRef = (typeof printWin !== 'undefined' && printWin) ? printWin : window;
+                const sampleEl = pagesRootEl && typeof pagesRootEl.querySelector === 'function'
+                    ? (pagesRootEl.querySelector('.print-row .lyric, .print-row .lyric-only') || pagesRootEl.querySelector('.print-row'))
+                    : null;
+                if (sampleEl && winRef && typeof winRef.getComputedStyle === 'function') {
+                    const cs = winRef.getComputedStyle(sampleEl);
+                    const fs = parseFloat(cs.fontSize);
+                    if (Number.isFinite(fs) && fs >= 8 && fs <= 40) lyricFontPx = fs;
+                    const lh = parseFloat(cs.lineHeight);
+                    if (Number.isFinite(lh) && lh >= lyricFontPx * 0.9 && lh <= lyricFontPx * 2.5) {
+                        lyricLineHeightPx = lh;
+                    } else {
+                        lyricLineHeightPx = Math.round(lyricFontPx * 1.2 * 10) / 10;
+                    }
+                }
+                const pageEl = pagesRootEl && typeof pagesRootEl.querySelector === 'function'
+                    ? pagesRootEl.querySelector('.song-page')
+                    : null;
+                if (pageEl && winRef && typeof winRef.getComputedStyle === 'function') {
+                    const pcs = winRef.getComputedStyle(pageEl);
+                    const pw = pageEl.clientWidth || 0;
+                    const padL = parseFloat(pcs.paddingLeft) || 0;
+                    const padR = parseFloat(pcs.paddingRight) || 0;
+                    const inner = Math.floor(pw - padL - padR);
+                    if (inner >= 300) availW = Math.min(720, inner);
+                }
+            } catch (e) {}
+
+            // Στο ABCJS σε scale=1.0 το ύψος 5-γραμμου πενταγράμμου (4 διαστήματα × 9.3px) είναι 37.2px.
+            // Στοχεύουμε ύψος πενταγράμμου ≈ 1.3× line-height (1.55× fontSize -> 23.25px για 15px / 18px line-height).
+            const ABCJS_STAFF_HEIGHT_AT_1 = 37.2;
+            const targetStaffPx = lyricFontPx * 1.55;
+            const scale = Math.max(0.45, Math.min(1.0, Math.round((targetStaffPx / ABCJS_STAFF_HEIGHT_AT_1) * 100) / 100));
+            return { lyricFontPx, lyricLineHeightPx, availW, scale, staffWidthUnscaled: Math.floor(availW / scale) };
+        }
+
+        function countAbcMeasures(abcText) {
+            if (!abcText) return 0;
+            const musicLines = String(abcText).split(/\r?\n/).filter(l => {
+                const tr = l.trim();
+                return tr && !/^[A-Za-z]:/.test(tr) && !tr.startsWith('%');
+            });
+            const bars = musicLines.join(' ').match(/\|/g);
+            return bars ? bars.length : 0;
+        }
+
+        function renderAbcToStaticSvgHtml(abcText, savedTr, songTr, songKey, capo, metrics) {
             if (typeof ABCJS === 'undefined') {
                 throw new Error('ABCJS unavailable');
             }
+            const m = metrics || { scale: 0.63, availW: 700, staffWidthUnscaled: 1111 };
             const spec = (typeof window.buildAbcScoreRenderSpec === 'function')
                 ? window.buildAbcScoreRenderSpec({ savedVt: savedTr, songTranspose: songTr, capo: capo, songKey: songKey || '' })
                 : { totalVt: (parseInt(savedTr, 10) || 0) + (parseInt(songTr, 10) || 0), songTr: parseInt(songTr, 10) || 0, capo: Math.max(0, parseInt(capo, 10) || 0), songKey: songKey || '' };
@@ -561,23 +614,29 @@ window.mNotes.ui.export = window.mNotes.ui.export || {};
                 ? window.prepareAbcRender(abcText, spec.totalVt, spec.prepOpts || { songKey: spec.songKey, chordSemitones: spec.songTr })
                 : { text: abcText, visualTranspose: spec.totalVt };
             const renderText = prep.text;
+            const measureCount = countAbcMeasures(renderText);
+            const targetStaffW = (measureCount > 0 && measureCount <= 2)
+                ? Math.min(m.availW, Math.max(200, measureCount * 150 + 60))
+                : m.availW;
             const scratch = document.createElement('div');
-            scratch.style.cssText = 'position:fixed; left:-99999px; top:0; width:720px; visibility:hidden; pointer-events:none; background:#fff; color:#000;';
+            scratch.style.cssText = 'position:fixed; left:-99999px; top:0; width:' + m.availW + 'px; visibility:hidden; pointer-events:none; background:#fff; color:#000;';
             scratch.id = 'print-abc-scratch-' + Math.random().toString(36).slice(2);
             document.body.appendChild(scratch);
             try {
-                const renderOptions = {
-                    responsive: 'resize',
-                    oneSvgPerLine: true,
-                    paddingleft: 2,
-                    paddingright: 6,
-                    add_classes: true,
-                    staffwidth: 680
-                };
-                if (prep.visualTranspose) renderOptions.visualTranspose = prep.visualTranspose;
                 const tabOpts = (typeof window.buildAbcTablatureOptions === 'function')
                     ? window.buildAbcTablatureOptions(renderText, spec.capo || 0)
                     : null;
+                const renderOptions = {
+                    scale: m.scale,
+                    oneSvgPerLine: true,
+                    paddingleft: 2,
+                    paddingright: 6,
+                    paddingtop: 6,
+                    paddingbottom: 6,
+                    add_classes: true,
+                    staffwidth: targetStaffW
+                };
+                if (prep.visualTranspose) renderOptions.visualTranspose = prep.visualTranspose;
                 if (tabOpts) {
                     renderOptions.tablature = tabOpts;
                 }
@@ -585,13 +644,29 @@ window.mNotes.ui.export = window.mNotes.ui.export || {};
                 scratch.querySelectorAll('.abcjs-tab-staff .abcjs-clef').forEach(clef => {
                     clef.style.display = 'none';
                 });
+                // 462: Μετατροπή του CSS transform: scale() της ABCJS σε πραγματικό πλάτος/ύψος SVG
+                // ώστε να μην γίνεται διπλή σμίκρυνση με max-width: 100% και να δουλεύει σωστά η σελιδοποίηση PDF.
+                scratch.querySelectorAll('svg').forEach(svg => {
+                    const vb = (svg.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
+                    if (vb.length === 4 && vb[2] > 0 && vb[3] > 0) {
+                        svg.setAttribute('width', String(Math.round(vb[2] * m.scale * 10) / 10));
+                        svg.setAttribute('height', String(Math.round(vb[3] * m.scale * 10) / 10));
+                        svg.style.transform = '';
+                        svg.style.transformOrigin = '';
+                    }
+                    const p = svg.parentElement;
+                    if (p && p !== scratch && p.style) {
+                        p.style.width = 'auto';
+                        p.style.height = 'auto';
+                    }
+                });
                 return scratch.innerHTML;
             } finally {
                 scratch.remove();
             }
         }
 
-        function hydratePrintScores(pagesRootEl, statusEl, printBtnEl, autoPrint) {
+        function hydratePrintScores(pagesRootEl, statusEl, printBtnEl, autoPrint, cssReadyPromise) {
             if (!pagesRootEl || typeof pagesRootEl.querySelectorAll !== 'function') {
                 if (autoPrint) setTimeout(() => { try { printWin.print(); } catch (e) {} }, 500);
                 return Promise.resolve();
@@ -626,38 +701,50 @@ window.mNotes.ui.export = window.mNotes.ui.export || {};
                 });
             };
 
-            const tasks = nodes.map(el => {
-                const paper = el.querySelector('.print-inline-abc-paper');
-                if (!paper) return Promise.resolve();
-                const inlineText = el.getAttribute('data-print-abc-inline');
-                const url = el.getAttribute('data-print-abc-url') || '';
-                const savedTr = parseInt(el.getAttribute('data-print-abc-saved-tr'), 10) || 0;
-                const songTr = parseInt(el.getAttribute('data-print-abc-song-tr'), 10) || 0;
-                const capoVal = parseInt(el.getAttribute('data-print-abc-capo'), 10) || 0;
-                const songKey = el.getAttribute('data-print-abc-song-key') || '';
+            const waitCss = cssReadyPromise
+                ? withTimeout(cssReadyPromise, 1500).catch(() => {})
+                : Promise.resolve();
 
-                const loadPromise = inlineText
-                    ? Promise.resolve(inlineText)
-                    : withTimeout(fetchAbc(url), 8000);
+            return waitCss.then(() => {
+                const metrics = computePrintScoreMetrics(pagesRootEl);
+                pagesRootEl.dataset.printScoreScale = String(metrics.scale);
+                pagesRootEl.dataset.printLyricFontPx = String(metrics.lyricFontPx);
+                pagesRootEl.dataset.printLyricLineH = String(metrics.lyricLineHeightPx);
 
-                return loadPromise.then(abcText => {
-                    if (!abcText) throw new Error('Empty ABC');
-                    paper.innerHTML = renderAbcToStaticSvgHtml(abcText, savedTr, songTr, songKey, capoVal);
-                    el.dataset.printAbcLoaded = '1';
-                }).catch(err => {
-                    const isOfflineErr = err && err.code === 'OFFLINE';
-                    const msg = isOfflineErr ? unavailableOfflineLabel : unavailableLabel;
-                    console.warn('[ExportPDF] Inline ABC failed:', url || '(inline)', err && err.message || err);
-                    paper.innerHTML = `<div class="print-inline-abc-error">${escapePrintHtml(msg)}</div>`;
-                    el.dataset.printAbcLoaded = 'error';
+                const tasks = nodes.map(el => {
+                    const paper = el.querySelector('.print-inline-abc-paper');
+                    if (!paper) return Promise.resolve();
+                    const inlineText = el.getAttribute('data-print-abc-inline');
+                    const url = el.getAttribute('data-print-abc-url') || '';
+                    const savedTr = parseInt(el.getAttribute('data-print-abc-saved-tr'), 10) || 0;
+                    const songTr = parseInt(el.getAttribute('data-print-abc-song-tr'), 10) || 0;
+                    const capoVal = parseInt(el.getAttribute('data-print-abc-capo'), 10) || 0;
+                    const songKey = el.getAttribute('data-print-abc-song-key') || '';
+
+                    const loadPromise = inlineText
+                        ? Promise.resolve(inlineText)
+                        : withTimeout(fetchAbc(url), 8000);
+
+                    return loadPromise.then(abcText => {
+                        if (!abcText) throw new Error('Empty ABC');
+                        paper.innerHTML = renderAbcToStaticSvgHtml(abcText, savedTr, songTr, songKey, capoVal, metrics);
+                        el.dataset.printAbcLoaded = '1';
+                        el.dataset.printAbcScale = String(metrics.scale);
+                    }).catch(err => {
+                        const isOfflineErr = err && err.code === 'OFFLINE';
+                        const msg = isOfflineErr ? unavailableOfflineLabel : unavailableLabel;
+                        console.warn('[ExportPDF] Inline ABC failed:', url || '(inline)', err && err.message || err);
+                        paper.innerHTML = `<div class="print-inline-abc-error">${escapePrintHtml(msg)}</div>`;
+                        el.dataset.printAbcLoaded = 'error';
+                    });
                 });
-            });
 
-            return Promise.all(tasks).then(() => {
-                pagesRootEl.dataset.scoresReady = 'true';
-                if (statusEl) statusEl.style.display = 'none';
-                if (printBtnEl) printBtnEl.disabled = false;
-                if (autoPrint) setTimeout(() => { try { printWin.print(); } catch (e) {} }, 250);
+                return Promise.all(tasks).then(() => {
+                    pagesRootEl.dataset.scoresReady = 'true';
+                    if (statusEl) statusEl.style.display = 'none';
+                    if (printBtnEl) printBtnEl.disabled = false;
+                    if (autoPrint) setTimeout(() => { try { printWin.print(); } catch (e) {} }, 250);
+                });
             });
         }
 
@@ -676,12 +763,12 @@ window.mNotes.ui.export = window.mNotes.ui.export || {};
         printWin.document.write(`<style>@media print { .no-print { display: none !important; } } .print-toolbar { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 16px; background:#f4f4f6; border-bottom:1px solid #ddd; font-family:sans-serif; font-size:14px; position:sticky; top:0; z-index:10; } .print-toolbar label { display:inline-flex; align-items:center; gap:8px; cursor:pointer; font-weight:600; color:#222; } .print-toolbar-right { display:inline-flex; align-items:center; gap:10px; } .print-status { color:#555; font-style:italic; font-size:13px; } .print-toolbar button { padding:6px 14px; border-radius:6px; border:1px solid #ccc; background:#fff; cursor:pointer; font-weight:600; } .print-toolbar button:disabled { opacity:0.5; cursor:wait; }</style>`);
         printWin.document.write(`</head><body><div class="print-toolbar no-print"><label><input type="checkbox" id="printWinCapoToggle"${initialPrintMyCapo ? ' checked' : ''}><span>${capoToggleLabel}</span></label><div class="print-toolbar-right"><span id="printStatusText" class="print-status" style="display:none;"></span><button type="button" id="btnPrintNow">${printBtnLabel}</button></div></div><div id="printPagesRoot">${fullHtmlBody}</div></body></html>`);
         printWin.document.close();
-        if (typeof fetch === 'function' && typeof printWin.document.getElementById === 'function') {
-            fetch(printCssUrl).then(r => r.ok ? r.text() : '').then(cssText => {
+        const printCssReadyPromise = (typeof fetch === 'function' && typeof printWin.document.getElementById === 'function')
+            ? fetch(printCssUrl).then(r => r.ok ? r.text() : '').then(cssText => {
                 const inlineStyle = printWin.document.getElementById('printCssInline');
                 if (inlineStyle && cssText) inlineStyle.textContent = cssText;
-            }).catch(() => {});
-        }
+            }).catch(() => {})
+            : Promise.resolve();
         if (typeof printWin.document.getElementById === 'function') {
             const capoToggleEl = printWin.document.getElementById('printWinCapoToggle');
             const pagesRootEl = printWin.document.getElementById('printPagesRoot');
@@ -696,7 +783,7 @@ window.mNotes.ui.export = window.mNotes.ui.export || {};
                         try { localStorage.setItem('mnotes_pref_print_my_capo', nextVal ? 'true' : 'false'); } catch (e) {}
                     }
                     pagesRootEl.innerHTML = buildPrintPagesHtml(nextVal);
-                    hydratePrintScores(pagesRootEl, statusEl, btnPrintNow, false);
+                    hydratePrintScores(pagesRootEl, statusEl, btnPrintNow, false, printCssReadyPromise);
                 });
             }
             if (btnPrintNow) {
@@ -705,7 +792,7 @@ window.mNotes.ui.export = window.mNotes.ui.export || {};
                 });
             }
             printWin.focus();
-            hydratePrintScores(pagesRootEl, statusEl, btnPrintNow, true);
+            hydratePrintScores(pagesRootEl, statusEl, btnPrintNow, true, printCssReadyPromise);
         } else {
             printWin.focus();
             setTimeout(() => { printWin.print(); }, 500);

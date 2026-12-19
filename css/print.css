@@ -308,10 +308,12 @@ body {
 
 .print-inline-abc-paper svg {
     display: block;
-    width: 100% !important;
+    width: auto !important;
+    max-width: 100% !important;
     height: auto !important;
     filter: none !important;
     color: #000000 !important;
+    margin: 2px 0;
     break-inside: avoid;
     page-break-inside: avoid;
 }
