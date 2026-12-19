@@ -1782,6 +1782,60 @@ window.prepareAbcRender = function (abcText, semitones, opts) {
     return { text: abcText, visualTranspose: shift };
 };
 
+/**
+ * Task 461: Ενιαία συνάρτηση υπολογισμού παραμέτρων απόδοσης ABC.
+ * - Πεντάγραμμο: ΠΑΝΤΑ στον πραγματικό ήχο (att.transpose + songTranspose), ΠΟΤΕ μείον capo.
+ * - Ταμπλατούρα: ακολουθεί το capo (tabOpts.capo = capo, ετικέτα «<όργανο> capo N» όταν capo > 0).
+ */
+window.buildAbcScoreRenderSpec = function (params) {
+    const p = (params && typeof params === 'object') ? params : {};
+    const savedVt = parseInt(p.savedVt, 10) || 0;
+    const songTr = (p.songTranspose !== undefined && p.songTranspose !== null)
+        ? (parseInt(p.songTranspose, 10) || 0)
+        : ((typeof state !== 'undefined' && state) ? (parseInt(state.t, 10) || 0) : 0);
+    const capoRaw = (p.capo !== undefined && p.capo !== null)
+        ? (parseInt(p.capo, 10) || 0)
+        : ((typeof state !== 'undefined' && state) ? (parseInt(state.c, 10) || 0) : 0);
+    const capo = Math.max(0, capoRaw);
+    const totalVt = savedVt + songTr;
+    const songKey = p.songKey || '';
+    return {
+        savedVt,
+        songTr,
+        stageVt: songTr,
+        capo,
+        totalVt,
+        songKey,
+        prepOpts: { songKey, chordSemitones: songTr }
+    };
+};
+
+window.buildAbcTablatureOptions = function (renderText, capoInput) {
+    const tabInfo = (typeof window.parseMnotesTab === 'function')
+        ? window.parseMnotesTab(renderText)
+        : { enabled: false };
+    if (!tabInfo.enabled || !tabInfo.tuning) return null;
+    const capo = Math.max(0, parseInt(capoInput, 10) || 0);
+    const isBass = tabInfo.instrument === 'bass';
+    const instLabels = {
+        guitar: (typeof t === 'function' ? t('lbl_tab_inst_guitar', 'Guitar') : 'Guitar'),
+        bass: (typeof t === 'function' ? t('lbl_tab_inst_bass', 'Bass') : 'Bass'),
+        bouzouki3: (typeof t === 'function' ? t('lbl_tab_inst_bouzouki3', 'Bouzouki 3') : 'Bouzouki 3'),
+        bouzouki4: (typeof t === 'function' ? t('lbl_tab_inst_bouzouki4', 'Bouzouki 4') : 'Bouzouki 4'),
+        custom: (typeof t === 'function' ? t('lbl_tab_inst_custom', 'Custom') : 'Custom')
+    };
+    const instLabel = instLabels[tabInfo.instrument] || tabInfo.instrument || 'Guitar';
+    const opt = {
+        instrument: isBass ? 'bass' : 'guitar',
+        tuning: tabInfo.tuning
+    };
+    if (capo > 0) {
+        opt.capo = capo;
+        opt.label = `${instLabel} capo ${capo}`;
+    }
+    return [opt];
+};
+
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
         isPersonalOwnedSong: window.isPersonalOwnedSong,
@@ -1795,6 +1849,8 @@ if (typeof module !== 'undefined' && module.exports) {
         normalizeDbGroupId: window.normalizeDbGroupId,
         applyLibraryScope: window.applyLibraryScope,
         transposeAbcScore: window.transposeAbcScore,
-        prepareAbcRender: window.prepareAbcRender
+        prepareAbcRender: window.prepareAbcRender,
+        buildAbcScoreRenderSpec: window.buildAbcScoreRenderSpec,
+        buildAbcTablatureOptions: window.buildAbcTablatureOptions
     };
 }

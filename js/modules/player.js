@@ -680,6 +680,9 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
         const songTransposeForScore = (isPrint && typeof opts.songTranspose === 'number')
             ? opts.songTranspose
             : ((song && song.personal_transpose) ? (parseInt(song.personal_transpose, 10) || 0) : 0);
+        const capoForScoreTab = (isPrint && typeof opts.capo === 'number')
+            ? Math.max(0, opts.capo)
+            : 0;
         let baseKey = (song && song.key) ? song.key : "-";
         const cRx = getChordRxStr();
 
@@ -802,7 +805,7 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
                 if (isPrint) {
                     const inlineAttr = matched.content ? ` data-print-abc-inline="${escHtml(matched.content)}"` : '';
                     const safeSongKey = escHtml(baseKey !== '-' ? baseKey : '');
-                    finalHtml = `<div class="print-inline-abc" data-print-abc-url="${safeUrl}" data-print-abc-id="${safeId}" data-print-abc-title="${dispName}" data-print-abc-saved-tr="${savedTr}" data-print-abc-song-tr="${songTransposeForScore}" data-print-abc-song-key="${safeSongKey}"${inlineAttr}><div class="print-inline-abc-title">${dispName}</div><div class="print-inline-abc-paper"></div></div>`;
+                    finalHtml = `<div class="print-inline-abc" data-print-abc-url="${safeUrl}" data-print-abc-id="${safeId}" data-print-abc-title="${dispName}" data-print-abc-saved-tr="${savedTr}" data-print-abc-song-tr="${songTransposeForScore}" data-print-abc-capo="${capoForScoreTab}" data-print-abc-song-key="${safeSongKey}"${inlineAttr}><div class="print-inline-abc-title">${dispName}</div><div class="print-inline-abc-paper"></div></div>`;
                 } else {
                     const inlineAttr = matched.content ? ` data-abc-inline="${escHtml(matched.content)}"` : '';
                     finalHtml = `<div class="stage-inline-abc is-clickable" data-abc-url="${safeUrl}" data-abc-id="${safeId}" data-abc-title="${dispName}" data-abc-transpose="${savedTr}"${inlineAttr} title="${escHtml(typeof t === 'function' ? t('title_tap_maximize', 'Πάτησε για μεγιστοποίηση') : 'Πάτησε για μεγιστοποίηση')}"><div class="stage-inline-abc-title"><span class="stage-inline-abc-title-main"><i class="fas fa-music"></i> <span>${dispName}</span></span><span class="stage-inline-abc-expand" aria-hidden="true"><i class="fas fa-expand"></i></span></div><div class="stage-inline-abc-paper"></div></div>`;
@@ -1085,14 +1088,20 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
     window.clearInlineAbcCache = player.clearInlineAbcCache;
     function getStageAbcTransposeParams(el) {
         const savedVt = el ? (parseInt(el.getAttribute('data-abc-transpose'), 10) || 0) : 0;
-        const stageVt = (typeof state !== 'undefined' && state) ? ((state.t || 0) - (state.c || 0)) : 0;
         const curSong = (typeof currentSongId !== 'undefined' && currentSongId && typeof library !== 'undefined' && Array.isArray(library))
             ? library.find(x => x && x.id === currentSongId)
             : null;
+        if (typeof window.buildAbcScoreRenderSpec === 'function') {
+            return window.buildAbcScoreRenderSpec({ savedVt, songKey: curSong ? (curSong.key || '') : '' });
+        }
+        const songTr = (typeof state !== 'undefined' && state) ? (parseInt(state.t, 10) || 0) : 0;
+        const capo = Math.max(0, (typeof state !== 'undefined' && state) ? (parseInt(state.c, 10) || 0) : 0);
         return {
             savedVt,
-            stageVt,
-            totalVt: savedVt + stageVt,
+            songTr,
+            stageVt: songTr,
+            capo,
+            totalVt: savedVt + songTr,
             songKey: curSong ? (curSong.key || '') : ''
         };
     }
@@ -1101,9 +1110,9 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
         if (!paper || !document.body.contains(paper)) return;
         const tp = (typeof vtInput === 'object' && vtInput !== null)
             ? vtInput
-            : { totalVt: parseInt(vtInput, 10) || 0, stageVt: parseInt(vtInput, 10) || 0, songKey: '' };
+            : { totalVt: parseInt(vtInput, 10) || 0, stageVt: parseInt(vtInput, 10) || 0, capo: 0, songKey: '' };
         const prep = (typeof window.prepareAbcRender === 'function')
-            ? window.prepareAbcRender(abcText, tp.totalVt, { songKey: tp.songKey, chordSemitones: tp.stageVt })
+            ? window.prepareAbcRender(abcText, tp.totalVt, tp.prepOpts || { songKey: tp.songKey, chordSemitones: tp.stageVt })
             : { text: abcText, visualTranspose: tp.totalVt || 0 };
         const renderText = prep.text;
         if (typeof ABCJS === 'undefined') {
@@ -1120,14 +1129,11 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
             staffwidth: staffW
         };
         if (prep.visualTranspose) renderOptions.visualTranspose = prep.visualTranspose;
-        const tabInfo = (typeof window.parseMnotesTab === 'function')
-            ? window.parseMnotesTab(renderText)
-            : { enabled: false };
-        if (tabInfo.enabled && tabInfo.tuning) {
-            renderOptions.tablature = [{
-                instrument: (tabInfo.instrument === 'bass' ? 'bass' : 'guitar'),
-                tuning: tabInfo.tuning
-            }];
+        const tabOpts = (typeof window.buildAbcTablatureOptions === 'function')
+            ? window.buildAbcTablatureOptions(renderText, tp.capo || 0)
+            : null;
+        if (tabOpts) {
+            renderOptions.tablature = tabOpts;
         }
         ABCJS.renderAbc(paper.id, renderText, renderOptions);
         paper.dataset.renderedWidth = String(cw);

@@ -915,11 +915,12 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
             const liveAtt = curSong.attachments.find(a => a && ((mId && (String(a.asset_id || '') === String(mId) || String(a.id || '') === String(mId))) || (mUrl && a.url === mUrl)));
             if (liveAtt && liveAtt.transpose !== undefined) savedVt = parseInt(liveAtt.transpose, 10) || 0;
         }
-        const stageVt = (typeof state !== 'undefined' && state) ? ((state.t || 0) - (state.c || 0)) : 0;
-        const totalVt = savedVt + stageVt;
+        const spec = (typeof window.buildAbcScoreRenderSpec === 'function')
+            ? window.buildAbcScoreRenderSpec({ savedVt, songKey: curSong ? (curSong.key || '') : '' })
+            : { totalVt: savedVt + ((typeof state !== 'undefined' && state) ? (parseInt(state.t, 10) || 0) : 0), songTr: (typeof state !== 'undefined' && state) ? (parseInt(state.t, 10) || 0) : 0, capo: Math.max(0, (typeof state !== 'undefined' && state) ? (parseInt(state.c, 10) || 0) : 0), songKey: curSong ? (curSong.key || '') : '' };
         const prep = (typeof window.prepareAbcRender === 'function')
-            ? window.prepareAbcRender(abcText, totalVt, { songKey: curSong ? (curSong.key || '') : '', chordSemitones: stageVt })
-            : { text: abcText, visualTranspose: totalVt || 0 };
+            ? window.prepareAbcRender(abcText, spec.totalVt, spec.prepOpts || { songKey: spec.songKey, chordSemitones: spec.songTr })
+            : { text: abcText, visualTranspose: spec.totalVt || 0 };
         const renderAbcText = prep.text;
 
         if (typeof ABCJS === 'undefined') {
@@ -943,14 +944,11 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
             staffwidth: staffW
         };
         if (prep.visualTranspose) renderOptions.visualTranspose = prep.visualTranspose;
-        const tabInfo = (typeof window.parseMnotesTab === 'function')
-            ? window.parseMnotesTab(renderAbcText)
-            : { enabled: false };
-        if (tabInfo.enabled && tabInfo.tuning) {
-            renderOptions.tablature = [{
-                instrument: (tabInfo.instrument === 'bass' ? 'bass' : 'guitar'),
-                tuning: tabInfo.tuning
-            }];
+        const tabOpts = (typeof window.buildAbcTablatureOptions === 'function')
+            ? window.buildAbcTablatureOptions(renderAbcText, spec.capo || 0)
+            : null;
+        if (tabOpts) {
+            renderOptions.tablature = tabOpts;
         }
 
         // Προσωρινό render με oneSvgPerLine για ακριβή μέτρηση κάθε συστήματος & χωρισμό σε σελίδες ύψους οθόνης

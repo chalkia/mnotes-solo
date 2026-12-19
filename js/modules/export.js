@@ -318,6 +318,7 @@ window.mNotes.ui.export = window.mNotes.ui.export || {};
                     mode: 'print',
                     transposeVal: transposeVal,
                     songTranspose: personalTranspose,
+                    capo: capoPrint,
                     lyricsOnly: printLyricsOnly
                 });
                 if (typeof window.mNotes.ui.player.getMarkupDictionary === 'function') {
@@ -549,14 +550,16 @@ window.mNotes.ui.export = window.mNotes.ui.export || {};
             });
         }
 
-        function renderAbcToStaticSvgHtml(abcText, savedTr, songTr, songKey) {
+        function renderAbcToStaticSvgHtml(abcText, savedTr, songTr, songKey, capo) {
             if (typeof ABCJS === 'undefined') {
                 throw new Error('ABCJS unavailable');
             }
-            const totalVt = (parseInt(savedTr, 10) || 0) + (parseInt(songTr, 10) || 0);
+            const spec = (typeof window.buildAbcScoreRenderSpec === 'function')
+                ? window.buildAbcScoreRenderSpec({ savedVt: savedTr, songTranspose: songTr, capo: capo, songKey: songKey || '' })
+                : { totalVt: (parseInt(savedTr, 10) || 0) + (parseInt(songTr, 10) || 0), songTr: parseInt(songTr, 10) || 0, capo: Math.max(0, parseInt(capo, 10) || 0), songKey: songKey || '' };
             const prep = (typeof window.prepareAbcRender === 'function')
-                ? window.prepareAbcRender(abcText, totalVt, { songKey: songKey || '', chordSemitones: parseInt(songTr, 10) || 0 })
-                : { text: abcText, visualTranspose: totalVt };
+                ? window.prepareAbcRender(abcText, spec.totalVt, spec.prepOpts || { songKey: spec.songKey, chordSemitones: spec.songTr })
+                : { text: abcText, visualTranspose: spec.totalVt };
             const renderText = prep.text;
             const scratch = document.createElement('div');
             scratch.style.cssText = 'position:fixed; left:-99999px; top:0; width:720px; visibility:hidden; pointer-events:none; background:#fff; color:#000;';
@@ -572,14 +575,11 @@ window.mNotes.ui.export = window.mNotes.ui.export || {};
                     staffwidth: 680
                 };
                 if (prep.visualTranspose) renderOptions.visualTranspose = prep.visualTranspose;
-                const tabInfo = (typeof window.parseMnotesTab === 'function')
-                    ? window.parseMnotesTab(renderText)
-                    : { enabled: false };
-                if (tabInfo.enabled && tabInfo.tuning) {
-                    renderOptions.tablature = [{
-                        instrument: (tabInfo.instrument === 'bass' ? 'bass' : 'guitar'),
-                        tuning: tabInfo.tuning
-                    }];
+                const tabOpts = (typeof window.buildAbcTablatureOptions === 'function')
+                    ? window.buildAbcTablatureOptions(renderText, spec.capo || 0)
+                    : null;
+                if (tabOpts) {
+                    renderOptions.tablature = tabOpts;
                 }
                 ABCJS.renderAbc(scratch.id, renderText, renderOptions);
                 scratch.querySelectorAll('.abcjs-tab-staff .abcjs-clef').forEach(clef => {
@@ -633,6 +633,7 @@ window.mNotes.ui.export = window.mNotes.ui.export || {};
                 const url = el.getAttribute('data-print-abc-url') || '';
                 const savedTr = parseInt(el.getAttribute('data-print-abc-saved-tr'), 10) || 0;
                 const songTr = parseInt(el.getAttribute('data-print-abc-song-tr'), 10) || 0;
+                const capoVal = parseInt(el.getAttribute('data-print-abc-capo'), 10) || 0;
                 const songKey = el.getAttribute('data-print-abc-song-key') || '';
 
                 const loadPromise = inlineText
@@ -641,7 +642,7 @@ window.mNotes.ui.export = window.mNotes.ui.export || {};
 
                 return loadPromise.then(abcText => {
                     if (!abcText) throw new Error('Empty ABC');
-                    paper.innerHTML = renderAbcToStaticSvgHtml(abcText, savedTr, songTr, songKey);
+                    paper.innerHTML = renderAbcToStaticSvgHtml(abcText, savedTr, songTr, songKey, capoVal);
                     el.dataset.printAbcLoaded = '1';
                 }).catch(err => {
                     const isOfflineErr = err && err.code === 'OFFLINE';

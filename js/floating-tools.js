@@ -1103,11 +1103,12 @@ const FloatingTools = {
             const liveAtt = curSong.attachments.find(a => a && ((mId && (String(a.asset_id || '') === String(mId) || String(a.id || '') === String(mId))) || (inst.url && a.url === inst.url)));
             if (liveAtt && liveAtt.transpose !== undefined) savedVt = parseInt(liveAtt.transpose, 10) || 0;
         }
-        const stageVt = (typeof state !== 'undefined' && state) ? ((state.t || 0) - (state.c || 0)) : 0;
-        const totalVt = savedVt + stageVt;
+        const spec = (typeof window.buildAbcScoreRenderSpec === 'function')
+            ? window.buildAbcScoreRenderSpec({ savedVt, songKey: curSong ? (curSong.key || '') : '' })
+            : { totalVt: savedVt + ((typeof state !== 'undefined' && state) ? (parseInt(state.t, 10) || 0) : 0), songTr: (typeof state !== 'undefined' && state) ? (parseInt(state.t, 10) || 0) : 0, capo: Math.max(0, (typeof state !== 'undefined' && state) ? (parseInt(state.c, 10) || 0) : 0), songKey: curSong ? (curSong.key || '') : '' };
         const prep = (typeof window.prepareAbcRender === 'function')
-            ? window.prepareAbcRender(inst.abcSource, totalVt, { songKey: curSong ? (curSong.key || '') : '', chordSemitones: stageVt })
-            : { text: inst.abcSource, visualTranspose: totalVt || 0 };
+            ? window.prepareAbcRender(inst.abcSource, spec.totalVt, spec.prepOpts || { songKey: spec.songKey, chordSemitones: spec.songTr })
+            : { text: inst.abcSource, visualTranspose: spec.totalVt || 0 };
         const renderAbcText = prep.text;
 
         if (typeof ABCJS === 'undefined') {
@@ -1128,14 +1129,11 @@ const FloatingTools = {
         };
         if (prep.visualTranspose) renderOptions.visualTranspose = prep.visualTranspose;
 
-        const tabInfo = (typeof window.parseMnotesTab === 'function')
-            ? window.parseMnotesTab(renderAbcText)
-            : { enabled: false };
-        if (tabInfo.enabled && tabInfo.tuning) {
-            renderOptions.tablature = [{
-                instrument: (tabInfo.instrument === 'bass' ? 'bass' : 'guitar'),
-                tuning: tabInfo.tuning
-            }];
+        const tabOpts = (typeof window.buildAbcTablatureOptions === 'function')
+            ? window.buildAbcTablatureOptions(renderAbcText, spec.capo || 0)
+            : null;
+        if (tabOpts) {
+            renderOptions.tablature = tabOpts;
         }
 
         const targetContainer = pagesEl || paper;

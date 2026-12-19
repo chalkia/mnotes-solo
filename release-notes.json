@@ -2,6 +2,36 @@
   "_comment": "Σημειώσεις έκδοσης, ΟΡΑΤΕΣ ΣΤΟΝ ΧΡΗΣΤΗ / User-facing Release Notes. Νεότερη έκδοση πρώτη / Newest first. type: new | fix | improved",
   "releases": [
     {
+      "version": "2.9.23",
+      "date": "2026-12-19",
+      "title": {
+        "el": "Η Ταμπλατούρα Ακολουθεί το Capo — Πεντάγραμμο στον Πραγματικό Ήχο",
+        "en": "Tablature Follows Capo — Staff Always at Sounding Pitch"
+      },
+      "title_solo": {
+        "el": "Η Ταμπλατούρα Ακολουθεί το Capo — Πεντάγραμμο στον Πραγματικό Ήχο",
+        "en": "Tablature Follows Capo — Staff Always at Sounding Pitch"
+      },
+      "items": [
+        {
+          "type": "improved",
+          "editions": ["pro", "solo"],
+          "text": {
+            "el": "Το πεντάγραμμο δείχνει πλέον πάντα τον πραγματικό ήχο (χωρίς να κατεβαίνει από το capo), ενώ οι συγχορδίες των στίχων και τα τάστα της ταμπλατούρας ακολουθούν το capo — με ένδειξη όπως «Κιθάρα capo 3».",
+            "en": "The musical staff now always shows sounding pitch (never shifted down by capo), while lyric chords and tablature frets follow the capo — showing a clear label such as 'Guitar capo 3'."
+          }
+        },
+        {
+          "type": "improved",
+          "editions": ["pro", "solo"],
+          "text": {
+            "el": "Ίδια συμπεριφορά παντού: inline παρτιτούρα, αιωρούμενο παράθυρο, μεγιστοποίηση και εκτύπωση PDF (όπου ο διακόπτης capo αλλάζει συγχορδίες και ταμπλατούρα, όχι το πεντάγραμμο).",
+            "en": "Consistent behavior everywhere: inline scores, floating window, fullscreen view, and PDF print (where the capo toggle updates chords and tablature while keeping the staff at sounding pitch)."
+          }
+        }
+      ]
+    },
+    {
       "version": "2.9.22",
       "date": "2026-12-19",
       "title": {
