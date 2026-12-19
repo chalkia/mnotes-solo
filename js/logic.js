@@ -4162,10 +4162,11 @@ async function transferSong(targetContext, action, opts = {}) {
                 // 🧬 ΕΛΕΓΧΟΣ ΤΑΥΤΟΤΗΤΑΣ ΣΕ 2 ΕΠΙΠΕΔΑ (SUPABASE = πηγή αλήθειας)
                 // ════════════════════════════════════════════════════════
 
-                // Επίπεδο 1: DNA chain — ακριβής αντιστοίχιση μέσω parent_id ή id
+                // Επίπεδο 1: DNA chain — ακριβής αντιστοίχιση μέσω parent_id ή id (465: εξαιρούνται τα σβησμένα)
                 let dnaQuery = supabaseClient
                     .from('songs')
-                    .select('id, parent_id, title, artist');
+                    .select('id, parent_id, title, artist')
+                    .or('is_deleted.is.null,is_deleted.eq.false');
                 dnaQuery = (typeof window.applyLibraryScope === 'function')
                     ? window.applyLibraryScope(dnaQuery, dbTargetContext, currentUser.id)
                     : (dbTargetContext === null ? dnaQuery.is('group_id', null).eq('user_id', currentUser.id) : dnaQuery.eq('group_id', dbTargetContext));
@@ -4176,11 +4177,12 @@ async function transferSong(targetContext, action, opts = {}) {
 
                 let existingInTarget = (existingByDNA && existingByDNA.length > 0) ? existingByDNA[0] : null;
 
-                // Επίπεδο 2: Fallback — ίδιος τίτλος + καλλιτέχνης (για παλιά records χωρίς parent_id)
+                // Επίπεδο 2: Fallback — ίδιος τίτλος + καλλιτέχνης (465: εξαιρούνται τα σβησμένα, χωρίς fallback μόνο στον τίτλο)
                 if (!existingInTarget && sourceSong.title) {
                     let titleQuery = supabaseClient
                         .from('songs')
-                        .select('id, parent_id, title, artist');
+                        .select('id, parent_id, title, artist')
+                        .or('is_deleted.is.null,is_deleted.eq.false');
                     titleQuery = (typeof window.applyLibraryScope === 'function')
                         ? window.applyLibraryScope(titleQuery, dbTargetContext, currentUser.id)
                         : (dbTargetContext === null ? titleQuery.is('group_id', null).eq('user_id', currentUser.id) : titleQuery.eq('group_id', dbTargetContext));
@@ -4190,11 +4192,10 @@ async function transferSong(targetContext, action, opts = {}) {
                     if (titleErr) throw titleErr;
 
                     if (existingByTitle && existingByTitle.length > 0) {
+                        const srcArtist = (sourceSong.artist || '').trim().toLowerCase();
                         const titleMatch = existingByTitle.find(s =>
-                            (!sourceSong.artist && !s.artist) ||
-                            (sourceSong.artist && s.artist &&
-                             s.artist.trim().toLowerCase() === sourceSong.artist.trim().toLowerCase())
-                        ) || existingByTitle[0];
+                            (s.artist || '').trim().toLowerCase() === srcArtist
+                        ) || null;
                         existingInTarget = titleMatch;
                     }
                 }

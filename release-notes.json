@@ -2,6 +2,36 @@
   "_comment": "Σημειώσεις έκδοσης, ΟΡΑΤΕΣ ΣΤΟΝ ΧΡΗΣΤΗ / User-facing Release Notes. Νεότερη έκδοση πρώτη / Newest first. type: new | fix | improved",
   "releases": [
     {
+      "version": "2.9.26",
+      "date": "2026-12-19",
+      "title": {
+        "el": "Σωστή Μεταφορά Τραγουδιού στη Μπάντα",
+        "en": "Accurate Band Song Transfer Check"
+      },
+      "title_solo": {
+        "el": "Βελτιώσεις & Σταθερότητα",
+        "en": "Improvements & Stability"
+      },
+      "items": [
+        {
+          "type": "fix",
+          "editions": ["pro"],
+          "text": {
+            "el": "Όταν στέλνετε στη μπάντα ένα τραγούδι που είχε διαγραφεί παλαιότερα, δεν εμφανίζεται πλέον μήνυμα «υπάρχει ήδη» — προστίθεται κανονικά ως νέο τραγούδι χωρίς να αγγίζεται το διαγραμμένο.",
+            "en": "Sending a previously deleted song back to a band no longer triggers an 'already exists' warning — it is added cleanly as a new song without touching the deleted record."
+          }
+        },
+        {
+          "type": "fix",
+          "editions": ["pro"],
+          "text": {
+            "el": "Ο έλεγχος σύγκρουσης κατά τη μεταφορά ελέγχει πλέον ταυτόχρονα τίτλο και καλλιτέχνη (όχι μόνο τίτλο).",
+            "en": "Conflict detection during band transfer now matches both title and artist (never title alone)."
+          }
+        }
+      ]
+    },
+    {
       "version": "2.9.25",
       "date": "2026-12-19",
       "title": {
