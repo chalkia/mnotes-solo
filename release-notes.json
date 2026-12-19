@@ -2,6 +2,36 @@
   "_comment": "Σημειώσεις έκδοσης, ΟΡΑΤΕΣ ΣΤΟΝ ΧΡΗΣΤΗ / User-facing Release Notes. Νεότερη έκδοση πρώτη / Newest first. type: new | fix | improved",
   "releases": [
     {
+      "version": "2.9.19",
+      "date": "2026-12-19",
+      "title": {
+        "el": "Ασφαλή Προσωπικά Αρχεία Χωρίς Internet",
+        "en": "Safe Personal Files Offline"
+      },
+      "title_solo": {
+        "el": "Σταθερότητα & Βελτιώσεις Δοκιμών",
+        "en": "Stability & Test Improvements"
+      },
+      "items": [
+        {
+          "type": "fix",
+          "editions": ["pro"],
+          "text": {
+            "el": "Όταν είσαι χωρίς internet σε τραγούδι μπάντας, τα προσωπικά αρχεία και οι ηχογραφήσεις μένουν αυστηρά προσωπικά και συγχρονίζονται χωρίς να αντικαθιστούν παλιές λίστες ή αρχεία άλλων μελών.",
+            "en": "When offline on a band song, private attachments and recordings stay strictly personal and sync by appending without overwriting existing lists or other members' files."
+          }
+        },
+        {
+          "type": "improved",
+          "editions": ["pro"],
+          "text": {
+            "el": "Αν προσπαθήσεις να ανεβάσεις νέο αρχείο χωρίς internet, εμφανίζεται αμέσως καθαρό μήνυμα ότι χρειάζεται σύνδεση, χωρίς να μένουν ελλιπείς εγγραφές στην ουρά.",
+            "en": "Attempting to upload a new file while offline now immediately displays a clear message that an internet connection is required, without queuing incomplete entries."
+          }
+        }
+      ]
+    },
+    {
       "version": "2.9.18",
       "date": "2026-12-19",
       "title": {

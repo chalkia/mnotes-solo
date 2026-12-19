@@ -578,6 +578,9 @@
      */
     async function uploadAsset(file, options) {
         const opts = options || {};
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+            failWith('OFFLINE', tr('upload_err_offline', 'Χρειάζεται σύνδεση για ανέβασμα αρχείου.'), opts);
+        }
         const client = getClient(opts);
         const userId = await resolveUserId(opts, client);
         if (!userId) {

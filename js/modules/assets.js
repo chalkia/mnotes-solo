@@ -686,6 +686,9 @@ window.mNotes.ui.assets = window.mNotes.ui.assets || {};
                      targetSong.recordings = targetSong.recordings.filter(r => r && r.id !== newAssetObj.id);
                      return recSaveRes;
                  }
+                 if (recSaveRes && recSaveRes.isGlobal === false) {
+                     newAssetObj.origin = 'private';
+                 }
             } else {
                  if(typeof saveSong === 'function') saveSong(targetSong);
             }

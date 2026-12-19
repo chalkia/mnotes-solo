@@ -940,7 +940,8 @@ window.applyOverridesToSongs = function (songs, serverOverrides, opts) {
         }
     }
 
-    // Εφαρμογή εκκρεμών SAVE_TUNING / SAVE_OVERRIDE από τη sync queue ώστε οι τοπικές αλλαγές να μην σβηστούν offline
+    // Εφαρμογή εκκρεμών SAVE_TUNING / SAVE_OVERRIDE / APPEND_OVERRIDE_ITEM από τη sync queue ώστε οι τοπικές αλλαγές να μην σβηστούν offline
+    const pendingOverrideAppends = new Map();
     try {
         const q = JSON.parse(localStorage.getItem('mnotes_sync_queue') || '[]');
         if (Array.isArray(q)) {
@@ -949,6 +950,14 @@ window.applyOverridesToSongs = function (songs, serverOverrides, opts) {
                 if (item.type === 'SAVE_TUNING' || item.type === 'SAVE_OVERRIDE') {
                     const prev = ovMap.get(item.data.song_id) || { song_id: item.data.song_id };
                     ovMap.set(item.data.song_id, { ...prev, ...item.data });
+                } else if (item.type === 'APPEND_OVERRIDE_ITEM' && item.data.field && item.data.item) {
+                    const sid = item.data.song_id;
+                    const entry = pendingOverrideAppends.get(sid) || {};
+                    const field = item.data.field;
+                    const arr = Array.isArray(entry[field]) ? entry[field] : [];
+                    const it = { ...item.data.item, origin: 'private' };
+                    entry[field] = appendArrayItemUnique(arr, it).list;
+                    pendingOverrideAppends.set(sid, entry);
                 }
             }
         }
@@ -979,6 +988,16 @@ window.applyOverridesToSongs = function (songs, serverOverrides, opts) {
             song.personal_transpose = 0;
             song.personal_capo = 0;
             if (!song.personal_notes) song.has_override = false;
+        }
+        const pend = pendingOverrideAppends.get(song.id);
+        if (pend) {
+            ['recordings', 'attachments', 'rhythms'].forEach(f => {
+                if (Array.isArray(pend[f]) && pend[f].length > 0) {
+                    const base = Array.isArray(song[f]) ? song[f].slice() : [];
+                    song[f] = pend[f].reduce((acc, el) => appendArrayItemUnique(acc, el).list, base);
+                }
+            });
+            song.has_override = true;
         }
         return song;
     });
@@ -2557,24 +2576,58 @@ async function appendJsonbItem(scope, field, item) {
     }
 }
 
+function appendArrayItemUnique(arr, item) {
+    const list = Array.isArray(arr) ? arr.slice() : [];
+    if (!item || typeof item !== 'object') return { list, added: false };
+    const hasId = item.id !== undefined && item.id !== null && String(item.id) !== '';
+    if (hasId && list.some(x => x && x.id !== undefined && x.id !== null && String(x.id) === String(item.id))) {
+        return { list, added: false };
+    }
+    list.push(item);
+    return { list, added: true };
+}
+window.appendArrayItemUnique = appendArrayItemUnique;
+
 async function appendJsonbFallback(isGlobal, field, item) {
-    // 🛡️ OFFLINE: καμία κλήση δικτύου. Η αλλαγή μπαίνει στην ουρά και
-    // ανεβαίνει μόλις επανέλθει η σύνδεση (processSyncQueue).
+    // 🛡️ OFFLINE (447): καμία κλήση δικτύου & κανένα SAVE_SONG ολόκληρου τραγουδιού.
+    // Προσθήκη με APPEND_OVERRIDE_ITEM (!isGlobal) ή APPEND_SONG_ITEM (isGlobal).
     if (!navigator.onLine) {
         const s = library.find(x => x.id === currentSongId);
-        if (s) {
-            if (!Array.isArray(s[field])) s[field] = [];
-            s[field].push(item);
-            if (typeof saveToLocalStorage === 'function') saveToLocalStorage(s);
-            if (typeof addToSyncQueue === 'function' && typeof window.sanitizeForDatabase === 'function') {
-                addToSyncQueue('SAVE_SONG', window.sanitizeForDatabase(
-                    s, currentUser.id, (currentGroupId === 'personal' ? null : currentGroupId)));
+        const dbGroupId = (typeof window.normalizeDbGroupId === 'function')
+            ? window.normalizeDbGroupId(currentGroupId)
+            : (currentGroupId === 'personal' ? null : currentGroupId);
+
+        if (isGlobal || currentGroupId === 'personal') {
+            if (s) {
+                s[field] = appendArrayItemUnique(s[field], item).list;
+                if (typeof saveToLocalStorage === 'function') saveToLocalStorage(s);
+            }
+            if (typeof addToSyncQueue === 'function') {
+                addToSyncQueue('APPEND_SONG_ITEM', {
+                    song_id: currentSongId,
+                    field,
+                    item
+                });
+            }
+        } else {
+            const privateItem = Object.assign({}, item, { origin: 'private' });
+            if (typeof addToSyncQueue === 'function') {
+                addToSyncQueue('APPEND_OVERRIDE_ITEM', {
+                    song_id: currentSongId,
+                    group_id: dbGroupId,
+                    field,
+                    item: privateItem
+                });
+            }
+            if (s) {
+                s[field] = appendArrayItemUnique(s[field], privateItem).list;
+                s.has_override = true;
             }
         }
         if (typeof showToast === 'function') {
             showToast(t('msg_err_offline', "Είσαι εκτός σύνδεσης. Η αλλαγή αποθηκεύτηκε τοπικά και θα συγχρονιστεί μόλις συνδεθείς."), "info");
         }
-        return { ok: true, offline: true };
+        return { ok: true, offline: true, isGlobal: !!(isGlobal || currentGroupId === 'personal') };
     }
 
     if (isGlobal) {
@@ -2637,9 +2690,10 @@ async function addRecordingToCurrentSong(newRec) {
         saveToGlobal = (choice === 'public');
     }
 
-    const rpcOk = await appendJsonbItem(saveToGlobal ? 'song' : 'override', 'recordings', newRec);
+    const itemToSave = saveToGlobal ? newRec : Object.assign({}, newRec, { origin: 'private' });
+    const rpcOk = await appendJsonbItem(saveToGlobal ? 'song' : 'override', 'recordings', itemToSave);
     if (!rpcOk) {
-        const fbRes = await appendJsonbFallback(saveToGlobal, 'recordings', newRec);
+        const fbRes = await appendJsonbFallback(saveToGlobal, 'recordings', itemToSave);
         if (fbRes && fbRes.ok === false) {
             const errMsg = fbRes.error?.message || String(fbRes.error || 'Save error');
             if (window.mDialog?.alert) await window.mDialog.alert({ tone: 'error', message: t('msg_rec_db_save_err', 'Αποτυχία σύνδεσης της ηχογράφησης στο τραγούδι: {err}').replace('{err}', errMsg) });
@@ -2650,10 +2704,9 @@ async function addRecordingToCurrentSong(newRec) {
 
     const s = library.find(x => x.id === currentSongId);
     if (s) {
-        if (!s.recordings) s.recordings = [];
-        if (!s.recordings.find(r => r.id === newRec.id)) s.recordings.push(newRec);
+        s.recordings = appendArrayItemUnique(s.recordings, itemToSave).list;
     }
-    return { ok: true };
+    return { ok: true, isGlobal: saveToGlobal };
 }
 
 async function addAttachmentToCurrentSong(newDoc) {
@@ -2668,9 +2721,10 @@ async function addAttachmentToCurrentSong(newDoc) {
         saveToGlobal = (choice === 'public');
     }
 
-    const rpcOk = await appendJsonbItem(saveToGlobal ? 'song' : 'override', 'attachments', newDoc);
+    const itemToSave = saveToGlobal ? newDoc : Object.assign({}, newDoc, { origin: 'private' });
+    const rpcOk = await appendJsonbItem(saveToGlobal ? 'song' : 'override', 'attachments', itemToSave);
     if (!rpcOk) {
-        const fbRes = await appendJsonbFallback(saveToGlobal, 'attachments', newDoc);
+        const fbRes = await appendJsonbFallback(saveToGlobal, 'attachments', itemToSave);
         if (fbRes && fbRes.ok === false) {
             const errMsg = fbRes.error?.message || String(fbRes.error || 'Save error');
             if (typeof showToast === 'function') showToast(t('msg_err_central_save', 'Σφάλμα κεντρικής αποθήκευσης: ') + errMsg, 'error');
@@ -2680,10 +2734,9 @@ async function addAttachmentToCurrentSong(newDoc) {
 
     const s = library.find(x => x.id === currentSongId);
     if (s) {
-        if (!s.attachments) s.attachments = [];
-        if (!s.attachments.find(a => a.id === newDoc.id)) s.attachments.push(newDoc);
+        s.attachments = appendArrayItemUnique(s.attachments, itemToSave).list;
     }
-    return { ok: true };
+    return { ok: true, isGlobal: saveToGlobal };
 }
 
 async function saveAsOverride(songData) {
@@ -3797,6 +3850,18 @@ function addToSyncQueue(type, data) {
             return;
         }
     }
+    if ((type === 'APPEND_OVERRIDE_ITEM' || type === 'APPEND_SONG_ITEM') && data && data.song_id && data.field && data.item) {
+        const itemId = data.item.id;
+        const hasId = itemId !== undefined && itemId !== null && String(itemId) !== '';
+        if (hasId && queue.some(it =>
+            it && it.type === type && it.data &&
+            String(it.data.song_id) === String(data.song_id) &&
+            String(it.data.field) === String(data.field) &&
+            it.data.item && String(it.data.item.id) === String(itemId)
+        )) {
+            return;
+        }
+    }
     queue.push({ type, data, timestamp: Date.now() });
     safeSetLocal('mnotes_sync_queue', JSON.stringify(queue));
     updateOfflineState();
@@ -3880,6 +3945,48 @@ async function processSyncQueue() {
                     .from('personal_overrides')
                     .upsert(item.data, { onConflict: 'user_id,song_id' });
                 if (overrideErr) throw overrideErr;
+            } else if (item.type === 'APPEND_OVERRIDE_ITEM') {
+                const d = item.data || {};
+                if (!d.song_id || !d.field || !d.item) continue;
+                const { data: existing, error: selErr } = await supabaseClient
+                    .from('personal_overrides')
+                    .select('id, ' + d.field)
+                    .eq('user_id', currentUser.id)
+                    .eq('song_id', d.song_id)
+                    .maybeSingle();
+                if (selErr) throw selErr;
+                const { list, added } = appendArrayItemUnique(existing && existing[d.field], d.item);
+                if (added) {
+                    const payload = {
+                        user_id: currentUser.id,
+                        song_id: d.song_id,
+                        group_id: d.group_id ?? null
+                    };
+                    payload[d.field] = list;
+                    const { error: upsErr } = await supabaseClient
+                        .from('personal_overrides')
+                        .upsert(payload, { onConflict: 'user_id,song_id' });
+                    if (upsErr) throw upsErr;
+                }
+            } else if (item.type === 'APPEND_SONG_ITEM') {
+                const d = item.data || {};
+                if (!d.song_id || !d.field || !d.item) continue;
+                const { data: existing, error: selErr } = await supabaseClient
+                    .from('songs')
+                    .select(d.field)
+                    .eq('id', d.song_id)
+                    .single();
+                if (selErr) throw selErr;
+                const { list, added } = appendArrayItemUnique(existing && existing[d.field], d.item);
+                if (added) {
+                    const payload = { updated_at: new Date().toISOString() };
+                    payload[d.field] = list;
+                    const { error: updErr } = await supabaseClient
+                        .from('songs')
+                        .update(payload)
+                        .eq('id', d.song_id);
+                    if (updErr) throw updErr;
+                }
             } else if (item.type === 'SAVE_PREFERENCES') {
                 if (!isProAccountPrefsEnabled() && (item.data && item.data.appPatch)) {
                     continue;
