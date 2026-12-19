@@ -1954,21 +1954,53 @@ async function loadContextData(options = {}) {
 
                         }
                     }
+                    const activeBandName = (typeof currentGroupName !== 'undefined' && currentGroupName)
+                        ? String(currentGroupName).trim()
+                        : ((typeof myGroups !== 'undefined' && Array.isArray(myGroups))
+                            ? ((myGroups.find(g => g && g.id === currentGroupId) || {}).name || '')
+                            : '');
                     if (eligibleDeleted.length > 3) {
-                        const keepSet = await showBulkDeletedBandSongsDialog(eligibleDeleted);
-                        for (const cloudSong of eligibleDeleted) {
-                            markSeenDeletedMaster(cloudSong.id);
-                            if (keepSet.has(String(cloudSong.id))) {
-                                const personalCopy = buildDeletedMasterPersonalCopy(cloudSong, currentUser.id);
-                                myPersonalData.push(personalCopy);
-                                personalDataChanged = true;
-                                await supabaseClient.from('songs').insert([window.sanitizeForDatabase(personalCopy, currentUser.id, null)]);
+                        const bulkRes = await showBulkDeletedBandSongsDialog(eligibleDeleted, activeBandName);
+                        const action = (bulkRes && bulkRes.action) ? bulkRes.action : 'later';
+                        const keepSet = (bulkRes && bulkRes.keepIds instanceof Set) ? bulkRes.keepIds : new Set();
+                        // 463: ✕ / Esc = «Αργότερα» -> δεν σημειώνουμε «το είδα» για κανένα
+                        if (action !== 'later') {
+                            let savedCount = 0;
+                            const failedTitles = [];
+                            for (const cloudSong of eligibleDeleted) {
+                                if (action === 'keep' && keepSet.has(String(cloudSong.id))) {
+                                    try {
+                                        const personalCopy = buildDeletedMasterPersonalCopy(cloudSong, currentUser.id);
+                                        const { error: insErr } = await supabaseClient.from('songs').insert([window.sanitizeForDatabase(personalCopy, currentUser.id, null)]);
+                                        if (insErr) throw insErr;
+                                        myPersonalData.push(personalCopy);
+                                        personalDataChanged = true;
+                                        savedCount++;
+                                        markSeenDeletedMaster(cloudSong.id);
+                                    } catch (copyErr) {
+                                        console.warn('[BulkDelete] Copy failed for:', cloudSong.title, copyErr);
+                                        failedTitles.push(cloudSong.title || t('lbl_untitled', 'Untitled'));
+                                        // 463: Όσα απέτυχαν ΔΕΝ σημειώνονται «το είδα» (ξαναρωτά)
+                                    }
+                                } else {
+                                    markSeenDeletedMaster(cloudSong.id);
+                                }
+                            }
+                            if (savedCount > 0 && typeof showToast === 'function') {
+                                const okMsg = savedCount === 1
+                                    ? t('msg_bulk_copies_saved_one', 'Κρατήθηκε 1 αντίγραφο στα Προσωπικά.')
+                                    : t('msg_bulk_copies_saved', 'Κρατήθηκαν {n} αντίγραφα στα Προσωπικά.').replace('{n}', String(savedCount));
+                                showToast(okMsg, 'success');
+                            }
+                            if (failedTitles.length > 0 && typeof showToast === 'function') {
+                                showToast(t('msg_bulk_copies_failed', 'Αποτυχία αποθήκευσης αντιγράφου για: {titles}').replace('{titles}', failedTitles.join(', ')), 'error');
                             }
                         }
                     } else {
                         for (const cloudSong of eligibleDeleted) {
                             markSeenDeletedMaster(cloudSong.id);
                             const songLabel = formatBandSongLabel(cloudSong);
+                            const bandDisp = activeBandName || t('lbl_band', 'μπάντα');
                             const targetTitle = normTitleArtist(cloudSong.title);
                             const targetArtist = normTitleArtist(cloudSong.artist);
                             let existingClone = myPersonalData.find(s => s && !s.is_deleted && s.parent_id === cloudSong.id);
@@ -1981,7 +2013,9 @@ async function loadContextData(options = {}) {
                                 : null;
 
                             if (existingClone) {
-                                const msgClone = t('msg_master_deleted_clone', `📢 Η μπάντα διέγραψε το {song}.\nΈχεις ήδη έναν Κλώνο στα Προσωπικά σου.\nΘέλεις να τον ενημερώσεις με την τελευταία έκδοση;`).replace('{song}', songLabel);
+                                const msgClone = t('msg_master_deleted_clone', `Η μπάντα «{band}» διέγραψε το {song}. Δεν υπάρχει πια στην μπάντα.\nΈχεις ήδη έναν Κλώνο στα Προσωπικά σου.\nΘέλεις να τον ενημερώσεις με την τελευταία έκδοση;`)
+                                    .replace('{band}', bandDisp)
+                                    .replace('{song}', songLabel);
                                 if (await mConfirm(msgClone)) {
                                     existingClone.title = cloudSong.title;
                                     existingClone.artist = cloudSong.artist || '';
@@ -1995,11 +2029,13 @@ async function loadContextData(options = {}) {
                                     await supabaseClient.from('songs').upsert(window.sanitizeForDatabase(existingClone, currentUser.id, null));
                                 }
                             } else if (existingIndependent) {
-                                const msgIndep = t('msg_master_deleted_indep', `📢 Η μπάντα διέγραψε το {song}.\nΒρέθηκε ίδιο στα Προσωπικά. Τι θέλεις να κάνεις;`).replace('{song}', songLabel);
+                                const msgIndep = t('msg_master_deleted_indep', `Η μπάντα «{band}» διέγραψε το {song}. Δεν υπάρχει πια στην μπάντα.\nΒρέθηκε ίδιο στα Προσωπικά. Τι θέλεις να κάνεις;`)
+                                    .replace('{band}', bandDisp)
+                                    .replace('{song}', songLabel);
                                 let indepChoice = null;
                                 if (window.mDialog && typeof window.mDialog.choice === 'function') {
                                     indepChoice = await window.mDialog.choice({
-                                        title: t('dlg_master_deleted_title', 'Διαγραφή τραγουδιού μπάντας'),
+                                        title: t('dlg_master_deleted_title', 'Διαγραμμένα τραγούδια μπάντας'),
                                         message: msgIndep,
                                         tone: 'warning',
                                         cancelText: t('btn_deleted_leave_it', 'Άφησέ το'),
@@ -2032,7 +2068,9 @@ async function loadContextData(options = {}) {
                                     await supabaseClient.from('songs').insert([window.sanitizeForDatabase(personalCopy, currentUser.id, null)]);
                                 }
                             } else {
-                                const msgKeep = t('msg_master_deleted_keep', `📢 Η μπάντα διέγραψε το {song}. Θέλεις να κρατήσεις ένα προσωπικό αντίγραφο;`).replace('{song}', songLabel);
+                                const msgKeep = t('msg_master_deleted_keep', `Η μπάντα «{band}» διέγραψε το {song}. Δεν υπάρχει πια στην μπάντα. Θέλεις να κρατήσεις αντίγραφο στα Προσωπικά σου;`)
+                                    .replace('{band}', bandDisp)
+                                    .replace('{song}', songLabel);
                                 if (await mConfirm(msgKeep)) {
                                     const personalCopy = buildDeletedMasterPersonalCopy(cloudSong, currentUser.id);
                                     myPersonalData.push(personalCopy);
@@ -4733,46 +4771,151 @@ async function persistSeenDeletedBandSongs(newIdsMap) {
 }
 window.persistSeenDeletedBandSongs = persistSeenDeletedBandSongs;
 
-function showBulkDeletedBandSongsDialog(songs) {
+function formatShortDayMonth(isoStr) {
+    if (!isoStr) return '';
+    const d = new Date(isoStr);
+    if (!Number.isFinite(d.getTime())) return '';
+    const dd = String(d.getDate()).padStart(2, '0');
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    return `${dd}/${mm}`;
+}
+
+function showBulkDeletedBandSongsDialog(songs, bandName) {
     return new Promise((resolve) => {
+        const sorted = Array.isArray(songs)
+            ? songs.slice().sort((a, b) => new Date((b && b.updated_at) || 0).getTime() - new Date((a && a.updated_at) || 0).getTime())
+            : [];
         const overlay = document.createElement('div');
         overlay.id = 'bulkDeletedMastersModal';
-        overlay.className = 'modal-overlay';
-        overlay.style.cssText = 'position:fixed; inset:0; background:rgba(0,0,0,0.75); display:flex; align-items:center; justify-content:center; z-index:4500; padding:16px;';
+        overlay.className = 'mdialog-overlay modal-overlay';
         const esc = (s) => (window.mNotes?.ui?.utils?.escapeHtml ? window.mNotes.ui.utils.escapeHtml(s) : String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'));
-        const rowsHtml = songs.map((cs, i) => `
-            <label style="display:flex; align-items:center; gap:10px; padding:8px 10px; border:1px solid var(--border-color); border-radius:8px; cursor:pointer; background:var(--bg-body);">
-                <input type="checkbox" class="bulk-del-chk" data-idx="${i}" checked style="width:18px; height:18px;">
-                <span style="flex:1; color:var(--text-main); font-size:0.95rem;">${esc(formatBandSongLabel(cs))}</span>
-            </label>
-        `).join('');
+        const total = sorted.length;
+        const cleanBand = String(bandName || '').trim();
+        const titleText = `${t('dlg_bulk_deleted_title', 'Διαγραμμένα τραγούδια μπάντας')} (${total})`;
+        const introText = cleanBand
+            ? t('msg_bulk_deleted_intro', 'Η μπάντα «{band}» διέγραψε {n} τραγούδια. Δεν υπάρχουν πια στην μπάντα. Διάλεξε όσα θέλεις να κρατήσεις στα Προσωπικά σου.')
+                .replace('{band}', cleanBand)
+                .replace('{n}', String(total))
+            : t('msg_bulk_deleted_intro_noband', 'Η μπάντα διέγραψε {n} τραγούδια. Δεν υπάρχουν πια στην μπάντα. Διάλεξε όσα θέλεις να κρατήσεις στα Προσωπικά σου.')
+                .replace('{n}', String(total));
+
+        const rowsHtml = sorted.map((cs, i) => {
+            const songTitle = esc(cs && cs.title ? cs.title : t('lbl_untitled', 'Untitled'));
+            const artist = cs && cs.artist ? esc(String(cs.artist).trim()) : '';
+            const dm = formatShortDayMonth(cs && cs.updated_at);
+            const delMeta = dm ? esc(t('lbl_bulk_deleted_on', 'σβήστηκε {date}').replace('{date}', dm)) : '';
+            const metaParts = [];
+            if (artist) metaParts.push(`<span>${artist}</span>`);
+            if (delMeta) metaParts.push(`<span>${artist ? '· ' : ''}${delMeta}</span>`);
+            return `
+                <label class="bulk-del-row">
+                    <input type="checkbox" class="bulk-del-chk" data-idx="${i}">
+                    <span class="bulk-del-row-text">
+                        <span class="bulk-del-row-title">${songTitle}</span>
+                        ${metaParts.length ? `<span class="bulk-del-row-meta">${metaParts.join('')}</span>` : ''}
+                    </span>
+                </label>
+            `;
+        }).join('');
+
         overlay.innerHTML = `
-            <div style="background:var(--bg-panel); color:var(--text-main); border:1px solid var(--border-color); border-radius:14px; padding:20px; width:100%; max-width:460px; max-height:85vh; display:flex; flex-direction:column; gap:12px;">
-                <h3 style="margin:0; font-size:1.15rem;">${esc(t('dlg_bulk_deleted_title', 'Διεγραμμένα τραγούδια μπάντας'))} (${songs.length})</h3>
-                <p style="margin:0; font-size:0.9rem; color:var(--text-muted);">${esc(t('msg_bulk_deleted_intro', 'Η μπάντα διέγραψε τα παρακάτω τραγούδια. Επίλεξε για ποια θέλεις να κρατήσεις προσωπικό αντίγραφο στα Προσωπικά σου.'))}</p>
-                <div style="overflow-y:auto; display:flex; flex-direction:column; gap:8px; max-height:42vh;">${rowsHtml}</div>
-                <div style="display:flex; flex-wrap:wrap; gap:8px; justify-content:flex-end;">
-                    <button type="button" id="btnBulkDelLeaveAll" class="btn-secondary">${esc(t('btn_bulk_leave_all', 'Άφησέ τα όλα'))}</button>
-                    <button type="button" id="btnBulkDelSaveSel" class="btn-secondary">${esc(t('btn_bulk_keep_selected', 'Αποθήκευση επιλογών'))}</button>
-                    <button type="button" id="btnBulkDelKeepAll" class="btn-primary">${esc(t('btn_bulk_keep_all', 'Κράτα αντίγραφο σε όλα'))}</button>
+            <div class="mdialog-card mdialog-tone-warning bulk-del-card" role="dialog" aria-modal="true" aria-labelledby="bulkDelTitle">
+                <div class="bulk-del-header">
+                    <div class="mdialog-header" style="margin:0; flex:1; min-width:0;">
+                        <span class="mdialog-icon" aria-hidden="true"><i class="fas fa-exclamation-triangle"></i></span>
+                        <h3 id="bulkDelTitle" class="mdialog-title">${esc(titleText)}</h3>
+                    </div>
+                    <button type="button" id="btnBulkDelClose" class="bulk-del-close" title="${esc(t('btn_bulk_later', 'Αργότερα'))}" aria-label="${esc(t('btn_bulk_later', 'Αργότερα'))}">×</button>
+                </div>
+                <p class="mdialog-msg">${esc(introText)}</p>
+                <label class="bulk-del-select-all">
+                    <input type="checkbox" id="chkBulkDelSelectAll">
+                    <span>${esc(t('lbl_bulk_select_all', 'Επιλογή όλων'))}</span>
+                </label>
+                <div class="bulk-del-list">${rowsHtml}</div>
+                <div class="mdialog-actions bulk-del-actions">
+                    <button type="button" id="btnBulkDelNone" class="mbtn mbtn-secondary">${esc(t('btn_bulk_no_copies', 'Χωρίς αντίγραφα'))}</button>
+                    <button type="button" id="btnBulkDelKeep" class="mbtn mbtn-primary" disabled>${esc(t('btn_bulk_keep_zero', 'Κράτα αντίγραφο'))}</button>
                 </div>
             </div>
         `;
         document.body.appendChild(overlay);
-        const finish = (keepSet) => {
-            overlay.remove();
-            resolve(keepSet);
-        };
-        overlay.querySelector('#btnBulkDelLeaveAll').addEventListener('click', () => finish(new Set()));
-        overlay.querySelector('#btnBulkDelKeepAll').addEventListener('click', () => finish(new Set(songs.map(s => String(s.id)))));
-        overlay.querySelector('#btnBulkDelSaveSel').addEventListener('click', () => {
-            const set = new Set();
-            overlay.querySelectorAll('.bulk-del-chk:checked').forEach(chk => {
-                const idx = Number(chk.getAttribute('data-idx'));
-                if (songs[idx]) set.add(String(songs[idx].id));
+        if (typeof window.bringModalToFront === 'function') window.bringModalToFront(overlay);
+
+        const chkAll = overlay.querySelector('#chkBulkDelSelectAll');
+        const chks = Array.from(overlay.querySelectorAll('.bulk-del-chk'));
+        const btnKeep = overlay.querySelector('#btnBulkDelKeep');
+        const btnNone = overlay.querySelector('#btnBulkDelNone');
+        const btnClose = overlay.querySelector('#btnBulkDelClose');
+
+        const syncState = () => {
+            let count = 0;
+            chks.forEach(c => {
+                const row = c.closest('.bulk-del-row');
+                if (row) row.classList.toggle('is-checked', !!c.checked);
+                if (c.checked) count++;
             });
-            finish(set);
-        });
+            if (chkAll) {
+                if (count === 0) {
+                    chkAll.checked = false;
+                    chkAll.indeterminate = false;
+                } else if (count === chks.length) {
+                    chkAll.checked = true;
+                    chkAll.indeterminate = false;
+                } else {
+                    chkAll.checked = false;
+                    chkAll.indeterminate = true;
+                }
+            }
+            if (btnKeep) {
+                btnKeep.disabled = (count === 0);
+                btnKeep.textContent = count > 0
+                    ? t('btn_bulk_keep_n', 'Κράτα αντίγραφο ({n})').replace('{n}', String(count))
+                    : t('btn_bulk_keep_zero', 'Κράτα αντίγραφο');
+            }
+        };
+
+        let done = false;
+        const finish = (result) => {
+            if (done) return;
+            done = true;
+            document.removeEventListener('keydown', onKeyDown, true);
+            overlay.remove();
+            resolve(result);
+        };
+        const onKeyDown = (ev) => {
+            if (ev.key === 'Escape') {
+                ev.preventDefault();
+                ev.stopPropagation();
+                finish({ action: 'later', keepIds: new Set() });
+            }
+        };
+        document.addEventListener('keydown', onKeyDown, true);
+
+        if (chkAll) {
+            chkAll.addEventListener('change', () => {
+                const target = !!chkAll.checked;
+                chks.forEach(c => { c.checked = target; });
+                syncState();
+            });
+        }
+        chks.forEach(c => c.addEventListener('change', syncState));
+        syncState();
+
+        if (btnClose) btnClose.addEventListener('click', () => finish({ action: 'later', keepIds: new Set() }));
+        if (btnNone) btnNone.addEventListener('click', () => finish({ action: 'none', keepIds: new Set() }));
+        if (btnKeep) {
+            btnKeep.addEventListener('click', () => {
+                const set = new Set();
+                chks.forEach(c => {
+                    if (!c.checked) return;
+                    const idx = Number(c.getAttribute('data-idx'));
+                    if (sorted[idx]) set.add(String(sorted[idx].id));
+                });
+                if (set.size === 0) return;
+                finish({ action: 'keep', keepIds: set });
+            });
+        }
     });
 }
 window.showBulkDeletedBandSongsDialog = showBulkDeletedBandSongsDialog;

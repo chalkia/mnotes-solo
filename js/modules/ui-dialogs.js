@@ -28,7 +28,7 @@
             const div = document.createElement('div');
             activeToast = div;
             div.id = 'mnotesActiveToast';
-            div.className = 'mnotes-toast mnotes-toast-' + (type || 'info') + (hasAction ? ' has-action' : '');
+            div.className = 'mnotes-toast mnotes-toast-' + (type || 'info') + (hasAction ? ' has-action' : '') + (o.isLoader ? ' mnotes-toast-loader' : '');
 
             const dot = document.createElement('span');
             dot.className = 'mnotes-toast-dot';

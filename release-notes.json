@@ -2,6 +2,36 @@
   "_comment": "Σημειώσεις έκδοσης, ΟΡΑΤΕΣ ΣΤΟΝ ΧΡΗΣΤΗ / User-facing Release Notes. Νεότερη έκδοση πρώτη / Newest first. type: new | fix | improved",
   "releases": [
     {
+      "version": "2.9.25",
+      "date": "2026-12-19",
+      "title": {
+        "el": "Καθαρότερος Διάλογος Διαγραμμένων Τραγουδιών Μπάντας",
+        "en": "Clearer Deleted Band Songs Dialog"
+      },
+      "title_solo": {
+        "el": "Βελτιώσεις & Σταθερότητα",
+        "en": "Improvements & Stability"
+      },
+      "items": [
+        {
+          "type": "improved",
+          "editions": ["pro"],
+          "text": {
+            "el": "Ο διάλογος για διαγραμμένα τραγούδια μπάντας (>3) έχει πλέον καθαρό κείμενο με το όνομα της μπάντας, ημερομηνία διαγραφής σε κάθε γραμμή (νεότερα πρώτα), κενά κουτάκια από προεπιλογή με «Επιλογή όλων», και δύο ξεκάθαρα κουμπιά: «Κράτα αντίγραφο (N)» και «Χωρίς αντίγραφα». Με ✕ / Esc κλείνει χωρίς να σημειώσει «το είδα».",
+            "en": "The bulk deleted band songs dialog (>3) now shows clear copy naming the band, deletion date on each row (newest first), unchecked checkboxes by default with 'Select all', and two clear buttons: 'Keep copy (N)' and 'No copies'. Closing with ✕ / Esc defers until next sync."
+          }
+        },
+        {
+          "type": "improved",
+          "editions": ["pro"],
+          "text": {
+            "el": "Ο μονός διάλογος (≤3 τραγούδια) χρησιμοποιεί πλέον τα ίδια ξεκάθαρα κείμενα με το όνομα της μπάντας.",
+            "en": "The single-song deleted dialog (≤3 songs) now uses the same clear wording naming the band."
+          }
+        }
+      ]
+    },
+    {
       "version": "2.9.24",
       "date": "2026-12-19",
       "title": {

@@ -1689,8 +1689,8 @@ window.mNotes.ui.utils = window.mNotes.ui.utils || {};
     // ✅ Stubs για dead references από το Babushka refactor
     
     window.showLoader = function(id, msg) {
-        // Placeholder για συμβατότητα — η εμφάνιση loader γίνεται μέσω toast
-        if (msg && typeof showToast === 'function') showToast(msg, 'info');
+        // Placeholder για συμβατότητα — η εμφάνιση loader γίνεται μέσω toast κάτω από τα modals
+        if (msg && typeof showToast === 'function') showToast(msg, 'info', { isLoader: true });
     };
 
     window.hideLoader = function(id) {
