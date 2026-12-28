@@ -2861,6 +2861,9 @@ async function saveSong(manualSongData = null) {
             internalId = "s_" + Date.now() + "_" + Math.random().toString(36).substring(2,7);
         }
 
+        if (typeof window.commitPendingTag === 'function') {
+            window.commitPendingTag();
+        }
         const personalNotes = document.getElementById('inpPersonalNotes')?.value.trim() || "";
         const tagsRaw = document.getElementById('inpTags')?.value || "";
         const tagsArray = tagsRaw.split(',').map(tag => tag.trim()).filter(tag => tag !== "");

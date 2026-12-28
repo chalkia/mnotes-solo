@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mnotes-solo-v2.10.0T.201226-de522c6';
+const CACHE_NAME = 'mnotes-solo-v2.10.1T.281226-7574ad3';
 
 /* ΚΡΙΣΙΜΑ: χωρίς αυτά το mNotes δεν ανοίγει offline.
    Αν έστω ένα αποτύχει, η εγκατάσταση του SW ΑΠΟΤΥΓΧΑΝΕΙ και ο browser

@@ -136,6 +136,12 @@ window.mNotes.ui.editor = window.mNotes.ui.editor || {};
 
                 editor.tags = draft ? (draft.tags || []) : (Array.isArray(s.tags) ? s.tags : []);
                 editor.renderTags();
+                const tagInpRestore = document.getElementById('tagInput');
+                if (tagInpRestore) {
+                    tagInpRestore.value = (draft && typeof draft.pendingTag === 'string') ? draft.pendingTag : '';
+                }
+                const tagSugRestore = document.getElementById('tagSuggestions');
+                if (tagSugRestore) tagSugRestore.style.display = 'none';
                 
                 if (draft) {
                     showToast(t('msg_draft_recovered'));
@@ -243,7 +249,11 @@ window.mNotes.ui.editor = window.mNotes.ui.editor || {};
         if (typeof window.updateHighlights === 'function') window.updateHighlights();
         editor.updateIntroInterVisibility();
         editor.tags = []; 
-        editor.renderTags(); 
+        editor.renderTags();
+        const tagInpNew = document.getElementById('tagInput');
+        if (tagInpNew) tagInpNew.value = '';
+        const tagSugNew = document.getElementById('tagSuggestions');
+        if (tagSugNew) tagSugNew.style.display = 'none';
         
         // Κρύβουμε το timestamps bar για νέα τραγούδια
         const tsBar = document.getElementById('editorTimestampsBar');
@@ -286,6 +296,7 @@ window.mNotes.ui.editor = window.mNotes.ui.editor || {};
     };
 
     editor.save = async function() { 
+        if (typeof editor.commitPendingTag === 'function') editor.commitPendingTag();
         let bodyArea = document.getElementById('inpBody'); 
         if (bodyArea) bodyArea.value = editor.fixTrailingChords(bodyArea.value); 
         
@@ -358,6 +369,7 @@ window.mNotes.ui.editor = window.mNotes.ui.editor || {};
             inter: document.getElementById('inpInter')?.value || "",
             notes: document.getElementById('inpPersonalNotes')?.value || "",
             tags: Array.isArray(editor.tags) ? editor.tags.slice() : [],
+            pendingTag: document.getElementById('tagInput')?.value || "",
             pendingScoreTranspose: (editor._pendingScoreTranspose && String(editor._pendingScoreTranspose.songId) === String(currentSongId))
                 ? editor._pendingScoreTranspose
                 : null
@@ -480,8 +492,57 @@ window.mNotes.ui.editor = window.mNotes.ui.editor || {};
 
     // --- Tag System ---
 
+    function normalizeTagKey(tag) {
+        return String(tag || '')
+            .trim()
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .toLowerCase();
+    }
+
+    let _pickingTagSuggestion = false;
+
+    editor.commitPendingTag = function() {
+        const inputEl = document.getElementById('tagInput');
+        const suggestionsBox = document.getElementById('tagSuggestions');
+        if (!inputEl) return false;
+        const raw = inputEl.value || '';
+        if (!raw.trim()) {
+            if (raw.includes(',')) {
+                inputEl.value = '';
+                if (suggestionsBox) suggestionsBox.style.display = 'none';
+            }
+            return false;
+        }
+
+        const parts = raw.split(',').map(p => p.trim()).filter(Boolean);
+        let added = false;
+        const existingKeys = new Set((Array.isArray(editor.tags) ? editor.tags : []).map(normalizeTagKey));
+        if (!Array.isArray(editor.tags)) editor.tags = [];
+
+        parts.forEach(part => {
+            const k = normalizeTagKey(part);
+            if (!k || existingKeys.has(k)) return;
+            existingKeys.add(k);
+            editor.tags.push(part);
+            added = true;
+        });
+
+        inputEl.value = '';
+        if (suggestionsBox) suggestionsBox.style.display = 'none';
+        if (added) {
+            editor.renderTags();
+            editor.autoSaveDraft();
+        }
+        return added;
+    };
+
     editor.handleTagInput = function(input) {
-        const val = input.value.toLowerCase().trim();
+        if (input && typeof input.value === 'string' && input.value.includes(',')) {
+            editor.commitPendingTag();
+            return;
+        }
+        const val = normalizeTagKey(input.value);
         const suggestionsBox = document.getElementById('tagSuggestions');
         
         if (!val) {
@@ -497,8 +558,9 @@ window.mNotes.ui.editor = window.mNotes.ui.editor || {};
             });
         }
 
+        const existingKeys = new Set((Array.isArray(editor.tags) ? editor.tags : []).map(normalizeTagKey));
         const matches = Array.from(allTags).filter(tag => 
-            tag.toLowerCase().includes(val) && !editor.tags.includes(tag)
+            normalizeTagKey(tag).includes(val) && !existingKeys.has(normalizeTagKey(tag))
         );
 
         if (suggestionsBox) {
@@ -508,7 +570,17 @@ window.mNotes.ui.editor = window.mNotes.ui.editor || {};
                     const div = document.createElement('div');
                     div.className = 'tag-suggestion-item'; 
                     div.innerText = match;
+                    div.onmousedown = (ev) => {
+                        _pickingTagSuggestion = true;
+                        ev.preventDefault();
+                        editor.addTag(match);
+                        input.value = '';
+                        suggestionsBox.style.display = 'none';
+                        input.focus();
+                        setTimeout(() => { _pickingTagSuggestion = false; }, 0);
+                    };
                     div.onclick = () => {
+                        // Fallback if triggered synthetically via click() without mousedown
                         editor.addTag(match);
                         input.value = '';
                         suggestionsBox.style.display = 'none';
@@ -524,24 +596,41 @@ window.mNotes.ui.editor = window.mNotes.ui.editor || {};
     };
 
     editor.addTag = function(tag) {
-        if (!tag) return;
-        if (!editor.tags.includes(tag)) {
-            editor.tags.push(tag);
+        const clean = String(tag || '').trim();
+        if (!clean) return;
+        if (!Array.isArray(editor.tags)) editor.tags = [];
+        const key = normalizeTagKey(clean);
+        if (!key) return;
+        const exists = editor.tags.some(existing => normalizeTagKey(existing) === key);
+        if (!exists) {
+            editor.tags.push(clean);
             editor.renderTags();
             editor.autoSaveDraft();
         }
     };
 
     editor.handleTagKey = function(e) {
-        if (e.key === 'Enter') {
+        const isEnter = e.key === 'Enter' || e.keyCode === 13 || (e.keyCode === 229 && e.key === 'Enter');
+        if (isEnter) {
             e.preventDefault();
-            const inputEl = e.target;
-            const clean = inputEl.value.trim().replace(/,$/, '');
-            if (clean) {
-                editor.addTag(clean);
-            }
-            inputEl.value = "";
+            editor.commitPendingTag();
         }
+    };
+
+    editor.handleTagBeforeInput = function(e) {
+        if (e && (e.inputType === 'insertLineBreak' || e.inputType === 'insertParagraph')) {
+            e.preventDefault();
+            editor.commitPendingTag();
+        }
+    };
+
+    editor.handleTagBlur = function(e) {
+        if (_pickingTagSuggestion) return;
+        const suggestionsBox = document.getElementById('tagSuggestions');
+        if (suggestionsBox && e && e.relatedTarget && suggestionsBox.contains(e.relatedTarget)) {
+            return;
+        }
+        editor.commitPendingTag();
     };
 
 
@@ -585,6 +674,9 @@ window.mNotes.ui.editor = window.mNotes.ui.editor || {};
     window.refreshSyncButtonVisibility = editor.refreshSyncButton;
     window.handleTagInput = editor.handleTagInput;
     window.handleTagKey = editor.handleTagKey;
+    window.handleTagBeforeInput = editor.handleTagBeforeInput;
+    window.handleTagBlur = editor.handleTagBlur;
+    window.commitPendingTag = editor.commitPendingTag;
     window.addTag = editor.addTag;
     window.removeTag = editor.removeTag;
     window.renderTags = editor.renderTags;

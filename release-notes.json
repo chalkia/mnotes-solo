@@ -41,8 +41,8 @@
             "solo"
           ],
           "text": {
-            "el": "Οι inline παρτιτούρες και τα σχόλια τυπώνονται πλέον στη θέση τους σε PDF (όχι ως κωδικοί «___CUE_0___»), ασπρόμαυρα και σε μέγεθος ανάλογο με τα γράμματα των στίχων — χωρίς να τεντώνονται οι σύντομες φράσεις.",
-            "en": "Inline scores and comments now print in place in PDF (no raw '___CUE_0___' placeholders), crisp black & white, scaled proportionally to lyrics font size without stretching short phrases."
+            "el": "Οι inline παρτιτούρες και τα σχόλια τυπώνονται πλέον στη θέση τους σε PDF (όχι ως κωδικοί «___CUE_0___»), ασπρόμαυρα και σε μέγεθος ανάλογο με τα γράμματα των στίχων.",
+            "en": "Inline scores and comments now print in place in PDF (no raw '___CUE_0___' placeholders), crisp black & white, scaled proportionally to lyrics font size."
           }
         },
         {
@@ -73,8 +73,8 @@
             "pro"
           ],
           "text": {
-            "el": "Οι βασικές μουσικές και προσωπικές ρυθμίσεις σας (θέμα, γλώσσα, ταξινόμηση, Intro/Inter, διαφάνεια, κουρδιστήρι, ήχος μετρονόμου, χρονισμοί κύλισης) ακολουθούν πλέον αυτόματα τον λογαριασμό σας σε όλες τις συσκευές.",
-            "en": "Your core musical and personal preferences (theme, language, sorting, Intro/Inter labels, opacity, tuner, metronome pitch, scroll timings) now sync automatically across all your devices."
+            "el": "Οι βασικές μουσικές και προσωπικές ρυθμίσεις σας (θέμα, ταξινόμηση, Intro/Inter, διαφάνεια, κουρδιστήρι, ήχος μετρονόμου, χρονισμοί κύλισης) ακολουθούν πλέον αυτόματα τον λογαριασμό σας σε όλες τις συσκευές.",
+            "en": "Your core musical and personal preferences (theme, sorting, Intro/Inter labels, opacity, tuner, metronome pitch, scroll timings) now sync automatically across all your devices."
           }
         },
         {
