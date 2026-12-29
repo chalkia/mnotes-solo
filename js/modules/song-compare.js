@@ -65,6 +65,10 @@
      * treats [X], !X!, and !X identically (`!X ` when followed by text, `!X` at EOL).
      */
     function normalizeChordMarkup(text) {
+        var cm = (root && root.MNotesChordMarkup) ? root.MNotesChordMarkup : null;
+        if (cm && typeof cm.normalizeChordMarkup === 'function') {
+            return cm.normalizeChordMarkup(text);
+        }
         var norm = normalizeLineText(text);
         if (!norm) return '';
 
@@ -160,13 +164,12 @@
     }
 
     function extractFieldTokens(rawText, allowPlainChords) {
+        var cm = (root && root.MNotesChordMarkup) ? root.MNotesChordMarkup : null;
         var norm = normalizeChordMarkup(rawText);
         if (!norm) return { textChunks: [''], chords: [] };
 
-        var bangRx = new RegExp('!' + CHORD_RX_STR, 'g');
         var textChunks = [];
         var chords = [];
-        var lastIdx = 0;
 
         var appendChunk = function (chunk) {
             if (textChunks.length === 0) textChunks.push(chunk);
@@ -192,6 +195,30 @@
             }
             appendChunk(segment.slice(segLast));
         };
+
+        if (cm && typeof cm.tokenizeBangLine === 'function') {
+            textChunks.push('');
+            var lines = norm.split('\n');
+            for (var li = 0; li < lines.length; li++) {
+                if (li > 0) appendChunk('\n');
+                var toks = cm.tokenizeBangLine(lines[li]);
+                for (var ti = 0; ti < toks.length; ti++) {
+                    var tk = toks[ti];
+                    if (tk.type === 'chord') {
+                        chords.push(tk.chord);
+                        textChunks.push('');
+                    } else if (tk.type === 'tag') {
+                        appendChunk(tk.raw);
+                    } else {
+                        pushPlainAndAppend(tk.value);
+                    }
+                }
+            }
+            return { textChunks: textChunks, chords: chords };
+        }
+
+        var bangRx = new RegExp('!' + CHORD_RX_STR, 'g');
+        var lastIdx = 0;
 
         textChunks.push('');
         var m;

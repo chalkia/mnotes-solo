@@ -689,84 +689,85 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
         // 0. Clean any {define: ...} directives from rendered lyrics (§Σ7.2)
         text = text.replace(/\{define:.*?\}/gi, '');
 
-        // 1. Comments: !com ... !/ or ChordPro {c: ...} / {comment: ...} (§Σ7.1)
-        text = text.replace(/(?:!com\s*(?::\s*)?([\s\S]*?)(?:!\/|$)|\{(?:comment|c):\s*([\s\S]*?)\})/gi, function(match, p1, p2) {
-            let commentText = (p1 !== undefined ? p1 : p2) || "";
-            commentText = commentText.trim();
-            if (!commentText) return "";
-
-            if (lyricsOnly) {
-                // 460: Στο «Μόνο στίχοι» τα σχόλια τυπώνονται χωρίς τις συγχορδίες μέσα τους
-                commentText = commentText
-                    .replace(new RegExp(`\\[(${cRx})\\]`, 'g'), '')
-                    .replace(new RegExp(`!(${cRx})!`, 'g'), '')
-                    .replace(/\s{2,}/g, ' ')
-                    .trim();
-                if (!commentText) return "";
-            } else {
-                // Transpose any chords inside comment (e.g. [Am] or !Am!)
-                commentText = commentText.replace(new RegExp(`\\[(${cRx})\\]`, 'g'), (m, chord) => {
-                    let noteDisp = chord;
-                    if (typeof getNote === 'function') {
-                        try { noteDisp = getNote(chord, transposeVal, { baseKey: baseKey, keyTranspose: transposeVal }); } catch(e) {}
-                    }
-                    return `<span class="chord inline-chord" style="margin:0 3px;">${noteDisp}</span>`;
-                });
-                commentText = commentText.replace(new RegExp(`!(${cRx})!`, 'g'), (m, chord) => {
-                    let noteDisp = chord;
-                    if (typeof getNote === 'function') {
-                        try { noteDisp = getNote(chord, transposeVal, { baseKey: baseKey, keyTranspose: transposeVal }); } catch(e) {}
-                    }
-                    return `<span class="chord inline-chord" style="margin:0 3px;">${noteDisp}</span>`;
-                });
-            }
-
-            let finalHtml = isPrint
-                ? `<span class="print-cue">${commentText}</span>`
-                : `<span class="stage-cue-pill"><i class="fas fa-info-circle"></i> <span>${commentText}</span></span>`;
-            let placeholderId = `___CUE_${markupCounter++}___`;
-            markupDictionary[placeholderId] = finalHtml;
-            let isOwnLine = match.endsWith('\n');
-            return placeholderId + (isOwnLine ? "\n" : " ");
-        });
-
-        // 2. Strumming: !str: ... !/ or !str ... !/ or !strum: ... !/ (§Σ7.1)
-        text = text.replace(/(?:!(?:strum|str)\s*(?::\s*)?([^\n!]*?)(?:!\/|!|$|\n)|\{strum:\s*([^}]*?)\})/gi, function(match, p1, p2) {
-            if (lyricsOnly) {
-                return match.endsWith('\n') ? "\n" : " ";
-            }
-            let pattern = (p1 !== undefined ? p1 : p2) || "";
-            let visualStrum = (pattern || "").trim().toUpperCase().split('').map(char => {
-                if (char === 'D') return '<span style="margin:0 2px; font-weight:900;">↓</span>';
-                if (char === 'U') return '<span style="margin:0 2px; font-weight:900;">↑</span>';
-                if (char === 'X' || char === '*') return '<span style="margin:0 2px; color:var(--danger, #dc3545); font-weight:900;">✖</span>';
-                if (char === ' ') return '<span style="margin:0 4px;"></span>'; 
-                return `<span style="margin:0 2px; font-weight:bold;">${char}</span>`;
-            }).join('');
-            
-            let finalHtml = isPrint
-                ? `<span class="print-strum">${visualStrum}</span>`
-                : `<span class="strum-inline" style="display:inline-block; background:var(--bg-panel, #eee); border:1px solid var(--border-color, #ccc); padding:2px 8px; border-radius:6px; margin:2px 5px; color:var(--text-main, #000); font-size:0.9rem; font-family:sans-serif; transform:translateY(-2px);"><i class="fas fa-guitar" style="color:var(--accent, #00ff00); margin-right:5px;"></i>${visualStrum}</span>`;
-            
-            let placeholderId = `___STRUM_${markupCounter++}___`;
-            markupDictionary[placeholderId] = finalHtml;
-            strumDictionary[placeholderId] = finalHtml;
-            let isOwnLine = match.endsWith('\n');
-            return placeholderId + (isOwnLine ? "\n" : " ");
-        });
-
-        text = text.replace(/___STRUM_\d+___!/g, match => match.slice(0, -1));
-
-        // 3. Inline ABC Scores: !score Name @id !/
         const escHtml = (str) => String(str == null ? '' : str)
             .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
         const atts = (song && Array.isArray(song.attachments)) ? song.attachments : [];
 
-        text = text.replace(/!score\s+([^\n]*?)\s*!\//gi, function(match, innerRaw) {
+        function buildCommentPlaceholder(rawComment, trailing) {
+            let commentText = String(rawComment || '').trim();
+            if (!commentText) return '';
             if (lyricsOnly) {
-                return match.endsWith('\n') ? '\n' : '';
+                const cm = (typeof window !== 'undefined' && window.MNotesChordMarkup) ? window.MNotesChordMarkup : null;
+                if (cm && typeof cm.stripChordsFromLine === 'function') {
+                    commentText = cm.stripChordsFromLine(commentText, { stripTags: false }).replace(/\s{2,}/g, ' ').trim();
+                } else {
+                    commentText = commentText
+                        .replace(new RegExp(`\\[(${cRx})\\]`, 'g'), '')
+                        .replace(new RegExp(`!(${cRx})!`, 'g'), '')
+                        .replace(/\s{2,}/g, ' ')
+                        .trim();
+                }
+                if (!commentText) return '';
+            } else {
+                const cm = (typeof window !== 'undefined' && window.MNotesChordMarkup) ? window.MNotesChordMarkup : null;
+                if (cm && typeof cm.tokenizeBangLine === 'function') {
+                    commentText = cm.tokenizeBangLine(commentText).map(tok => {
+                        if (tok.type === 'chord') {
+                            let noteDisp = tok.chord;
+                            if (typeof getNote === 'function') {
+                                try { noteDisp = getNote(tok.chord, transposeVal, { baseKey: baseKey, keyTranspose: transposeVal }); } catch(e) {}
+                            }
+                            return `<span class="chord inline-chord" style="margin:0 3px;">${noteDisp}</span>`;
+                        }
+                        return tok.type === 'tag' ? tok.raw : tok.value;
+                    }).join('');
+                } else {
+                    commentText = commentText.replace(new RegExp(`\\[(${cRx})\\]`, 'g'), (m, chord) => {
+                        let noteDisp = chord;
+                        if (typeof getNote === 'function') {
+                            try { noteDisp = getNote(chord, transposeVal, { baseKey: baseKey, keyTranspose: transposeVal }); } catch(e) {}
+                        }
+                        return `<span class="chord inline-chord" style="margin:0 3px;">${noteDisp}</span>`;
+                    });
+                    commentText = commentText.replace(new RegExp(`!(${cRx})!`, 'g'), (m, chord) => {
+                        let noteDisp = chord;
+                        if (typeof getNote === 'function') {
+                            try { noteDisp = getNote(chord, transposeVal, { baseKey: baseKey, keyTranspose: transposeVal }); } catch(e) {}
+                        }
+                        return `<span class="chord inline-chord" style="margin:0 3px;">${noteDisp}</span>`;
+                    });
+                }
             }
-            const raw = (innerRaw || '').trim();
+            const finalHtml = isPrint
+                ? `<span class="print-cue">${commentText}</span>`
+                : `<span class="stage-cue-pill"><i class="fas fa-info-circle"></i> <span>${commentText}</span></span>`;
+            const placeholderId = `___CUE_${markupCounter++}___`;
+            markupDictionary[placeholderId] = finalHtml;
+            return placeholderId + trailing;
+        }
+
+        function buildStrumPlaceholder(rawPattern, trailing) {
+            if (lyricsOnly) return trailing;
+            const pattern = String(rawPattern || '');
+            const visualStrum = pattern.trim().toUpperCase().split('').map(char => {
+                if (char === 'D') return '<span style="margin:0 2px; font-weight:900;">↓</span>';
+                if (char === 'U') return '<span style="margin:0 2px; font-weight:900;">↑</span>';
+                if (char === 'X' || char === '*') return '<span style="margin:0 2px; color:var(--danger, #dc3545); font-weight:900;">✖</span>';
+                if (char === ' ') return '<span style="margin:0 4px;"></span>';
+                return `<span style="margin:0 2px; font-weight:bold;">${char}</span>`;
+            }).join('');
+            const finalHtml = isPrint
+                ? `<span class="print-strum">${visualStrum}</span>`
+                : `<span class="strum-inline" style="display:inline-block; background:var(--bg-panel, #eee); border:1px solid var(--border-color, #ccc); padding:2px 8px; border-radius:6px; margin:2px 5px; color:var(--text-main, #000); font-size:0.9rem; font-family:sans-serif; transform:translateY(-2px);"><i class="fas fa-guitar" style="color:var(--accent, #00ff00); margin-right:5px;"></i>${visualStrum}</span>`;
+            const placeholderId = `___STRUM_${markupCounter++}___`;
+            markupDictionary[placeholderId] = finalHtml;
+            strumDictionary[placeholderId] = finalHtml;
+            return placeholderId + trailing;
+        }
+
+        function buildScorePlaceholder(innerRaw, trailing) {
+            if (lyricsOnly) return trailing === '\n' ? '\n' : '';
+            const raw = String(innerRaw || '').trim();
             if (!raw) return '';
             const atMatch = raw.match(/^(.*?)\s+@([^\s@]+)$/);
             const scoreName = (atMatch ? atMatch[1] : raw).trim();
@@ -814,8 +815,40 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
 
             const placeholderId = `___SCORE_${markupCounter++}___`;
             markupDictionary[placeholderId] = finalHtml;
-            return placeholderId + (match.endsWith('\n') ? '\n' : ' ');
-        });
+            return placeholderId + trailing;
+        }
+
+        // ChordPro comments & strum tags (never conflict with !bang! chords)
+        text = text.replace(/\{(?:comment|c):\s*([\s\S]*?)\}/gi, (match, p1) => buildCommentPlaceholder(p1, ' '));
+        text = text.replace(/\{strum:\s*([^}]*?)\}/gi, (match, p1) => buildStrumPlaceholder(p1, ' '));
+
+        const cmParser = (typeof window !== 'undefined' && window.MNotesChordMarkup) ? window.MNotesChordMarkup : null;
+        if (cmParser && typeof cmParser.tokenizeBangLine === 'function') {
+            text = text.split('\n').map(line => {
+                const toks = cmParser.tokenizeBangLine(line);
+                let out = '';
+                for (let i = 0; i < toks.length; i++) {
+                    const tok = toks[i];
+                    if (tok.type === 'tag') {
+                        if (tok.tag === 'com') out += buildCommentPlaceholder(tok.content, ' ');
+                        else if (tok.tag === 'str' || tok.tag === 'strum') out += buildStrumPlaceholder(tok.content, ' ');
+                        else if (tok.tag === 'score') out += buildScorePlaceholder(tok.content, ' ');
+                        else out += tok.raw;
+                    } else if (tok.type === 'chord') {
+                        out += tok.raw;
+                    } else {
+                        out += tok.value;
+                    }
+                }
+                return out;
+            }).join('\n');
+        } else {
+            // Fallback if chord-markup.js is not loaded
+            text = text.replace(/!com\s*(?::\s*)?([\s\S]*?)(?:!\/|$)/gi, (match, p1) => buildCommentPlaceholder(p1, match.endsWith('\n') ? '\n' : ' '));
+            text = text.replace(/!(?:strum|str)\s*(?::\s*)?([^\n!]*?)(?:!\/|!|$|\n)/gi, (match, p1) => buildStrumPlaceholder(p1, match.endsWith('\n') ? '\n' : ' '));
+            text = text.replace(/___STRUM_\d+___!/g, match => match.slice(0, -1));
+            text = text.replace(/!score\s+([^\n]*?)\s*!\//gi, (match, innerRaw) => buildScorePlaceholder(innerRaw, match.endsWith('\n') ? '\n' : ' '));
+        }
 
         return text;
     };
@@ -864,9 +897,10 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
                 return;
             }
 
-            let rawLyrics = line
-                .replace(new RegExp(`\\[${chordRx}\\]`, 'g'), '')
-                .replace(new RegExp(`!${chordRx}!?`, 'g'), '');
+            const cm = (typeof window !== 'undefined' && window.MNotesChordMarkup) ? window.MNotesChordMarkup : null;
+            let rawLyrics = (cm && typeof cm.stripChordsFromLine === 'function')
+                ? cm.stripChordsFromLine(line)
+                : line.replace(new RegExp(`\\[${chordRx}\\]`, 'g'), '').replace(new RegExp(`!${chordRx}!?`, 'g'), '');
             let hasText = /[\p{L}]/u.test(rawLyrics); 
             let isChordsOnly = !hasText;
             let rowClass = isChordsOnly ? 'line-row chords-only-row' : 'line-row';
@@ -882,46 +916,90 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
                 let safeText = pureText;
                 row.innerHTML = `<span class="lyric">${(safeText && safeText.length > 0) ? safeText : " "}</span>`; 
             } else { 
-                line = (typeof window !== 'undefined' && typeof window.normalizeChordMarkup === 'function')
-                    ? window.normalizeChordMarkup(line)
-                    : line.replace(new RegExp(`\\[${chordRx}\\][ ]?`, 'g'), "!$1 ").replace(new RegExp(`!${chordRx}![ ]?`, 'g'), "!$1 ");
-                var parts = line.split('!'); 
                 let rawTokens = [];
-                if (parts[0]) {
-                    let words = splitIntoWords(parts[0]);
-                    words.forEach(w => rawTokens.push({ chord: "", lyric: w }));
-                }
-                
-                for (var i = 1; i < parts.length; i++) { 
-                    var m = parts[i].match(new RegExp(`^${chordRx}\\s?(.*)`)); 
-                    if (m) {
-                        let chordRaw = m[1];
-                        let lyricsRaw = m[2] || ""; 
-                        let noteDisp = chordRaw;
-                        try {
-                            if (typeof getNote === 'function' && typeof state !== 'undefined') {
-                                var _baseKey = (song && song.key) ? song.key : "-";
-                                noteDisp = getNote(chordRaw, state.t - state.c, { baseKey: _baseKey, keyTranspose: state.t - state.c });
-                            }
-                        } catch (err) {
-                            console.error(
-                                '[RENDER] Αποτυχία μεταφοράς συγχορδίας «' + chordRaw + '» ' +
-                                '(γραμμή ' + (index + 1) + '):', err
-                            );
+                if (cm && typeof cm.tokenizeBangLine === 'function') {
+                    const toks = cm.tokenizeBangLine(line);
+                    let pendingChord = null;
+                    const flushPendingChord = () => {
+                        if (pendingChord !== null) {
+                            rawTokens.push({ chord: pendingChord, lyric: "" });
+                            pendingChord = null;
                         }
-                        
-                        let words = splitIntoWords(lyricsRaw);
-                        if (words.length === 0) {
-                            rawTokens.push({ chord: noteDisp, lyric: "" });
+                    };
+                    toks.forEach(tok => {
+                        if (tok.type === 'chord') {
+                            flushPendingChord();
+                            let noteDisp = tok.chord;
+                            try {
+                                if (typeof getNote === 'function' && typeof state !== 'undefined') {
+                                    var _baseKey = (song && song.key) ? song.key : "-";
+                                    noteDisp = getNote(tok.chord, state.t - state.c, { baseKey: _baseKey, keyTranspose: state.t - state.c });
+                                }
+                            } catch (err) {
+                                console.error(
+                                    '[RENDER] Αποτυχία μεταφοράς συγχορδίας «' + tok.chord + '» ' +
+                                    '(γραμμή ' + (index + 1) + '):', err
+                                );
+                            }
+                            pendingChord = noteDisp;
                         } else {
-                            rawTokens.push({ chord: noteDisp, lyric: words[0] });
-                            for (let j = 1; j < words.length; j++) {
-                                rawTokens.push({ chord: "", lyric: words[j] });
+                            let textVal = tok.type === 'tag' ? tok.raw : tok.value;
+                            let words = splitIntoWords(textVal);
+                            if (words.length === 0) {
+                                flushPendingChord();
+                            } else {
+                                if (pendingChord !== null) {
+                                    rawTokens.push({ chord: pendingChord, lyric: words[0] });
+                                    pendingChord = null;
+                                    for (let j = 1; j < words.length; j++) {
+                                        rawTokens.push({ chord: "", lyric: words[j] });
+                                    }
+                                } else {
+                                    words.forEach(w => rawTokens.push({ chord: "", lyric: w }));
+                                }
                             }
                         }
-                    } else {
-                        let words = splitIntoWords(parts[i] || "");
+                    });
+                    flushPendingChord();
+                } else {
+                    line = (typeof window !== 'undefined' && typeof window.normalizeChordMarkup === 'function')
+                        ? window.normalizeChordMarkup(line)
+                        : line.replace(new RegExp(`\\[${chordRx}\\][ ]?`, 'g'), "!$1 ").replace(new RegExp(`!${chordRx}![ ]?`, 'g'), "!$1 ");
+                    var parts = line.split('!'); 
+                    if (parts[0]) {
+                        let words = splitIntoWords(parts[0]);
                         words.forEach(w => rawTokens.push({ chord: "", lyric: w }));
+                    }
+                    for (var i = 1; i < parts.length; i++) { 
+                        var m = parts[i].match(new RegExp(`^${chordRx}\\s?(.*)`)); 
+                        if (m) {
+                            let chordRaw = m[1];
+                            let lyricsRaw = m[2] || ""; 
+                            let noteDisp = chordRaw;
+                            try {
+                                if (typeof getNote === 'function' && typeof state !== 'undefined') {
+                                    var _baseKey2 = (song && song.key) ? song.key : "-";
+                                    noteDisp = getNote(chordRaw, state.t - state.c, { baseKey: _baseKey2, keyTranspose: state.t - state.c });
+                                }
+                            } catch (err) {
+                                console.error(
+                                    '[RENDER] Αποτυχία μεταφοράς συγχορδίας «' + chordRaw + '» ' +
+                                    '(γραμμή ' + (index + 1) + '):', err
+                                );
+                            }
+                            let words = splitIntoWords(lyricsRaw);
+                            if (words.length === 0) {
+                                rawTokens.push({ chord: noteDisp, lyric: "" });
+                            } else {
+                                rawTokens.push({ chord: noteDisp, lyric: words[0] });
+                                for (let j = 1; j < words.length; j++) {
+                                    rawTokens.push({ chord: "", lyric: words[j] });
+                                }
+                            }
+                        } else {
+                            let words = splitIntoWords(parts[i] || "");
+                            words.forEach(w => rawTokens.push({ chord: "", lyric: w }));
+                        }
                     }
                 }
 

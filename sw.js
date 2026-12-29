@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mnotes-solo-v2.10.1T.281226-35ad102';
+const CACHE_NAME = 'mnotes-solo-v2.10.1T.281226-e1bb8f8';
 
 /* ΚΡΙΣΙΜΑ: χωρίς αυτά το mNotes δεν ανοίγει offline.
    Αν έστω ένα αποτύχει, η εγκατάσταση του SW ΑΠΟΤΥΓΧΑΝΕΙ και ο browser
@@ -41,6 +41,7 @@ const CORE_ASSETS = [
     'js/chords.js',
     'js/app.js',
     'js/modules/ui-dialogs.js',
+    'js/modules/chord-markup.js',
     'js/modules/song-compare.js',
     'js/modules/utils.js',
     'js/modules/account-prefs.js',

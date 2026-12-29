@@ -415,8 +415,22 @@ window.mNotes.ui = window.mNotes.ui || {};
      */
     utils.parseMetaLine = function(text, baseKey = "-", keyTranspose = 0) {
         if (!text) return "";
-        const normText = utils.normalizeChordMarkup(text);
         const transposeVal = (typeof state !== 'undefined' && state) ? ((state.t || 0) - (state.c || 0)) : 0;
+        const cm = (typeof window !== 'undefined' && window.MNotesChordMarkup) ? window.MNotesChordMarkup : null;
+        if (cm && typeof cm.tokenizeBangLine === 'function') {
+            const tokens = cm.tokenizeBangLine(String(text).replace(/\r\n?/g, '\n'));
+            return tokens.map(tok => {
+                if (tok.type === 'chord') {
+                    let chord = tok.chord;
+                    let translated = (typeof utils.getNote === 'function')
+                        ? utils.getNote(chord, transposeVal, { baseKey: baseKey, keyTranspose: keyTranspose })
+                        : chord;
+                    return `<span class="chord" style="display:inline; position:static; font-size:inherit; color: var(--chord-color);">${translated}</span>`;
+                }
+                return tok.type === 'tag' ? tok.raw : tok.value;
+            }).join('');
+        }
+        const normText = utils.normalizeChordMarkup(text);
         const bangRx = new RegExp(`!${utils.CHORD_RX_STR}`, 'g');
 
         return normText.replace(bangRx, (match, chord) => {

@@ -785,21 +785,29 @@ window.bakeTransposeIntoSongFields = function (song, netTranspose) {
 
     if (delta !== 0 && typeof getNote === 'function') {
         const chordRxStr = "([A-G][b#]?[a-zA-Z0-9#\\/+-]*|[a-g][b#]?)(?![a-z])";
-        const bracketRx = new RegExp(`\\[${chordRxStr}\\]`, 'g');
-        body = body.replace(bracketRx, (match, chord) => {
-            if (chord.toLowerCase().includes('horus') || chord.toLowerCase().includes('erse')) return match;
-            try { return `[${getNote(chord, delta, { ignorePreferences: true, baseKey: s.key, keyTranspose: delta })}]`; }
-            catch (e) { return match; }
-        });
+        const cm = (typeof window !== 'undefined' && window.MNotesChordMarkup) ? window.MNotesChordMarkup : null;
+        if (cm && typeof cm.replaceChordsInText === 'function') {
+            body = cm.replaceChordsInText(body, (chord) => {
+                try { return getNote(chord, delta, { ignorePreferences: true, baseKey: s.key, keyTranspose: delta }); }
+                catch (e) { return chord; }
+            });
+        } else {
+            const bracketRx = new RegExp(`\\[${chordRxStr}\\]`, 'g');
+            body = body.replace(bracketRx, (match, chord) => {
+                if (chord.toLowerCase().includes('horus') || chord.toLowerCase().includes('erse')) return match;
+                try { return `[${getNote(chord, delta, { ignorePreferences: true, baseKey: s.key, keyTranspose: delta })}]`; }
+                catch (e) { return match; }
+            });
 
-        const bangRx = new RegExp(`!${chordRxStr}`, 'g');
-        const reservedTags = ['cho', 'ver', 'bri', 'tab', 'com', 'str', 'strum', '/', 'soc', 'eoc', 'sov', 'eov', 'sob', 'eob', 'sot', 'eot'];
-        body = body.replace(bangRx, (match, chord) => {
-            const cleanChord = chord.toLowerCase();
-            if (reservedTags.some(tag => cleanChord.startsWith(tag))) return match;
-            try { return `!${getNote(chord, delta, { ignorePreferences: true, baseKey: s.key, keyTranspose: delta })}`; }
-            catch (e) { return match; }
-        });
+            const bangRx = new RegExp(`!${chordRxStr}`, 'g');
+            const reservedTags = ['cho', 'ver', 'bri', 'tab', 'com', 'str', 'strum', '/', 'soc', 'eoc', 'sov', 'eov', 'sob', 'eob', 'sot', 'eot'];
+            body = body.replace(bangRx, (match, chord) => {
+                const cleanChord = chord.toLowerCase();
+                if (reservedTags.some(tag => cleanChord.startsWith(tag))) return match;
+                try { return `!${getNote(chord, delta, { ignorePreferences: true, baseKey: s.key, keyTranspose: delta })}`; }
+                catch (e) { return match; }
+            });
+        }
 
         const plainRx = new RegExp(chordRxStr, 'g');
         intro = intro.replace(plainRx, (match) => {

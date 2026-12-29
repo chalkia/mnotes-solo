@@ -706,6 +706,49 @@ function formatHighlightsHTML(rawText, includeSections = true) {
                        .replace(/</g, '&lt;')
                        .replace(/>/g, '&gt;');
 
+    const cm = (typeof window !== 'undefined' && window.MNotesChordMarkup) ? window.MNotesChordMarkup : null;
+    if (cm && typeof cm.tokenizeBangLine === 'function') {
+        let closeTagCounter = 0;
+        const highlightTag = (tok) => {
+            if (tok.tag === 'com') return `<span class="com-highlight">${tok.raw}</span>`;
+            if (tok.tag === 'str' || tok.tag === 'strum') return `<span class="strum-highlight">${tok.raw}</span>`;
+            if (!includeSections) return tok.raw;
+            if (tok.tag === 'cho' || tok.tag === 'soc' || tok.tag === 'eoc') return `<span class="chorus-highlight">${tok.raw}</span>`;
+            if (tok.tag === 'ver' || tok.tag === 'sov' || tok.tag === 'eov') return `<span class="verse-highlight">${tok.raw}</span>`;
+            if (tok.tag === 'bri' || tok.tag === 'sob' || tok.tag === 'eob') return `<span class="bridge-highlight">${tok.raw}</span>`;
+            if (tok.tag === 'tab' || tok.tag === 'sot' || tok.tag === 'eot') return `<span class="tab-highlight">${tok.raw}</span>`;
+            if (tok.tag === 'score') {
+                const inner = tok.raw.replace(/(@[^\s@!]+)/g, '<span class="score-id-dim">$1</span>');
+                return `<span class="score-tag-highlight">${inner}</span>`;
+            }
+            if (tok.tag === '/') {
+                const tagIdx = closeTagCounter++;
+                const ttlClose = (typeof t === 'function' ? t('ttl_close_tag_idx', 'Κλείσιμο (!/) - Tag {idx}') : 'Κλείσιμο (!/) - Tag {idx}').replace('{idx}', String(tagIdx));
+                return `<span class="close-tag-highlight" title="${ttlClose}">${tok.raw}</span>`;
+            }
+            return tok.raw;
+        };
+        const highlightPlain = (seg) => {
+            let s = seg.replace(/\{define\s*:[^}]*\}/gi, (m) => `<span class="define-highlight">${m}</span>`);
+            s = s.replace(/\{(?:comment|c):\s*([\s\S]*?)\}/gi, (m) => `<span class="com-highlight">${m}</span>`);
+            s = s.replace(/\{strum:\s*([^}]*?)\}/gi, (m) => `<span class="strum-highlight">${m}</span>`);
+            if (includeSections) {
+                s = s.replace(/\{(?:soc|start_of_chorus|eoc|end_of_chorus)\}/gi, (m) => `<span class="chorus-highlight">${m}</span>`);
+                s = s.replace(/\{(?:sov|start_of_verse|eov|end_of_verse)\}/gi, (m) => `<span class="verse-highlight">${m}</span>`);
+                s = s.replace(/\{(?:sob|start_of_bridge|eob|end_of_bridge)\}/gi, (m) => `<span class="bridge-highlight">${m}</span>`);
+                s = s.replace(/\{(?:sot|start_of_tab|eot|end_of_tab)\}/gi, (m) => `<span class="tab-highlight">${m}</span>`);
+            }
+            return s;
+        };
+        return text.split('\n').map(line => {
+            return cm.tokenizeBangLine(line).map(tok => {
+                if (tok.type === 'chord') return `<span class="chord-highlight">${tok.raw}</span>`;
+                if (tok.type === 'tag') return highlightTag(tok);
+                return highlightPlain(tok.value);
+            }).join('');
+        }).join('\n');
+    }
+
     const placeholders = {};
     let counter = 0;
 

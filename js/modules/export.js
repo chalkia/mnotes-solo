@@ -38,11 +38,24 @@ window.mNotes.ui.export = window.mNotes.ui.export || {};
 
     exportMod.formatIntroText = function(text, song, transposeVal, chordRxStr) {
         if (!text) return "";
+        const baseKey = (song && song.key) ? song.key : "-";
+        const tVal = typeof transposeVal === 'number' ? transposeVal : 0;
+        const cm = (typeof window !== 'undefined' && window.MNotesChordMarkup) ? window.MNotesChordMarkup : null;
+        if (cm && typeof cm.tokenizeBangLine === 'function') {
+            return cm.tokenizeBangLine(String(text).replace(/\r\n?/g, '\n')).map(tok => {
+                if (tok.type === 'chord') {
+                    let noteDisp = tok.chord;
+                    if (typeof getNote === 'function') {
+                        try { noteDisp = getNote(tok.chord, tVal, { baseKey: baseKey, keyTranspose: tVal }); } catch(e) {}
+                    }
+                    return `<span class="chord inline-chord" style="margin-right: 5px;">${noteDisp}</span>`;
+                }
+                return tok.type === 'tag' ? tok.raw : tok.value;
+            }).join('');
+        }
         const rx = getChordRxStr(chordRxStr);
         const normalized = normalizeMarkupLine(text, rx);
         const bangRegex = new RegExp(`!${rx}`, 'g');
-        const baseKey = (song && song.key) ? song.key : "-";
-        const tVal = typeof transposeVal === 'number' ? transposeVal : 0;
         return normalized.replace(bangRegex, (match, chord) => {
             let noteDisp = chord;
             if (typeof getNote === 'function') {
@@ -351,9 +364,10 @@ window.mNotes.ui.export = window.mNotes.ui.export || {};
                     htmlBody += `<div class="print-row strum-row">${trimmed}</div>`;
                     return;
                 }
-                let rawLyrics = line
-                    .replace(new RegExp(`\\[${chordRx}\\]`, 'g'), '')
-                    .replace(new RegExp(`!${chordRx}!?`, 'g'), '');
+                const cm = (typeof window !== 'undefined' && window.MNotesChordMarkup) ? window.MNotesChordMarkup : null;
+                let rawLyrics = (cm && typeof cm.stripChordsFromLine === 'function')
+                    ? cm.stripChordsFromLine(line)
+                    : line.replace(new RegExp(`\\[${chordRx}\\]`, 'g'), '').replace(new RegExp(`!${chordRx}!?`, 'g'), '');
                 let rawLyricsNoPh = rawLyrics.replace(/___[A-Z]+_\d+___/g, '');
                 let hasText = /[\p{L}]/u.test(rawLyricsNoPh);
                 let hasPlaceholders = /___[A-Z]+_\d+___/.test(line);
@@ -370,34 +384,70 @@ window.mNotes.ui.export = window.mNotes.ui.export || {};
                     let safeText = pureText.replace(/ /g, '&nbsp;'); 
                     rowHtml += `<div class="token"><div class="lyric-only">${(safeText && safeText.length > 0) ? safeText : "&nbsp;"}</div></div>`; 
                 } else { 
-                    line = normalizeMarkupLine(line, chordRx);
-                    var parts = line.split('!'); 
                     let rawTokens = [];
-                    if (parts[0]) {
-                        let words = splitIntoWords(parts[0]);
-                        words.forEach(w => rawTokens.push({ chord: "", lyric: w }));
-                    }
-                    for (var i = 1; i < parts.length; i++) { 
-                        var m = parts[i].match(new RegExp(`^${chordRx}\\s?(.*)`)); 
-                        if (m) {
-                            let chordRaw = m[1];
-                            let lyricsRaw = m[2] || ""; 
-                            let noteDisp = chordRaw;
-                            if (typeof getNote === 'function') {
-                                try { noteDisp = getNote(chordRaw, transposeVal, { baseKey: s.key, keyTranspose: transposeVal }); } catch(e) {}
+                    if (cm && typeof cm.tokenizeBangLine === 'function') {
+                        const toks = cm.tokenizeBangLine(line);
+                        let pendingChord = null;
+                        const flushPending = () => {
+                            if (pendingChord !== null) {
+                                rawTokens.push({ chord: pendingChord, lyric: "" });
+                                pendingChord = null;
                             }
-                            let words = splitIntoWords(lyricsRaw);
-                            if (words.length === 0) {
-                                rawTokens.push({ chord: noteDisp, lyric: "" });
+                        };
+                        toks.forEach(tok => {
+                            if (tok.type === 'chord') {
+                                flushPending();
+                                let noteDisp = tok.chord;
+                                if (typeof getNote === 'function') {
+                                    try { noteDisp = getNote(tok.chord, transposeVal, { baseKey: s.key, keyTranspose: transposeVal }); } catch(e) {}
+                                }
+                                pendingChord = noteDisp;
                             } else {
-                                rawTokens.push({ chord: noteDisp, lyric: words[0] });
-                                for (let j = 1; j < words.length; j++) {
-                                    rawTokens.push({ chord: "", lyric: words[j] });
+                                let textVal = tok.type === 'tag' ? tok.raw : tok.value;
+                                let words = splitIntoWords(textVal);
+                                if (words.length === 0) {
+                                    flushPending();
+                                } else if (pendingChord !== null) {
+                                    rawTokens.push({ chord: pendingChord, lyric: words[0] });
+                                    pendingChord = null;
+                                    for (let j = 1; j < words.length; j++) {
+                                        rawTokens.push({ chord: "", lyric: words[j] });
+                                    }
+                                } else {
+                                    words.forEach(w => rawTokens.push({ chord: "", lyric: w }));
                                 }
                             }
-                        } else {
-                            let words = splitIntoWords(parts[i] || "");
+                        });
+                        flushPending();
+                    } else {
+                        line = normalizeMarkupLine(line, chordRx);
+                        var parts = line.split('!'); 
+                        if (parts[0]) {
+                            let words = splitIntoWords(parts[0]);
                             words.forEach(w => rawTokens.push({ chord: "", lyric: w }));
+                        }
+                        for (var i = 1; i < parts.length; i++) { 
+                            var m = parts[i].match(new RegExp(`^${chordRx}\\s?(.*)`)); 
+                            if (m) {
+                                let chordRaw = m[1];
+                                let lyricsRaw = m[2] || ""; 
+                                let noteDisp = chordRaw;
+                                if (typeof getNote === 'function') {
+                                    try { noteDisp = getNote(chordRaw, transposeVal, { baseKey: s.key, keyTranspose: transposeVal }); } catch(e) {}
+                                }
+                                let words = splitIntoWords(lyricsRaw);
+                                if (words.length === 0) {
+                                    rawTokens.push({ chord: noteDisp, lyric: "" });
+                                } else {
+                                    rawTokens.push({ chord: noteDisp, lyric: words[0] });
+                                    for (let j = 1; j < words.length; j++) {
+                                        rawTokens.push({ chord: "", lyric: words[j] });
+                                    }
+                                }
+                            } else {
+                                let words = splitIntoWords(parts[i] || "");
+                                words.forEach(w => rawTokens.push({ chord: "", lyric: w }));
+                            }
                         }
                     }
 

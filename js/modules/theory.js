@@ -116,19 +116,19 @@ window.mNotes.theory = window.mNotes.theory || {};
         const s = library.find(x => x.id === currentSongId);
         if (!s || !s.body) return { msg: "No chords!", best: 0 };
 
-        const chordRx = /\[([A-G][b#]?[a-zA-Z0-9#\/+-]*|[a-g][b#]?)(?![a-z])\]/g;
-        let match;
-        const songChords = [];
-        const text = s.body + (s.intro || "") + (s.interlude || "");
-        while ((match = chordRx.exec(text)) !== null) {
-            songChords.push(match[1]);
-        }
-        
-        // Check for !chord format too
-        const bangRx = /!([A-G][b#]?[a-zA-Z0-9#\/+-]*|[a-g][b#]?)(?![a-z])/g;
-        while ((match = bangRx.exec(text)) !== null) {
-            songChords.push(match[1]);
-        }
+        const cm = (typeof window !== 'undefined' && window.MNotesChordMarkup) ? window.MNotesChordMarkup : null;
+        const text = (s.body || "") + "\n" + (s.intro || "") + "\n" + (s.interlude || "");
+        const songChords = (cm && typeof cm.extractChords === 'function')
+            ? cm.extractChords(text)
+            : (() => {
+                const list = [];
+                const chordRx = /\[([A-G][b#]?[a-zA-Z0-9#\/+-]*|[a-g][b#]?)(?![a-z])\]/g;
+                let match;
+                while ((match = chordRx.exec(text)) !== null) list.push(match[1]);
+                const bangRx = /!([A-G][b#]?[a-zA-Z0-9#\/+-]*|[a-g][b#]?)(?![a-z])/g;
+                while ((match = bangRx.exec(text)) !== null) list.push(match[1]);
+                return list;
+            })();
 
         if (songChords.length === 0) return { msg: "No chords!", best: 0 };
 

@@ -17,18 +17,21 @@ function parseSongToSections(bodyText) {
     if (!bodyText) return [];
     const blocks = bodyText.split(/\n\s*\n/);
     const sections = [];
+    const cm = (typeof window !== 'undefined' && window.MNotesChordMarkup) ? window.MNotesChordMarkup : null;
 
     blocks.forEach((block, idx) => {
-        const chords = [];
-        const bracketMatches = [...block.matchAll(new RegExp(`\\[(${chordRxStr})\\]`, 'g'))];
-        const bangMatches = []; let m2; const r2 = new RegExp(`!(${chordRxStr})`, 'g'); while ((m2 = r2.exec(block)) !== null) bangMatches.push(m2);
-        
-        const allMatches = [];
-        bracketMatches.forEach(m => allMatches.push({ index: m.index, chord: m[1] }));
-        bangMatches.forEach(m => allMatches.push({ index: m.index, chord: m[1] }));
-        
-        allMatches.sort((a, b) => a.index - b.index);
-        allMatches.forEach(m => chords.push(m.chord));
+        let chords = [];
+        if (cm && typeof cm.extractChords === 'function') {
+            chords = cm.extractChords(block);
+        } else {
+            const bracketMatches = [...block.matchAll(new RegExp(`\\[(${chordRxStr})\\]`, 'g'))];
+            const bangMatches = []; let m2; const r2 = new RegExp(`!(${chordRxStr})`, 'g'); while ((m2 = r2.exec(block)) !== null) bangMatches.push(m2);
+            const allMatches = [];
+            bracketMatches.forEach(m => allMatches.push({ index: m.index, chord: m[1] }));
+            bangMatches.forEach(m => allMatches.push({ index: m.index, chord: m[1] }));
+            allMatches.sort((a, b) => a.index - b.index);
+            allMatches.forEach(m => chords.push(m.chord));
+        }
 
         if (chords.length > 0) {
             sections.push({
@@ -100,17 +103,28 @@ const ChordAssistant = {
     },
 
     replaceChordInText: function(bodyText, sectionIndex, chordIndex, newChordStr) {
+        const cm = (typeof window !== 'undefined' && window.MNotesChordMarkup) ? window.MNotesChordMarkup : null;
         const blocks = bodyText.split(/\n\s*\n/);
         let targetGlobalChordCount = 0;
         for (let i = 0; i < sectionIndex; i++) {
             const b = blocks[i];
-            const bM = []; let mm1; const rr1 = new RegExp(bracketRx.source, 'g'); while ((mm1 = rr1.exec(b)) !== null) bM.push(mm1);
-            const bM2 = []; let mm2; const rr2 = new RegExp(bangRx.source, 'g'); while ((mm2 = rr2.exec(b)) !== null) bM2.push(mm2);
-            targetGlobalChordCount += (bM.length + bM2.length);
+            if (cm && typeof cm.extractChords === 'function') {
+                targetGlobalChordCount += cm.extractChords(b).length;
+            } else {
+                const bM = []; let mm1; const rr1 = new RegExp(bracketRx.source, 'g'); while ((mm1 = rr1.exec(b)) !== null) bM.push(mm1);
+                const bM2 = []; let mm2; const rr2 = new RegExp(bangRx.source, 'g'); while ((mm2 = rr2.exec(b)) !== null) bM2.push(mm2);
+                targetGlobalChordCount += (bM.length + bM2.length);
+            }
         }
         targetGlobalChordCount += chordIndex;
 
         let matchCounter = -1;
+        if (cm && typeof cm.replaceChordsInText === 'function') {
+            return cm.replaceChordsInText(bodyText, (chord) => {
+                matchCounter++;
+                return matchCounter === targetGlobalChordCount ? newChordStr : chord;
+            });
+        }
         const combinedRx = new RegExp(`(\\[(${chordRxStr})\\]|!(${chordRxStr}))`, 'g');
         
         return bodyText.replace(combinedRx, (match, p1, p2, p3, p4, offset) => {
