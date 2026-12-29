@@ -19,9 +19,10 @@
 (function (root) {
     'use strict';
 
-    var VALID_CHORD_BODY = '[A-G][#b]?(?:maj|min|dim|aug|sus|add|m|M|\\u00b0|\\u00f8|\\+|-|\\d|[#b](?=\\d))*(?:\\/(?:[A-G][#b]?|\\d+)?)?';
-    var VALID_CHORD_RX = new RegExp('^' + VALID_CHORD_BODY + '$');
-    var CHORD_CANDIDATE_RX = /^[A-G][#b]?[A-Za-z0-9#+\-\u00b0\u00f8\/]*/;
+    // Task 476: also accept single lowercase note passages [a-g] with optional #/b (nothing else after).
+    var VALID_CHORD_BODY = '[A-G][#b]?(?:maj|min|dim|aug|sus|add|m|M|\\u00b0|\\u00f8|\\+|-|\\d|[#b](?=\\d))*(?:\\/(?:[A-G][#b]?|\\d+)?)?|[a-g][#b]?';
+    var VALID_CHORD_RX = new RegExp('^(?:' + VALID_CHORD_BODY + ')$');
+    var CHORD_CANDIDATE_RX = /^[A-Ga-g][#b]?[A-Za-z0-9#+\-\u00b0\u00f8\/]*/;
     var LATIN_LETTER_RX = /[A-Za-z]/;
 
     // Order longest-first so 'strum' matches before 'str'
