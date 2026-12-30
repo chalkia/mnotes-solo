@@ -5382,12 +5382,26 @@ async function emptyTrashSetlist() {
 
     let confirmMsg = "";
     if (!isBandContext) {
-        confirmMsg = t('msg_confirm_empty_trash', `ΠΡΟΣΟΧΗ: Θα διαγραφούν ΟΡΙΣΤΙΚΑ ${trashList.length} τραγούδια από την προσωπική σας βιβλιοθήκη.\n\nΑυτή η ενέργεια ΔΕΝ αναιρείται. Είστε σίγουροι;`);
+        confirmMsg = t('msg_confirm_empty_trash', "ΠΡΟΣΟΧΗ: Θα διαγραφούν ΟΡΙΣΤΙΚΑ {count} τραγούδια από την προσωπική σας βιβλιοθήκη.\n\nΣΗΜΑΝΤΙΚΟ: Μαζί με τα τραγούδια θα διαγραφούν και όλες οι διαφορετικές εκδόσεις (versions) που έχετε δημιουργήσει γι' αυτά.\n\nΑυτή η ενέργεια ΔΕΝ αναιρείται. Είστε σίγουροι;")
+            .replace(/\{count\}/g, String(trashList.length));
     } else {
-        confirmMsg = t('msg_confirm_withdraw_band', `ΑΠΟΣΥΡΣΗ ΤΡΑΓΟΥΔΙΩΝ:\nΘα αποσύρετε ${trashList.length} τραγούδια από το κοινό ρεπερτόριο της μπάντας.\n\n(Όσα μέλη έχουν δημιουργήσει προσωπικούς κλώνους αυτών των τραγουδιών, θα τους διατηρήσουν στην προσωπική τους βιβλιοθήκη). Συμφωνείτε;`);
+        confirmMsg = t('msg_confirm_withdraw_band', "ΑΠΟΣΥΡΣΗ ΤΡΑΓΟΥΔΙΩΝ:\nΘα αποσύρετε {count} τραγούδια από το κοινό ρεπερτόριο της μπάντας.\n\nΣΗΜΑΝΤΙΚΟ: Θα διαγραφούν επίσης όλες οι επίσημες εκδόσεις (versions) αυτών των τραγουδιών.\n\n(Όσα μέλη έχουν δημιουργήσει προσωπικούς κλώνους αυτών των τραγουδιών, θα τους διατηρήσουν). Συμφωνείτε;")
+            .replace(/\{count\}/g, String(trashList.length));
     }
 
-    if (!confirm(confirmMsg)) return;
+    const confirmed = (window.mDialog && typeof window.mDialog.dangerConfirm === 'function')
+        ? await window.mDialog.dangerConfirm({
+            title: isBandContext
+                ? t('btn_withdraw_band', 'Απόσυρση από μπάντα')
+                : t('btn_empty_trash', 'Άδειασμα Κάδου'),
+            message: confirmMsg,
+            cancelText: t('btn_cancel', 'Ακύρωση'),
+            dangerText: isBandContext
+                ? t('btn_withdraw_band', 'Απόσυρση')
+                : t('btn_empty_trash', 'Άδειασμα Κάδου')
+        })
+        : confirm(confirmMsg);
+    if (!confirmed) return;
 
     try {
         console.log(`🗑️ [BULK DELETE] Ξεκινάει ο καθαρισμός ${trashList.length} τραγουδιών...`);
