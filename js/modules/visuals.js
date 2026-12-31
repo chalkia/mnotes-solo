@@ -944,12 +944,6 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
             staffwidth: staffW
         };
         if (prep.visualTranspose) renderOptions.visualTranspose = prep.visualTranspose;
-        const tabOpts = (typeof window.buildAbcTablatureOptions === 'function')
-            ? window.buildAbcTablatureOptions(renderAbcText, spec.capo || 0)
-            : null;
-        if (tabOpts) {
-            renderOptions.tablature = tabOpts;
-        }
 
         // Προσωρινό render με oneSvgPerLine για ακριβή μέτρηση κάθε συστήματος & χωρισμό σε σελίδες ύψους οθόνης
         const staging = document.createElement('div');
@@ -958,10 +952,11 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
         pagesEl.innerHTML = '';
         pagesEl.appendChild(staging);
 
-        ABCJS.renderAbc(staging.id, renderAbcText, renderOptions);
-        staging.querySelectorAll('.abcjs-tab-staff .abcjs-clef').forEach(clef => {
-            clef.style.display = 'none';
-        });
+        if (typeof window.renderAbcWithTab === 'function') {
+            window.renderAbcWithTab(staging.id, renderAbcText, renderOptions, { capo: spec.capo || 0 });
+        } else {
+            ABCJS.renderAbc(staging.id, renderAbcText, renderOptions);
+        }
 
         const children = Array.from(staging.children);
         const viewH = vc.clientHeight || window.innerHeight || 680;

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mnotes-solo-v2.10.1T.281226-a71c39c';
+const CACHE_NAME = 'mnotes-solo-v2.10.1T.281226-186fccc';
 
 /* ΚΡΙΣΙΜΑ: χωρίς αυτά το mNotes δεν ανοίγει offline.
    Αν έστω ένα αποτύχει, η εγκατάσταση του SW ΑΠΟΤΥΓΧΑΝΕΙ και ο browser
@@ -77,6 +77,7 @@ const OPTIONAL_ASSETS = [
     'libs/pdf.min.js',
     'libs/pdf.worker.min.js',
     'libs/abcjs-basic-min.js',
+    'vendor/abc-editor/abc-tab.js',
     'libs/abcjs-audio.css',
     'libs/diff.min.js',
     'fa/webfonts/fa-solid-900.woff2',
@@ -165,7 +166,7 @@ self.addEventListener('fetch', (event) => {
     }
 
     if (url.includes('supabase.co') || url.includes('google')) return;
-    if (NETWORK_ONLY.some(p => url.includes(p))) return;
+    if (!url.includes('vendor/abc-editor/abc-tab.js') && NETWORK_ONLY.some(p => url.includes(p))) return;
 
     event.respondWith((async () => {
         /* ignoreSearch: ΑΠΑΡΑΙΤΗΤΟ. Τα script tags φέρουν ?v=<έκδοση> ενώ η

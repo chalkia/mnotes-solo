@@ -1207,17 +1207,12 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
             staffwidth: staffW
         };
         if (prep.visualTranspose) renderOptions.visualTranspose = prep.visualTranspose;
-        const tabOpts = (typeof window.buildAbcTablatureOptions === 'function')
-            ? window.buildAbcTablatureOptions(renderText, tp.capo || 0)
-            : null;
-        if (tabOpts) {
-            renderOptions.tablature = tabOpts;
+        if (typeof window.renderAbcWithTab === 'function') {
+            window.renderAbcWithTab(paper.id, renderText, renderOptions, { capo: tp.capo || 0 });
+        } else {
+            ABCJS.renderAbc(paper.id, renderText, renderOptions);
         }
-        ABCJS.renderAbc(paper.id, renderText, renderOptions);
         paper.dataset.renderedWidth = String(cw);
-        paper.querySelectorAll('.abcjs-tab-staff .abcjs-clef').forEach(clef => {
-            clef.style.display = 'none';
-        });
     }
 
     player.renderInlineAbcScores = function(container) {

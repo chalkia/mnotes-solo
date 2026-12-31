@@ -1129,13 +1129,6 @@ const FloatingTools = {
         };
         if (prep.visualTranspose) renderOptions.visualTranspose = prep.visualTranspose;
 
-        const tabOpts = (typeof window.buildAbcTablatureOptions === 'function')
-            ? window.buildAbcTablatureOptions(renderAbcText, spec.capo || 0)
-            : null;
-        if (tabOpts) {
-            renderOptions.tablature = tabOpts;
-        }
-
         const targetContainer = pagesEl || paper;
         const staging = document.createElement('div');
         staging.id = `${viewerId}-abc-staging`;
@@ -1143,11 +1136,12 @@ const FloatingTools = {
         targetContainer.innerHTML = '';
         targetContainer.appendChild(staging);
 
-        ABCJS.renderAbc(staging.id, renderAbcText, renderOptions);
+        if (typeof window.renderAbcWithTab === 'function') {
+            window.renderAbcWithTab(staging.id, renderAbcText, renderOptions, { capo: spec.capo || 0 });
+        } else {
+            ABCJS.renderAbc(staging.id, renderAbcText, renderOptions);
+        }
         inst.lastWidth = Math.round(inst.el.getBoundingClientRect().width || cw);
-        staging.querySelectorAll('.abcjs-tab-staff .abcjs-clef').forEach(clef => {
-            clef.style.display = 'none';
-        });
 
         const children = Array.from(staging.children);
         const rawH = Math.floor(paper.clientHeight || (bodyEl ? bodyEl.clientHeight : 0) || inst.el.clientHeight || 320);

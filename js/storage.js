@@ -1069,85 +1069,92 @@ function exportJSON() {
     }
 }
 
-window.MNOTES_TAB_PRESETS = {
-    guitar: { strings: 6, tuning: ['E,', 'A,', 'D', 'G', 'B', 'e'], label: 'Guitar' },
-    bass: { strings: 4, tuning: ['E,,', 'A,,', 'D,', 'G,'], label: 'Bass' },
-    bouzouki3: { strings: 3, tuning: ['D,', 'A,', 'D'], label: 'Bouzouki 3' },
-    bouzouki4: { strings: 4, tuning: ['C,', 'F,', 'A,', 'D'], label: 'Bouzouki 4' },
-    custom: { strings: 6, tuning: ['E,', 'A,', 'D', 'G', 'B', 'e'], label: 'Custom' }
-};
+function _getAbcTab() {
+    if (typeof window !== 'undefined' && window.AbcTab) return window.AbcTab;
+    if (typeof globalThis !== 'undefined' && globalThis.AbcTab) return globalThis.AbcTab;
+    if (typeof require === 'function' && typeof __dirname === 'string') {
+        try { return require('../vendor/abc-editor/abc-tab.js'); } catch (_e) { return null; }
+    }
+    return null;
+}
+
+window.MNOTES_TAB_PRESETS = (function () {
+    const AT = _getAbcTab();
+    const t = (AT && AT.TUNINGS) ? AT.TUNINGS : {};
+    const make = (key, label, fallback) => {
+        const arr = (t[key] && t[key].strings) ? t[key].strings.slice() : fallback;
+        return { strings: arr.length, tuning: arr, label };
+    };
+    return {
+        guitar: make('guitar', 'Guitar', ['E,', 'A,', 'D', 'G', 'B', 'e']),
+        bass: make('bass', 'Bass', ['E,,', 'A,,', 'D,', 'G,']),
+        bouzouki3: make('bouzouki3', 'Bouzouki 3', ['D,', 'A,', 'D']),
+        bouzouki4: make('bouzouki4', 'Bouzouki 4', ['C,', 'F,', 'A,', 'D']),
+        baglamas: make('baglamas', 'Baglamas', ['D', 'A', 'd']),
+        custom: { strings: 6, tuning: ['E,', 'A,', 'D', 'G', 'B', 'e'], label: 'Custom' }
+    };
+})();
 
 window.resolveTabTuning = function (instrument, customTuningStr) {
-    const presets = window.MNOTES_TAB_PRESETS || {};
+    const AT = _getAbcTab();
     if (instrument === 'custom') {
-        const custom = String(customTuningStr || '').trim().split(/\s+/).filter(Boolean);
-        if (!custom.length) {
-            return presets.custom ? presets.custom.tuning : ['E,', 'A,', 'D', 'G', 'B', 'e'];
+        const raw = String(customTuningStr || '').trim();
+        if (!raw) return window.MNOTES_TAB_PRESETS.custom.tuning.slice();
+        if (AT && typeof AT.parseTuning === 'function') {
+            const parsed = AT.parseTuning(raw);
+            return (parsed && parsed.ok && Array.isArray(parsed.strings)) ? parsed.strings.slice() : raw.split(/\s+/).filter(Boolean);
         }
-        // Αν δεν υπάρχουν ρητοί δείκτες οκτάβας (, ή ') και είναι γράμματα από χαμηλή προς ψηλή (π.χ. "E A D G B e"),
-        // κρατάμε την ανιούσα σειρά οκτάβας (διότι στο ABC η οκτάβα αλλάζει στο C, όχι στο A).
-        if (custom.length >= 2 && !custom.some(tok => /[,']/.test(tok)) && custom.every(tok => /^[_^=]*[A-Ga-g]$/.test(tok))) {
-            const scale = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
-            const accVal = (acc) => acc === '^' ? 1 : (acc === '^^' ? 2 : (acc === '_' ? -1 : (acc === '__' ? -2 : 0)));
-            const toMidi = (tok) => {
-                const m = tok.match(/^([_^=]*)([A-Ga-g])$/);
-                const base = 48 + scale[m[2].toUpperCase()] + accVal(m[1]);
-                return (m[2] === m[2].toLowerCase()) ? (base + 12) : base;
-            };
-            const toAbc = (tok, midiTarget) => {
-                const m = tok.match(/^([_^=]*)([A-Ga-g])$/);
-                const baseC4 = 48 + scale[m[2].toUpperCase()] + accVal(m[1]);
-                const octShift = Math.round((midiTarget - baseC4) / 12);
-                const ch = m[2].toUpperCase();
-                if (octShift >= 1) {
-                    return m[1] + ch.toLowerCase() + "'".repeat(octShift - 1);
-                }
-                return m[1] + ch + ','.repeat(-octShift);
-            };
-            let prev = toMidi(custom[0]);
-            const normalized = [custom[0]];
-            for (let i = 1; i < custom.length; i++) {
-                let m = toMidi(custom[i]);
-                while (m <= prev) m += 12;
-                normalized.push(toAbc(custom[i], m));
-                prev = m;
-            }
-            return normalized;
-        }
-        return custom;
+        return raw.split(/\s+/).filter(Boolean);
     }
-    return presets[instrument] ? presets[instrument].tuning : null;
+    if (AT && AT.TUNINGS && AT.TUNINGS[instrument] && Array.isArray(AT.TUNINGS[instrument].strings)) {
+        return AT.TUNINGS[instrument].strings.slice();
+    }
+    return window.MNOTES_TAB_PRESETS[instrument] ? window.MNOTES_TAB_PRESETS[instrument].tuning.slice() : null;
 };
 
 window.parseMnotesTab = function (abcSource) {
+    const AT = _getAbcTab();
     const src = String(abcSource || '');
-    const match = src.match(/^[ \t]*%%mnotes-tab:\s*([\w-]+)(?::([^\r\n]*))?/m);
-    if (!match) {
-        return { enabled: false, instrument: null, customTuning: '', tuning: null };
+    if (AT && typeof AT.read === 'function') {
+        const dir = AT.read(src);
+        if (!dir) {
+            return { enabled: false, instrument: null, customTuning: '', tuning: null, only: false, directiveName: null };
+        }
+        const tuning = (dir.tuning && Array.isArray(dir.tuning.strings))
+            ? dir.tuning.strings.slice()
+            : window.resolveTabTuning(dir.instrument, '');
+        const customTuning = (dir.instrument === 'custom' && tuning) ? tuning.join(' ') : '';
+        return {
+            enabled: true,
+            instrument: dir.instrument,
+            customTuning,
+            tuning,
+            only: Boolean(dir.only),
+            directiveName: dir.name || null
+        };
     }
-    const instrument = match[1];
-    const customTuning = (match[2] || '').trim();
-    const tuning = (instrument === 'custom' && !customTuning)
-        ? null
-        : window.resolveTabTuning(instrument, customTuning);
-    return { enabled: true, instrument, customTuning, tuning };
+    return { enabled: false, instrument: null, customTuning: '', tuning: null, only: false, directiveName: null };
 };
 
 window.setMnotesTab = function (abcSource, opts) {
-    const stripped = String(abcSource || '')
-        .split(/\r?\n/)
-        .filter(line => !/^\s*%%mnotes-tab:/i.test(line))
-        .join('\n')
-        .replace(/^\n+/, '');
-    if (!opts || !opts.enabled) {
-        return stripped;
+    const AT = _getAbcTab();
+    const src = String(abcSource || '');
+    if (AT && typeof AT.write === 'function') {
+        if (!opts || !opts.enabled) {
+            return AT.write(src, null, 'mnotes-tab');
+        }
+        const inst = String(opts.instrument || 'guitar').trim();
+        const spec = { instrument: inst };
+        if (inst === 'custom' && opts.customTuning) {
+            const parsed = typeof AT.parseTuning === 'function' ? AT.parseTuning(String(opts.customTuning).trim()) : null;
+            spec.strings = (parsed && parsed.ok && Array.isArray(parsed.strings))
+                ? parsed.strings
+                : String(opts.customTuning).trim().split(/\s+/).filter(Boolean);
+        }
+        if (opts.only) spec.only = true;
+        return AT.write(src, spec, 'mnotes-tab');
     }
-    const inst = String(opts.instrument || 'guitar').trim();
-    let directive = `%%mnotes-tab: ${inst}`;
-    if (inst === 'custom' && opts.customTuning) {
-        directive += `:${String(opts.customTuning).trim()}`;
-    }
-    return stripped ? `${directive}\n${stripped}` : directive;
+    return src;
 };
 
 /**
@@ -1810,30 +1817,95 @@ window.buildAbcScoreRenderSpec = function (params) {
     };
 };
 
-window.buildAbcTablatureOptions = function (renderText, capoInput) {
-    const tabInfo = (typeof window.parseMnotesTab === 'function')
-        ? window.parseMnotesTab(renderText)
-        : { enabled: false };
-    if (!tabInfo.enabled || !tabInfo.tuning) return null;
-    const capo = Math.max(0, parseInt(capoInput, 10) || 0);
-    const isBass = tabInfo.instrument === 'bass';
+window.resolveAbcTabLabel = function (instrument) {
+    if (!instrument || instrument === 'custom') {
+        return (typeof t === 'function' ? t('lbl_tab_inst_custom', 'Custom') : 'Custom');
+    }
     const instLabels = {
         guitar: (typeof t === 'function' ? t('lbl_tab_inst_guitar', 'Guitar') : 'Guitar'),
         bass: (typeof t === 'function' ? t('lbl_tab_inst_bass', 'Bass') : 'Bass'),
         bouzouki3: (typeof t === 'function' ? t('lbl_tab_inst_bouzouki3', 'Bouzouki 3') : 'Bouzouki 3'),
         bouzouki4: (typeof t === 'function' ? t('lbl_tab_inst_bouzouki4', 'Bouzouki 4') : 'Bouzouki 4'),
-        custom: (typeof t === 'function' ? t('lbl_tab_inst_custom', 'Custom') : 'Custom')
+        baglamas: (typeof t === 'function' ? t('lbl_tab_inst_baglamas', 'Baglamas') : 'Baglamas')
     };
-    const instLabel = instLabels[tabInfo.instrument] || tabInfo.instrument || 'Guitar';
-    const opt = {
-        instrument: isBass ? 'bass' : 'guitar',
-        tuning: tabInfo.tuning
-    };
-    if (capo > 0) {
-        opt.capo = capo;
-        opt.label = `${instLabel} capo ${capo}`;
+    return instLabels[instrument] || instrument;
+};
+
+window.resolveAbcPaperColor = function (el, explicitPaper) {
+    if (explicitPaper && typeof explicitPaper === 'string') return explicitPaper;
+    try {
+        let cur = el;
+        while (cur && cur !== document.documentElement) {
+            const bg = window.getComputedStyle(cur).backgroundColor;
+            if (bg && bg !== 'transparent' && bg !== 'rgba(0, 0, 0, 0)') {
+                return bg;
+            }
+            cur = cur.parentElement;
+        }
+        const bodyBg = window.getComputedStyle(document.body).backgroundColor;
+        if (bodyBg && bodyBg !== 'transparent' && bodyBg !== 'rgba(0, 0, 0, 0)') return bodyBg;
+    } catch (_e) { /* fallback */ }
+    return '#ffffff';
+};
+
+window.renderAbcWithTab = function (target, abcText, baseOpts, ctx) {
+    if (typeof ABCJS === 'undefined' || typeof ABCJS.renderAbc !== 'function') return null;
+    const el = (typeof target === 'string') ? document.getElementById(target) : target;
+    if (!el) return null;
+    const abc = String(abcText || '');
+    const opts = Object.assign({}, baseOpts || {});
+    const c = (ctx && typeof ctx === 'object') ? ctx : {};
+    const capo = Math.max(0, parseInt(c.capo, 10) || 0);
+    const AT = (typeof window.AbcTab !== 'undefined') ? window.AbcTab : null;
+
+    let tab = null;
+    if (AT && typeof AT.getTab === 'function') {
+        const rawDir = typeof AT.read === 'function' ? AT.read(abc) : null;
+        const labelOpt = (c.label !== undefined)
+            ? c.label
+            : (rawDir && rawDir.instrument && rawDir.instrument !== 'custom'
+                ? window.resolveAbcTabLabel(rawDir.instrument)
+                : undefined);
+        tab = AT.getTab(abc, labelOpt !== undefined ? { capo, label: labelOpt } : { capo });
     }
-    return [opt];
+    if (tab && AT && typeof AT.abcjsOptions === 'function') {
+        Object.assign(opts, AT.abcjsOptions(tab, opts));
+    }
+    if (tab && opts.wrap && AT && typeof AT.lineBreaks === 'function') {
+        const w = opts.wrap;
+        delete opts.wrap;
+        const b = AT.lineBreaks(ABCJS, abc, opts);
+        if (b) opts.lineBreaks = b;
+        else opts.wrap = w;
+    }
+    const visualObjArray = ABCJS.renderAbc(target, abc, opts);
+    const tune = (visualObjArray && visualObjArray[0]) ? visualObjArray[0] : null;
+    if (tab && tune && AT && typeof AT.finish === 'function') {
+        const rect = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+        const isMeasurable = el.isConnected && (!rect || rect.width > 0 || rect.height > 0 || el.style.visibility === 'hidden');
+        if (isMeasurable) {
+            const paper = window.resolveAbcPaperColor(el, c.paper);
+            AT.finish(el, tune, abc, tab, { paper });
+        }
+    }
+    if (tune && AT && typeof AT.cleanWarnings === 'function') {
+        tune.warnings = AT.cleanWarnings(tune.warnings);
+    }
+    return visualObjArray;
+};
+
+window.buildAbcTablatureOptions = function (renderText, capoInput) {
+    const AT = _getAbcTab();
+    if (!AT || typeof AT.getTab !== 'function' || typeof AT.abcjsOptions !== 'function') return null;
+    const rawDir = typeof AT.read === 'function' ? AT.read(renderText) : null;
+    if (!rawDir || !rawDir.tuning) return null;
+    const capo = Math.max(0, parseInt(capoInput, 10) || 0);
+    const labelOpt = (rawDir.instrument && rawDir.instrument !== 'custom')
+        ? window.resolveAbcTabLabel(rawDir.instrument)
+        : undefined;
+    const tab = AT.getTab(renderText, labelOpt !== undefined ? { capo, label: labelOpt } : { capo });
+    if (!tab) return null;
+    return AT.abcjsOptions(tab, {}).tablature || null;
 };
 
 if (typeof module !== 'undefined' && module.exports) {

@@ -673,9 +673,6 @@ window.mNotes.ui.export = window.mNotes.ui.export || {};
             scratch.id = 'print-abc-scratch-' + Math.random().toString(36).slice(2);
             document.body.appendChild(scratch);
             try {
-                const tabOpts = (typeof window.buildAbcTablatureOptions === 'function')
-                    ? window.buildAbcTablatureOptions(renderText, spec.capo || 0)
-                    : null;
                 const renderOptions = {
                     scale: m.scale,
                     oneSvgPerLine: true,
@@ -687,13 +684,11 @@ window.mNotes.ui.export = window.mNotes.ui.export || {};
                     staffwidth: targetStaffW
                 };
                 if (prep.visualTranspose) renderOptions.visualTranspose = prep.visualTranspose;
-                if (tabOpts) {
-                    renderOptions.tablature = tabOpts;
+                if (typeof window.renderAbcWithTab === 'function') {
+                    window.renderAbcWithTab(scratch.id, renderText, renderOptions, { capo: spec.capo || 0, paper: '#ffffff' });
+                } else {
+                    ABCJS.renderAbc(scratch.id, renderText, renderOptions);
                 }
-                ABCJS.renderAbc(scratch.id, renderText, renderOptions);
-                scratch.querySelectorAll('.abcjs-tab-staff .abcjs-clef').forEach(clef => {
-                    clef.style.display = 'none';
-                });
                 // 462: Μετατροπή του CSS transform: scale() της ABCJS σε πραγματικό πλάτος/ύψος SVG
                 // ώστε να μην γίνεται διπλή σμίκρυνση με max-width: 100% και να δουλεύει σωστά η σελιδοποίηση PDF.
                 scratch.querySelectorAll('svg').forEach(svg => {
