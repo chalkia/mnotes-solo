@@ -1857,6 +1857,15 @@ window.renderAbcWithTab = function (target, abcText, baseOpts, ctx) {
     const c = (ctx && typeof ctx === 'object') ? ctx : {};
     const capo = Math.max(0, parseInt(c.capo, 10) || 0);
     const AT = (typeof window.AbcTab !== 'undefined') ? window.AbcTab : null;
+    const targetName = (typeof target === 'string') ? target : (el.id || el.className || el.tagName || 'element');
+
+    // 484: Ακύρωση τυχόν προηγούμενης αναμονής finish/visibility στο ίδιο στοιχείο
+    const token = (el._abcTabRenderToken || 0) + 1;
+    el._abcTabRenderToken = token;
+    if (el._abcTabCleanup) {
+        try { el._abcTabCleanup(); } catch (_e) {}
+        el._abcTabCleanup = null;
+    }
 
     let tab = null;
     if (AT && typeof AT.getTab === 'function') {
@@ -1871,23 +1880,122 @@ window.renderAbcWithTab = function (target, abcText, baseOpts, ctx) {
     if (tab && AT && typeof AT.abcjsOptions === 'function') {
         Object.assign(opts, AT.abcjsOptions(tab, opts));
     }
-    if (tab && opts.wrap && AT && typeof AT.lineBreaks === 'function') {
-        const w = opts.wrap;
-        delete opts.wrap;
-        const b = AT.lineBreaks(ABCJS, abc, opts);
-        if (b) opts.lineBreaks = b;
-        else opts.wrap = w;
-    }
-    const visualObjArray = ABCJS.renderAbc(target, abc, opts);
-    const tune = (visualObjArray && visualObjArray[0]) ? visualObjArray[0] : null;
-    if (tab && tune && AT && typeof AT.finish === 'function') {
-        const rect = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
-        const isMeasurable = el.isConnected && (!rect || rect.width > 0 || rect.height > 0 || el.style.visibility === 'hidden');
-        if (isMeasurable) {
-            const paper = window.resolveAbcPaperColor(el, c.paper);
-            AT.finish(el, tune, abc, tab, { paper });
+
+    // 484 (Βήμα 1): Όταν υπάρχει ταμπλατούρα, υπολογίζουμε ΠΑΝΤΑ αλλαγές γραμμής με βάση staffwidth & scale
+    if (tab && AT && typeof AT.lineBreaks === 'function') {
+        const prevWrap = opts.wrap;
+        if (opts.wrap !== undefined) delete opts.wrap;
+        const breaks = AT.lineBreaks(ABCJS, abc, opts);
+        if (breaks) {
+            opts.lineBreaks = breaks;
+        } else if (prevWrap !== undefined) {
+            opts.wrap = prevWrap;
         }
     }
+
+    // 484 (Βήμα 3): Σε ":only" κρύβουμε προσωρινά ώστε να μη φαίνεται για λίγο πεντάγραμμο + TAB
+    const isOnlyTab = Boolean(tab && tab.only);
+    const savedVis = (el.dataset && el.dataset.abcOrigVis !== undefined)
+        ? el.dataset.abcOrigVis
+        : (el.style ? (el.style.visibility || '') : '');
+    if (isOnlyTab && el.style) {
+        if (el.dataset && el.dataset.abcOrigVis === undefined) {
+            el.dataset.abcOrigVis = savedVis;
+        }
+        el.style.visibility = 'hidden';
+    }
+    const restoreVis = () => {
+        if (!isOnlyTab || !el.style) return;
+        const orig = (el.dataset && el.dataset.abcOrigVis !== undefined) ? el.dataset.abcOrigVis : savedVis;
+        el.style.visibility = orig;
+        if (el.dataset) delete el.dataset.abcOrigVis;
+    };
+
+    const visualObjArray = ABCJS.renderAbc(target, abc, opts);
+    const tune = (visualObjArray && visualObjArray[0]) ? visualObjArray[0] : null;
+
+    if (tab && tune && AT && typeof AT.finish === 'function') {
+        const runFinish = () => {
+            const svgs = Array.from(el.querySelectorAll('svg'));
+            if (!svgs.length) return { ok: false, reason: 'no_svg' };
+            const paper = window.resolveAbcPaperColor(el, c.paper);
+            let allOk = true;
+            for (let i = 0; i < svgs.length; i++) {
+                const res = AT.finish(svgs[i], tune, abc, tab, { paper });
+                if (!res || res.ok !== true) {
+                    allOk = false;
+                }
+            }
+            return allOk ? { ok: true, reason: '' } : { ok: false, reason: 'finish_returned_false' };
+        };
+
+        const isElementMeasurable = () => {
+            if (!el.isConnected) return false;
+            const rect = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+            return !!(rect && rect.width > 0 && rect.height > 0);
+        };
+
+        let initialRes = { ok: false, reason: 'not_measurable' };
+        if (isElementMeasurable()) {
+            initialRes = runFinish();
+        }
+
+        if (initialRes.ok) {
+            restoreVis();
+        } else {
+            // 484 (Βήμα 2): Επανάληψη finish μόλις το στοιχείο γίνει ορατό με πραγματικό μέγεθος
+            let done = false;
+            let ro = null;
+            let io = null;
+            let safetyTimer = null;
+
+            const cleanup = () => {
+                if (ro) { try { ro.disconnect(); } catch (_e) {} ro = null; }
+                if (io) { try { io.disconnect(); } catch (_e) {} io = null; }
+                if (safetyTimer) { clearTimeout(safetyTimer); safetyTimer = null; }
+                if (el._abcTabCleanup === cleanup) el._abcTabCleanup = null;
+            };
+            el._abcTabCleanup = cleanup;
+
+            const tryRetry = (fromTimeout) => {
+                if (done || el._abcTabRenderToken !== token) {
+                    cleanup();
+                    return;
+                }
+                if (!el.isConnected) {
+                    done = true;
+                    cleanup();
+                    return;
+                }
+                if (!fromTimeout && !isElementMeasurable()) return;
+                done = true;
+                cleanup();
+                const retryRes = isElementMeasurable() ? runFinish() : { ok: false, reason: 'timeout_not_measurable' };
+                restoreVis();
+                if (!retryRes.ok && typeof console !== 'undefined' && console.warn) {
+                    console.warn('[ABC-TAB] AbcTab.finish failed after retry:', targetName, retryRes.reason || initialRes.reason);
+                }
+            };
+
+            if (typeof ResizeObserver !== 'undefined') {
+                ro = new ResizeObserver(() => tryRetry(false));
+                try { ro.observe(el); } catch (_e) {}
+            }
+            if (typeof IntersectionObserver !== 'undefined') {
+                io = new IntersectionObserver((entries) => {
+                    if (entries && entries.some(en => en.isIntersecting)) {
+                        tryRetry(false);
+                    }
+                });
+                try { io.observe(el); } catch (_e) {}
+            }
+            // Όριο ασφαλείας 1 s για να μην μείνει κρυφό το ":only" αν δεν γίνει ποτέ μετρήσιμο
+            safetyTimer = setTimeout(() => tryRetry(true), 1000);
+        }
+    } else if (isOnlyTab) {
+        restoreVis();
+    }
+
     if (tune && AT && typeof AT.cleanWarnings === 'function') {
         tune.warnings = AT.cleanWarnings(tune.warnings);
     }

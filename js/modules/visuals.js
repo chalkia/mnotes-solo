@@ -552,6 +552,34 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
         }
     };
 
+    visualsMod._bindResizeRelayout = function() {
+        if (visualsMod._resizeRelayoutBound) return;
+        visualsMod._resizeRelayoutBound = true;
+        let timer = null;
+        const schedule = () => {
+            if (!window.isVisualLayerOpen) return;
+            const vc = document.getElementById('visualLayerContent');
+            if (!vc) return;
+            const curW = Math.floor(vc.clientWidth || 0);
+            if (curW < 80) return;
+            if (visualsMod._lastLayoutWidth && Math.abs(curW - visualsMod._lastLayoutWidth) <= 10) return;
+            clearTimeout(timer);
+            timer = setTimeout(() => {
+                if (!window.isVisualLayerOpen) return;
+                visualsMod.relayoutActiveVisual();
+            }, 200);
+        };
+        if (typeof ResizeObserver !== 'undefined') {
+            const vc = document.getElementById('visualLayerContent');
+            if (vc) {
+                visualsMod._vcResizeObserver = new ResizeObserver(schedule);
+                visualsMod._vcResizeObserver.observe(vc);
+            }
+        }
+        window.addEventListener('resize', schedule);
+        window.addEventListener('orientationchange', schedule);
+    };
+
     visualsMod.relayoutActiveVisual = function() {
         if (!window.isVisualLayerOpen) return;
         if (visualsMod._abcSource && document.getElementById('stage-abc-pages')) {
@@ -903,6 +931,8 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
             requestAnimationFrame(() => visualsMod._layoutAndRenderAbc(abcText, attempt + 1, restoreOpts));
             return;
         }
+        visualsMod._lastLayoutWidth = Math.floor(vc.clientWidth || paperW);
+        visualsMod._bindResizeRelayout();
 
         const curSong = (typeof currentSongId !== 'undefined' && currentSongId && typeof library !== 'undefined' && Array.isArray(library))
             ? library.find(x => x && x.id === currentSongId)

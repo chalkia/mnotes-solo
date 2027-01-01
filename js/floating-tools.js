@@ -1124,7 +1124,7 @@ const FloatingTools = {
             if (curW >= 140 && Math.abs(curW - (inst.lastWidth || 0)) > 10) {
                 inst.lastWidth = curW;
                 clearTimeout(inst._resizeTimer);
-                inst._resizeTimer = setTimeout(() => this.refreshContent(viewerId), 80);
+                inst._resizeTimer = setTimeout(() => this.refreshContent(viewerId), 200);
             }
         });
         resizeObserver.observe(viewer);
@@ -1988,7 +1988,7 @@ const FloatingTools = {
                 if (curW >= 140 && Math.abs(curW - (inst.lastWidth || 0)) > 10) {
                     inst.lastWidth = curW;
                     clearTimeout(inst._resizeTimer);
-                    inst._resizeTimer = setTimeout(() => this.refreshContent(id), 80);
+                    inst._resizeTimer = setTimeout(() => this.refreshContent(id), 200);
                 }
             }
         });

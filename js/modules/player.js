@@ -1284,7 +1284,7 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
                         clearTimeout(resizeTimer);
                         resizeTimer = setTimeout(() => {
                             paintInlineAbc(paper, el, container, el._loadedAbcText, getStageAbcTransposeParams(el));
-                        }, 60);
+                        }, 200);
                     }
                 });
                 ro.observe(paper);
