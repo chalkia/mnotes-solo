@@ -1539,6 +1539,10 @@ window.mNotes.ui.utils = window.mNotes.ui.utils || {};
             cancel: () => {
                 cleanup();
                 if (onCancel) onCancel();
+            },
+            complete: () => {
+                cleanup();
+                if (onComplete) onComplete();
             }
         };
     };

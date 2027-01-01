@@ -159,7 +159,7 @@ var allSetlists = {};
 
 var userSettings = JSON.parse(localStorage.getItem('mnotes_settings')) || {
     scrollSpeed: 50, maxCapo: 12, theme: (typeof document !== 'undefined' && document.body && document.body.classList.contains('theme-dark')) ? 'theme-dark' : 'theme-slate', introScale: 0, keepScreenOn: false, sortMethod: 'modified',
-    chordSize: 1, chordDist: 0, chordColor: 'default', playDelay: 0, introLabel: 'Intro', interLabel: 'Inter',
+    chordSize: 1, chordDist: 0, chordColor: 'default', playDelay: 3, playDelayEnabled: false, introLabel: 'Intro', interLabel: 'Inter',
     metronomePitch: 800
 };
 // Migration for accidentals

@@ -368,6 +368,7 @@ window.readLocalAccountPrefs = function () {
         smartScrollOnPlay: us.smartScrollOnPlay,
         scrollDelay: us.scrollDelay,
         playDelay: us.playDelay,
+        playDelayEnabled: us.playDelayEnabled,
         hideIntroInter: us.hideIntroInter,
         keyBadgeAction: us.keyBadgeAction,
         refFreq: us.refFreq,
@@ -389,7 +390,7 @@ window.applyAccountPrefsToLocal = function (appObj, opts) {
     const settingsKeys = [
         'lang', 'theme', 'sortMethod', 'accidentalMode', 'maxCapo',
         'introLabel', 'interLabel', 'showChords', 'smartScrollOnPlay',
-        'scrollDelay', 'playDelay', 'hideIntroInter', 'keyBadgeAction',
+        'scrollDelay', 'playDelay', 'playDelayEnabled', 'hideIntroInter', 'keyBadgeAction',
         'refFreq', 'metronomePitch'
     ];
     for (const k of settingsKeys) {

@@ -17,6 +17,7 @@
         'smartScrollOnPlay',
         'scrollDelay',
         'playDelay',
+        'playDelayEnabled',
         'hideIntroInter',
         'keyBadgeAction',
         'refFreq',
@@ -37,7 +38,8 @@
         showChords: true,
         smartScrollOnPlay: true,
         scrollDelay: 10,
-        playDelay: 0,
+        playDelay: 3,
+        playDelayEnabled: false,
         hideIntroInter: false,
         keyBadgeAction: 'key',
         refFreq: 440,
@@ -113,7 +115,9 @@
             case 'scrollDelay':
                 return clampInt(val, 0, 30, ACCOUNT_PREF_DEFAULTS.scrollDelay);
             case 'playDelay':
-                return clampInt(val, 0, 15, ACCOUNT_PREF_DEFAULTS.playDelay);
+                return clampInt(val, 1, 15, ACCOUNT_PREF_DEFAULTS.playDelay);
+            case 'playDelayEnabled':
+                return !!val;
             case 'hideIntroInter':
                 return !!val;
             case 'keyBadgeAction':

@@ -6944,6 +6944,103 @@ body.play-mode .floating-window.is-minimized {
 .floating-window.is-minimized .fw-more-menu {
     display: none !important;
 }
+/* 483: Floating YouTube video — never pass-through, never inverted, keeps iframe alive on minimize */
+.floating-window.is-video {
+    min-width: 280px;
+    min-height: 195px;
+    background: #0b0f19;
+}
+.floating-window.is-video .fw-body {
+    background: #000;
+    padding: 0 !important;
+    overflow: hidden !important;
+    position: relative;
+}
+.floating-window.is-video.is-minimized .fw-body {
+    display: block !important;
+    height: 0 !important;
+    min-height: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
+}
+.floating-window.is-video .fw-btn-more,
+.floating-window.is-video .fw-more-menu {
+    display: none !important;
+}
+.btn-video-header-action {
+    background: transparent;
+    border: 1px solid transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    border-radius: 5px;
+    padding: 2px 6px;
+    font-size: 0.78rem;
+    line-height: 1.2;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.btn-video-header-action:hover {
+    color: var(--text-main);
+    background: rgba(255, 255, 255, 0.08);
+    border-color: var(--border-color);
+}
+.btn-video-header-action.is-active {
+    color: #000;
+    background: var(--accent, #22c55e);
+    border-color: var(--accent, #22c55e);
+    font-weight: 700;
+}
+.video-floating-placeholder {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 12px;
+    text-align: center;
+    background: rgba(15, 23, 42, 0.85);
+    color: var(--text-main, #f8fafc);
+    font-size: 0.85rem;
+}
+.video-floating-placeholder button {
+    border: 1px solid var(--accent, #22c55e);
+    background: transparent;
+    color: var(--accent, #22c55e);
+    border-radius: 6px;
+    padding: 6px 12px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+.video-floating-placeholder button:hover {
+    background: var(--accent, #22c55e);
+    color: #000;
+}
+.fw-btn-dock {
+    min-width: 24px;
+    height: 22px;
+    border: none;
+    background: transparent;
+    color: var(--text-main);
+    cursor: pointer;
+    border-radius: 4px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 4px;
+}
+.fw-btn-dock:hover {
+    background: rgba(255, 255, 255, 0.12);
+}
 .fw-header {
     background: var(--surface-ctl, var(--bg-sidebar));
     color: var(--text-main);

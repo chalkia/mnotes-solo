@@ -605,7 +605,9 @@ window.mNotes.ui.rhythm = window.mNotes.ui.rhythm || {};
             return;
         }
 
-        const delay = (typeof userSettings !== 'undefined' && typeof userSettings.playDelay !== 'undefined') ? parseInt(userSettings.playDelay, 10) : 0;
+        const delay = (typeof window.getEffectivePlayDelay === 'function')
+            ? window.getEffectivePlayDelay()
+            : ((typeof userSettings !== 'undefined' && userSettings.playDelayEnabled && typeof userSettings.playDelay !== 'undefined') ? parseInt(userSettings.playDelay, 10) : 0);
         if (delay > 0 && typeof window.runPlayCountdown === 'function') {
             window.runPlayCountdown(delay, () => {
                 rhythmMod.startPlayMaster(currentBpm);
