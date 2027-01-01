@@ -467,7 +467,9 @@ window.mNotes.ui.visuals = window.mNotes.ui.visuals || {};
                         relX: Number.isFinite(item.relX) ? item.relX : undefined,
                         relY: Number.isFinite(item.relY) ? item.relY : undefined,
                         relW: Number.isFinite(item.relW) ? item.relW : undefined,
-                        relH: Number.isFinite(item.relH) ? item.relH : undefined
+                        relH: Number.isFinite(item.relH) ? item.relH : undefined,
+                        width: Number.isFinite(item.width) && item.width > 0 ? item.width : undefined,
+                        height: Number.isFinite(item.height) && item.height > 0 ? item.height : undefined
                     },
                     restorePage: item.page || 1,
                     restoreScrollTop: item.scrollTop || 0,

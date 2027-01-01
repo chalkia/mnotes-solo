@@ -120,8 +120,17 @@ window.mNotes.ui.export = window.mNotes.ui.export || {};
     };
 
     exportMod.openPrintOptionsModal = function() {
+        if (typeof canUserPerform === 'function' && !canUserPerform('PRINT')) {
+            if (typeof onSongLimitReached === 'function') onSongLimitReached('print');
+            else if (typeof onSongLimitReached === 'function') onSongLimitReached('print');
+            else if (typeof promptUpgrade === 'function') promptUpgrade(t('msg_print_setlist_pdf'));
+            return;
+        }
         const modal = document.getElementById('printOptionsModal');
-        if (!modal) return exportMod.executePrintPDF({});
+        if (!modal) {
+            console.warn('[ExportPDF] #printOptionsModal not found; falling back to executePrintPDF({})');
+            return exportMod.executePrintPDF({});
+        }
 
         const prefs = resolveEffectivePrintPrefs();
         const elLyrics = document.getElementById('printOptLyricsOnly');
@@ -181,9 +190,8 @@ window.mNotes.ui.export = window.mNotes.ui.export || {};
             return;
         }
 
-        const isSoloEd = (typeof window !== 'undefined' && (typeof window.currentEdition === 'function' ? window.currentEdition() === 'solo' : window.MNOTES_EDITION === 'solo'));
         const modalEl = (typeof document !== 'undefined' && document.getElementById) ? document.getElementById('printOptionsModal') : null;
-        if (!(opts && opts.immediate) && !isSoloEd && modalEl) {
+        if (!(opts && opts.immediate) && modalEl) {
             exportMod.openPrintOptionsModal();
             return;
         }
@@ -204,11 +212,11 @@ window.mNotes.ui.export = window.mNotes.ui.export || {};
         }
 
         const eff = resolveEffectivePrintPrefs(opts);
-        var showToC = true;
-        var showTocKey = false;
-        var showSongNumbers = true;
-        var showCoverPage = true;
-        var printLyricsOnly = false;
+        var showToC = eff.toc;
+        var showTocKey = eff.toc && eff.tocKey;
+        var showSongNumbers = eff.songNumbers;
+        var showCoverPage = eff.cover !== 'none';
+        var printLyricsOnly = eff.lyricsOnly;
         var initialPrintMyCapo = eff.printMyCapo;
 
         const chordRx = getChordRxStr();

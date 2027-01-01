@@ -449,6 +449,8 @@ const FloatingTools = {
             relY: Number.isFinite(inst.relY) ? Math.round(inst.relY * 10000) / 10000 : undefined,
             relW,
             relH,
+            width: Number.isFinite(inst.desiredWidth) && inst.desiredWidth > 0 ? Math.round(inst.desiredWidth) : undefined,
+            height: Number.isFinite(inst.desiredHeight) && inst.desiredHeight > 0 ? Math.round(inst.desiredHeight) : undefined,
             page,
             scrollTop: this._getInstanceScrollTop(viewerId),
             zIndex: (inst.el && parseInt(inst.el.style.zIndex, 10)) || 500,
@@ -962,8 +964,11 @@ const FloatingTools = {
         }
         if (restoreRect) {
             const curInst = this.instances[viewerId];
-            if (Number.isFinite(restoreRect.width) && restoreRect.width > 0) curInst.desiredWidth = Math.round(restoreRect.width);
-            if (Number.isFinite(restoreRect.height) && restoreRect.height > 0) curInst.desiredHeight = Math.round(restoreRect.height);
+            const hasExplicitW = Number.isFinite(restoreRect.width) && restoreRect.width > 0;
+            const hasExplicitH = Number.isFinite(restoreRect.height) && restoreRect.height > 0;
+            if (hasExplicitW) curInst.desiredWidth = Math.round(restoreRect.width);
+            if (hasExplicitH) curInst.desiredHeight = Math.round(restoreRect.height);
+            curInst._hasExplicitSize = hasExplicitW && hasExplicitH;
             if (Number.isFinite(restoreRect.relX)) curInst.relX = Math.min(1, Math.max(0, restoreRect.relX));
             if (Number.isFinite(restoreRect.relY)) curInst.relY = Math.min(1, Math.max(0, restoreRect.relY));
             if (Number.isFinite(restoreRect.relW)) curInst.relW = Math.min(1, Math.max(0.05, restoreRect.relW));
@@ -1808,6 +1813,11 @@ const FloatingTools = {
             if (opts && opts.fromActualSize && rect.width > 0 && rect.height > 0) {
                 wantW = Math.round(rect.width);
                 wantH = Math.round(rect.height);
+            } else if (!(opts && opts.fromActualSize) && instance._hasExplicitSize && Number.isFinite(instance.desiredWidth) && instance.desiredWidth > 0 && Number.isFinite(instance.desiredHeight) && instance.desiredHeight > 0 && instance.desiredWidth <= bounds.width && instance.desiredHeight <= bounds.height) {
+                wantW = instance.desiredWidth;
+                wantH = instance.desiredHeight;
+                if (bounds.width > 0) instance.relW = Math.round(Math.min(1, Math.max(0.05, wantW / bounds.width)) * 10000) / 10000;
+                if (bounds.height > 0) instance.relH = Math.round(Math.min(1, Math.max(0.05, wantH / bounds.height)) * 10000) / 10000;
             } else if (!(opts && opts.fromActualSize) && Number.isFinite(instance.relW) && Number.isFinite(instance.relH) && bounds.width > 0 && bounds.height > 0) {
                 wantW = Math.round(instance.relW * bounds.width);
                 wantH = Math.round(instance.relH * bounds.height);
@@ -1894,17 +1904,27 @@ const FloatingTools = {
         const hasRelSize = Number.isFinite(layout.relW) && Number.isFinite(layout.relH) && layout.relW > 0 && layout.relH > 0;
         let migratedStaleLayout = false;
         let wantW, wantH;
-        if (hasRelSize) {
+        const hasValidParsedW = Number.isFinite(parsedW) && parsedW > 0;
+        const hasValidParsedH = Number.isFinite(parsedH) && parsedH > 0;
+        if (hasValidParsedW && hasValidParsedH && parsedW <= bounds.width && parsedH <= bounds.height) {
+            // 492: Όταν το αποθηκευμένο μέγεθος σε pixels χωράει στα τρέχοντα όρια, το διατηρούμε αυτούσιο
+            // (αποφεύγεται συρρίκνωση από στιγμιαία διαφορά ύψους κεφαλίδας Σκηνής στο reload της Solo).
+            wantW = parsedW;
+            wantH = parsedH;
+            instance._hasExplicitSize = true;
+            instance.relW = bounds.width > 0 ? Math.round(Math.min(1, Math.max(0.05, parsedW / bounds.width)) * 10000) / 10000 : (hasRelSize ? Number(layout.relW) : 0.5);
+            instance.relH = bounds.height > 0 ? Math.round(Math.min(1, Math.max(0.05, parsedH / bounds.height)) * 10000) / 10000 : (hasRelSize ? Number(layout.relH) : 0.5);
+        } else if (hasRelSize) {
             instance.relW = Math.min(1, Math.max(0.05, Number(layout.relW)));
             instance.relH = Math.min(1, Math.max(0.05, Number(layout.relH)));
             wantW = Math.round(instance.relW * bounds.width);
             wantH = Math.round(instance.relH * bounds.height);
         } else {
-            wantW = (Number.isFinite(parsedW) && parsedW > 0) ? parsedW : Math.min(450, bounds.width);
-            wantH = (Number.isFinite(parsedH) && parsedH > 0) ? parsedH : Math.min(540, bounds.height);
+            wantW = hasValidParsedW ? parsedW : Math.min(450, bounds.width);
+            wantH = hasValidParsedH ? parsedH : Math.min(540, bounds.height);
             if (bounds.width > 0) instance.relW = Math.round(Math.min(1, Math.max(0.05, wantW / bounds.width)) * 10000) / 10000;
             if (bounds.height > 0) instance.relH = Math.round(Math.min(1, Math.max(0.05, wantH / bounds.height)) * 10000) / 10000;
-            if (Number.isFinite(parsedW) && parsedW > 0) migratedStaleLayout = true;
+            if (hasValidParsedW) migratedStaleLayout = true;
         }
 
         const curW = Math.max(minW, Math.min(bounds.width, wantW));

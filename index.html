@@ -1794,6 +1794,57 @@
             </div>
         </div>
 
+        <!-- PRINT / PDF OPTIONS MODAL (Pro & Paid Solo) -->
+        <div id="printOptionsModal" class="modal" style="display:none; z-index: 3600;" role="dialog" aria-modal="true" aria-labelledby="printOptionsTitle">
+            <div class="modal-content" style="max-width: 460px;">
+                <div class="modal-header" style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+                    <h3 id="printOptionsTitle" style="margin:0; color:var(--accent); display:flex; align-items:center; gap:8px;">
+                        <i class="fas fa-file-pdf" aria-hidden="true"></i>
+                        <span data-i18n="ttl_print_options">Επιλογές εκτύπωσης PDF</span>
+                    </h3>
+                    <button id="btnClosePrintOptions" type="button" class="close-btn" onclick="window.mNotes?.ui?.export?.closePrintOptionsModal?.()" aria-label="Κλείσιμο">&times;</button>
+                </div>
+                <div class="print-options-list" style="display:flex; flex-direction:column; gap:10px;">
+                    <label class="setting-row setting-check-row" style="min-height:44px;">
+                        <span data-i18n="opt_print_lyrics_short">Μόνο στίχοι</span>
+                        <input type="checkbox" id="printOptLyricsOnly" class="settings-check">
+                    </label>
+                    <label class="setting-row setting-check-row" style="min-height:44px;">
+                        <span data-i18n="lbl_print_my_capo">Τύπωνε το capo μου</span>
+                        <input type="checkbox" id="printOptMyCapo" class="settings-check" checked>
+                    </label>
+                    <label class="setting-row" style="min-height:44px;">
+                        <span data-i18n="lbl_print_cover">Εξώφυλλο</span>
+                        <select id="printOptCover" class="set-select">
+                            <option value="simple" data-i18n="opt_print_cover_simple">Απλό (τίτλος &amp; λογότυπο)</option>
+                            <option value="none" data-i18n="opt_print_cover_none">Χωρίς εξώφυλλο</option>
+                        </select>
+                    </label>
+                    <label class="setting-row setting-check-row" style="min-height:44px;">
+                        <span data-i18n="lbl_pdf_toc_short">Πίνακας περιεχομένων</span>
+                        <input type="checkbox" id="printOptToc" class="settings-check" checked>
+                    </label>
+                    <label id="printOptTocKeyRow" class="setting-row setting-check-row" style="min-height:44px; padding-left:14px;">
+                        <span data-i18n="opt_pdf_toc_key">Τονικότητα στα περιεχόμενα</span>
+                        <input type="checkbox" id="printOptTocKey" class="settings-check" checked>
+                    </label>
+                    <label class="setting-row setting-check-row" style="min-height:44px;">
+                        <span data-i18n="opt_pdf_song_numbers">Αρίθμηση τραγουδιών</span>
+                        <input type="checkbox" id="printOptSongNumbers" class="settings-check" checked>
+                    </label>
+                </div>
+                <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:18px;">
+                    <button id="btnCancelPrintPdf" type="button" class="modal-btn cancel btn-secondary" onclick="window.mNotes?.ui?.export?.closePrintOptionsModal?.()">
+                        <span data-i18n="btn_cancel">Ακύρωση</span>
+                    </button>
+                    <button id="btnConfirmPrintPdf" type="button" class="modal-btn accent">
+                        <i class="fas fa-print" aria-hidden="true"></i>
+                        <span data-i18n="btn_print">Εκτύπωση</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+
         <!-- UNIFIED DIALOG OVERLAY (2.8 / Variant C) -->
         <div id="mDialogOverlay" class="mdialog-overlay" style="display:none;" role="dialog" aria-modal="true">
             <div class="mdialog-card">
@@ -1938,13 +1989,13 @@
         <script src="js/auth.js?v=2.10.1T.281226"></script>
         <script src="js/basicmetronome.js?v=2.10.1T.281226"></script>
         <script src="js/permissions.js?v=2.10.1T.281226"></script>
-        <script src="libs/fflate.min.js?v=2.10.1T.281226-2d1257e"></script>
-        <script src="js/modules/package.js?v=2.10.1T.281226-2d1257e"></script>
-        <script src="js/solo/local-storage-policy.js?v=2.10.1T.281226-2d1257e"></script>
-        <script src="js/solo/local-assets.js?v=2.10.1T.281226-2d1257e"></script>
-        <script src="js/solo/backup.js?v=2.10.1T.281226-2d1257e"></script>
-        <script src="js/solo/messages.js?v=2.10.1T.281226-2d1257e"></script>
-        <script src="js/solo/account.js?v=2.10.1T.281226-2d1257e"></script>
+        <script src="libs/fflate.min.js?v=2.10.1T.281226-9537655"></script>
+        <script src="js/modules/package.js?v=2.10.1T.281226-9537655"></script>
+        <script src="js/solo/local-storage-policy.js?v=2.10.1T.281226-9537655"></script>
+        <script src="js/solo/local-assets.js?v=2.10.1T.281226-9537655"></script>
+        <script src="js/solo/backup.js?v=2.10.1T.281226-9537655"></script>
+        <script src="js/solo/messages.js?v=2.10.1T.281226-9537655"></script>
+        <script src="js/solo/account.js?v=2.10.1T.281226-9537655"></script>
         <script src="js/logic.js?v=2.10.1T.281226"></script>
         <script src="js/upload-manager.js?v=2.10.1T.281226"></script>
         <script src="js/floating-tools.js?v=2.10.1T.281226"></script>
