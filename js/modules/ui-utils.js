@@ -1401,8 +1401,14 @@ window.mNotes.ui.utils = window.mNotes.ui.utils || {};
         if (window.activePlayCountdown) {
             window.activePlayCountdown.cancel();
         }
-        
-        const overlay = document.createElement('div');
+
+        // 487: Όταν το βίντεο είναι σε Document PiP, η αντίστροφη μέτρηση εμφανίζεται ΜΕΣΑ στο PiP
+        const pipWin = (window._activeVideoPipWin && !window._activeVideoPipWin.closed && window._activeVideoPipWin.document && window._activeVideoPipWin.document.body)
+            ? window._activeVideoPipWin
+            : null;
+        const targetDoc = pipWin ? pipWin.document : document;
+
+        const overlay = targetDoc.createElement('div');
         overlay.id = 'play-countdown-overlay';
         overlay.style.cssText = `
             position: fixed;
@@ -1423,8 +1429,8 @@ window.mNotes.ui.utils = window.mNotes.ui.utils || {};
             animation: fadeInPlayDelay 0.25s ease-out;
         `;
         
-        if (!document.getElementById('play-delay-keyframes')) {
-            const style = document.createElement('style');
+        if (!targetDoc.getElementById('play-delay-keyframes')) {
+            const style = targetDoc.createElement('style');
             style.id = 'play-delay-keyframes';
             style.innerHTML = `
                 @keyframes fadeInPlayDelay {
@@ -1438,10 +1444,10 @@ window.mNotes.ui.utils = window.mNotes.ui.utils || {};
                     100% { transform: scale(0.9); opacity: 0; }
                 }
             `;
-            document.head.appendChild(style);
+            targetDoc.head.appendChild(style);
         }
         
-        const circle = document.createElement('div');
+        const circle = targetDoc.createElement('div');
         circle.style.cssText = `
             width: 150px;
             height: 150px;
@@ -1459,7 +1465,7 @@ window.mNotes.ui.utils = window.mNotes.ui.utils || {};
             transition: all 0.2s;
         `;
         
-        const label = document.createElement('div');
+        const label = targetDoc.createElement('div');
         label.style.cssText = `
             font-size: 1.3rem;
             font-weight: bold;
@@ -1472,7 +1478,7 @@ window.mNotes.ui.utils = window.mNotes.ui.utils || {};
         const isEl = (typeof currentLang !== 'undefined' && currentLang === 'el');
         label.innerText = isEl ? 'ΧΡΟΝΟΣ ΠΡΟΕΤΟΙΜΑΣΙΑΣ' : 'PREPARATION TIME';
         
-        const cancelBtn = document.createElement('button');
+        const cancelBtn = targetDoc.createElement('button');
         cancelBtn.style.cssText = `
             padding: 12px 30px;
             border-radius: 30px;
@@ -1500,7 +1506,7 @@ window.mNotes.ui.utils = window.mNotes.ui.utils || {};
         overlay.appendChild(circle);
         overlay.appendChild(label);
         overlay.appendChild(cancelBtn);
-        document.body.appendChild(overlay);
+        targetDoc.body.appendChild(overlay);
         
         let timeLeft = delaySeconds;
         circle.innerText = timeLeft;

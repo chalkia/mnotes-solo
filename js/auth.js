@@ -315,6 +315,9 @@ async function doLogout() {
             }
         });
 
+        if (window.mNotes?.ui?.player?.closeVideoPiP) {
+            window.mNotes.ui.player.closeVideoPiP({ skipReturn: true });
+        }
         if (typeof FloatingTools !== 'undefined' && typeof FloatingTools.closeAll === 'function') {
             FloatingTools.closeAll();
         }

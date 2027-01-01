@@ -228,6 +228,9 @@ function trimLibraryToGuestLimit(reason = 'user') {
    ========================================= */
 async function handleLogout(reason = 'user') {
     console.log("🧹 [Session] Εκκίνηση αποσύνδεσης. Υποβιβασμός σε Guest...");
+    if (window.mNotes?.ui?.player?.closeVideoPiP) {
+        window.mNotes.ui.player.closeVideoPiP({ skipReturn: true });
+    }
     if (typeof FloatingTools !== 'undefined' && typeof FloatingTools.closeAll === 'function') {
         FloatingTools.closeAll();
     }
@@ -1505,6 +1508,9 @@ async function switchContext(targetId) {
     currentGroupId = targetId;
     // 486β: Κλείσιμο ΟΛΩΝ των αιωρούμενων (και του βίντεο) μόνο σε ΠΡΑΓΜΑΤΙΚΗ αλλαγή βιβλιοθήκης
     // (όχι στην επαναφόρτωση του ίδιου context κατά το boot, που θα έκλεινε τα auto-opened συνημμένα).
+    if (prevGroupId !== targetId && window.mNotes?.ui?.player?.closeVideoPiP) {
+        window.mNotes.ui.player.closeVideoPiP({ skipReturn: true });
+    }
     if (prevGroupId !== targetId && typeof FloatingTools !== 'undefined' && typeof FloatingTools.closeAll === 'function') {
         FloatingTools.closeAll();
     }

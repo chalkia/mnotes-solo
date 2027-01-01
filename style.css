@@ -6944,31 +6944,6 @@ body.play-mode .floating-window.is-minimized {
 .floating-window.is-minimized .fw-more-menu {
     display: none !important;
 }
-/* 483: Floating YouTube video — never pass-through, never inverted, keeps iframe alive on minimize */
-.floating-window.is-video {
-    min-width: 280px;
-    min-height: 195px;
-    background: #0b0f19;
-}
-.floating-window.is-video .fw-body {
-    background: #000;
-    padding: 0 !important;
-    overflow: hidden !important;
-    position: relative;
-}
-.floating-window.is-video.is-minimized .fw-body {
-    display: block !important;
-    height: 0 !important;
-    min-height: 0 !important;
-    padding: 0 !important;
-    overflow: hidden !important;
-    visibility: hidden !important;
-    pointer-events: none !important;
-}
-.floating-window.is-video .fw-btn-more,
-.floating-window.is-video .fw-more-menu {
-    display: none !important;
-}
 .btn-video-header-action {
     background: transparent;
     border: 1px solid transparent;
@@ -6994,7 +6969,7 @@ body.play-mode .floating-window.is-minimized {
     border-color: var(--accent, #22c55e);
     font-weight: 700;
 }
-.video-floating-placeholder {
+.video-pip-placeholder {
     position: absolute;
     inset: 0;
     display: flex;
@@ -7004,11 +6979,11 @@ body.play-mode .floating-window.is-minimized {
     gap: 10px;
     padding: 12px;
     text-align: center;
-    background: rgba(15, 23, 42, 0.85);
+    background: rgba(15, 23, 42, 0.88);
     color: var(--text-main, #f8fafc);
     font-size: 0.85rem;
 }
-.video-floating-placeholder button {
+.video-pip-placeholder button {
     border: 1px solid var(--accent, #22c55e);
     background: transparent;
     color: var(--accent, #22c55e);
@@ -7017,11 +6992,8 @@ body.play-mode .floating-window.is-minimized {
     font-size: 0.8rem;
     font-weight: 600;
     cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
 }
-.video-floating-placeholder button:hover {
+.video-pip-placeholder button:hover {
     background: var(--accent, #22c55e);
     color: #000;
 }

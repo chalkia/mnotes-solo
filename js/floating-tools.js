@@ -6,10 +6,21 @@ const FloatingTools = {
     instances: {}, // map of id -> { el, isMinimized, url, title, kind, attObj, abcSource, pdfObj, pdfPage, pdfRendering, resizeObserver }
     _autoLoadTimers: [],
     VIEW_PREFS_KEY: 'mnotes_fw_view_prefs',
-    FLOATING_VIDEO_ID: 'fw-floating-video',
-    FLOATING_VIDEO_KEY: '__mnotes_floating_video__',
+    // 487: Καθαρισμός παλιού κλειδιού layout αιωρούμενου βίντεο μία φορά (χωρίς να αγγιχτούν τα άλλα layouts).
+    _purgeLegacyVideoLayout: function() {
+        try {
+            const raw = localStorage.getItem('mnotes_viewer_layouts');
+            if (!raw) return;
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === 'object' && Object.prototype.hasOwnProperty.call(parsed, '__mnotes_floating_video__')) {
+                delete parsed['__mnotes_floating_video__'];
+                localStorage.setItem('mnotes_viewer_layouts', JSON.stringify(parsed));
+            }
+        } catch (_e) {}
+    },
 
     _readLayoutStore: function() {
+        this._purgeLegacyVideoLayout();
         try {
             const raw = localStorage.getItem('mnotes_viewer_layouts');
             const parsed = raw ? JSON.parse(raw) : {};
@@ -111,12 +122,6 @@ const FloatingTools = {
         const inst = this.instances[viewerId];
         if (!inst || !inst.el) return;
         const el = inst.el;
-        // 483: Floating YouTube video needs its native buttons clickable — never pass-through, never inverted, always opaque.
-        if (inst.kind === 'video') {
-            el.classList.remove('is-translucent', 'is-inverted', 'is-pass-through');
-            el.style.removeProperty('--fw-paper-alpha');
-            return;
-        }
         const prefs = prefsObj || this.getViewPrefs();
         const paperAlpha = Number.isFinite(Number(prefs.opacity)) ? Math.min(1, Math.max(0, Number(prefs.opacity))) : 1;
         const pct = Math.round(paperAlpha * 100);
@@ -567,17 +572,13 @@ const FloatingTools = {
         });
     },
 
-    // Κλείνει ΟΛΑ τα παράθυρα (προεπιλογή: κλείνει ΚΑΙ το αιωρούμενο βίντεο).
-    // Μόνο η αλλαγή τραγουδιού (autoLoadAttachmentsForSong) περνά { keepVideo: true }.
-    closeAll: function(opts) {
-        const keepVideo = !!(opts && opts.keepVideo);
+    // Κλείνει ΟΛΑ τα παράθυρα
+    closeAll: function() {
         this._clearAutoLoadTimers();
         Object.keys(this.instances).forEach(id => {
-            if (keepVideo && id === this.FLOATING_VIDEO_ID) return;
             this.close(id);
         });
         document.querySelectorAll('.floating-window').forEach(el => {
-            if (keepVideo && el.id === this.FLOATING_VIDEO_ID) return;
             el.remove();
         });
     },
@@ -603,15 +604,7 @@ const FloatingTools = {
 
         const viewer = document.getElementById(viewerId);
         const closedUrl = (instance && ((instance.attObj && instance.attObj.originalUrl) || instance.url)) || (viewer && viewer.dataset.url) || '';
-        const isVideoClose = !!(instance && instance.kind === 'video');
-        if (isVideoClose && opts && opts.userClosed && !opts.skipDockCallback && window.mNotes?.ui?.player?.dockVideo) {
-            if (viewer) viewer.remove();
-            delete this.instances[viewerId];
-            this._repositionMinimizedTabs();
-            window.mNotes.ui.player.dockVideo({ autoplay: false, skipCountdown: true, fromWindowClose: true });
-            return;
-        }
-        if (opts && opts.userClosed && !isVideoClose && window.mNotes?.ui?.visuals?.upsertAttachmentState) {
+        if (opts && opts.userClosed && window.mNotes?.ui?.visuals?.upsertAttachmentState) {
             const songId = (instance && instance._targetSongId) || (typeof currentSongId !== 'undefined' ? currentSongId : null);
             if (songId) {
                 const attProbe = (instance && instance.attObj)
@@ -624,7 +617,7 @@ const FloatingTools = {
                 });
             }
         }
-        if (closedUrl && !isVideoClose) {
+        if (closedUrl) {
             try {
                 const allLayouts = this._readLayoutStore();
                 if (allLayouts && allLayouts[closedUrl]) {
@@ -653,121 +646,6 @@ const FloatingTools = {
         if (tLow.includes('image') || /\.(jpg|jpeg|png|webp|gif|svg|bmp)$/i.test(cleanUrl)) return 'image';
         if (tLow.includes('pdf') || cleanUrl.endsWith('.pdf')) return 'pdf';
         return 'unknown';
-    },
-
-    /**
-     * 483: Floating YouTube video window reusing the existing FloatingTools system
-     * (drag, resize, bringToFront, stage bounds, minimize without pausing iframe, layout memory).
-     */
-    openVideoWindow: function(titleText, opts) {
-        const viewerId = this.FLOATING_VIDEO_ID;
-        const layoutKey = this.FLOATING_VIDEO_KEY;
-        const existing = this.instances[viewerId];
-        if (existing && existing.el && document.body.contains(existing.el)) {
-            const titleSpan = existing.el.querySelector('.fw-title-text');
-            if (titleSpan && titleText) titleSpan.textContent = String(titleText);
-            if (existing.isMinimized && !(opts && opts.keepMinimized)) {
-                this.setMinimized(viewerId, false);
-            }
-            this.bringToFront(viewerId);
-            return document.getElementById('fw-video-embed-box');
-        }
-
-        const viewer = document.createElement('div');
-        viewer.id = viewerId;
-        viewer.className = 'floating-window is-video';
-        viewer.dataset.kind = 'video';
-        viewer.dataset.url = layoutKey;
-
-        const bounds = this.getStageBounds();
-        const isMob = typeof window.isMobileView === 'function' && window.isMobileView();
-        const minW = 280;
-        const minH = 195;
-        const defW = isMob
-            ? Math.max(minW, Math.min(340, bounds.width))
-            : Math.max(minW, Math.min(440, Math.floor(bounds.width * 0.56)));
-        const defH = Math.max(minH, Math.min(bounds.height, Math.round((defW - 4) * 9 / 16) + 32));
-        const baseLeft = Math.max(bounds.left, Math.min(bounds.right - defW, bounds.right - defW - 10));
-        const baseTop = Math.max(bounds.top, Math.min(bounds.bottom - defH, bounds.top + 8));
-
-        viewer.style.cssText = `position:fixed; top:${baseTop}px; left:${baseLeft}px; width:${defW}px; height:${defH}px; min-width:${minW}px; min-height:${minH}px; max-width:calc(100vw - 16px); max-height:calc(100dvh - 16px); z-index:501; display:flex; flex-direction:column; overflow:hidden; resize:none; box-sizing:border-box;`;
-
-        const esc = (v) => this._esc(v);
-        const safeTitle = esc(String(titleText || 'YouTube'));
-        const dockLbl = esc(typeof t === 'function' ? t('btn_video_dock', 'Επιστροφή στα Βοηθήματα') : 'Επιστροφή στα Βοηθήματα');
-        const minLbl = esc(typeof t === 'function' ? t('ttl_minimize', 'Ελαχιστοποίηση') : 'Ελαχιστοποίηση');
-        const delayLbl = esc(typeof t === 'function' ? t('lbl_play_delay', 'Play delay') : 'Play delay');
-        const closeLbl = esc(typeof t === 'function' ? t('btn_close', 'Κλείσιμο') : 'Κλείσιμο');
-
-        viewer.innerHTML = `
-            <div class="fw-header" id="${viewerId}-header">
-                <span class="fw-title" title="${safeTitle}"><i class="fab fa-youtube" style="color:#ff0000;" aria-hidden="true"></i> <span class="fw-title-text">${safeTitle}</span></span>
-                <div class="fw-controls">
-                    <button type="button" class="btn-video-header-action fw-btn-play-delay btn-play-delay-toggle" onclick="if (typeof window.togglePlayDelayQuick === 'function') window.togglePlayDelayQuick();" title="${delayLbl}" aria-label="${delayLbl}" aria-pressed="false">⏱ 3"</button>
-                    <button type="button" class="fw-btn-dock" onclick="if(window.mNotes?.ui?.player?.dockVideo) window.mNotes.ui.player.dockVideo();" title="${dockLbl}" aria-label="${dockLbl}"><i class="fas fa-arrow-down-left-and-arrow-up-right-to-center" aria-hidden="true"></i></button>
-                    <button type="button" class="fw-btn-min" onclick="FloatingTools.toggleMinimize('${viewerId}')" title="${minLbl}" aria-label="${minLbl}"><i class="fas fa-minus" aria-hidden="true"></i></button>
-                    <button type="button" class="fw-btn-close" onclick="FloatingTools.close('${viewerId}', { userClosed: true })" title="${closeLbl}" aria-label="${closeLbl}"><i class="fas fa-times" aria-hidden="true"></i></button>
-                </div>
-            </div>
-            <div class="fw-body" id="${viewerId}-body">
-                <div id="fw-video-embed-box" style="position:relative; width:100%; height:100%; background:#000;"></div>
-            </div>
-            <div class="fw-resizer" id="${viewerId}-resizer"></div>
-        `;
-
-        document.body.appendChild(viewer);
-        const initTravelX = Math.max(0, bounds.width - defW);
-        const initTravelY = Math.max(0, bounds.height - defH);
-        this.instances[viewerId] = {
-            el: viewer,
-            isMinimized: false,
-            url: layoutKey,
-            title: String(titleText || 'YouTube'),
-            kind: 'video',
-            attObj: { url: layoutKey, originalUrl: layoutKey, name: String(titleText || 'YouTube') },
-            abcSource: null,
-            pdfObj: null,
-            pdfPage: 1,
-            pdfRendering: false,
-            desiredWidth: defW,
-            desiredHeight: defH,
-            relX: initTravelX > 0 ? Math.min(1, Math.max(0, (baseLeft - bounds.left) / initTravelX)) : 1,
-            relY: initTravelY > 0 ? Math.min(1, Math.max(0, (baseTop - bounds.top) / initTravelY)) : 0,
-            relW: bounds.width > 0 ? Math.round((defW / bounds.width) * 10000) / 10000 : 0.45,
-            relH: bounds.height > 0 ? Math.round((defH / bounds.height) * 10000) / 10000 : 0.35,
-            _applyingLayout: true,
-            lastWidth: defW
-        };
-        this.bringToFront(viewerId);
-        this._ensureStageObservers();
-
-        viewer.addEventListener('mousedown', () => this.bringToFront(viewerId));
-        viewer.addEventListener('touchstart', () => {
-            this.bringToFront(viewerId);
-            const cur = this.instances[viewerId];
-            if (cur && cur.isMinimized) this._wakeMinimizedTab(viewerId);
-        }, { passive: true });
-
-        this.makeDraggable(viewer, viewerId);
-        this.makeResizable(viewer, viewerId);
-        this.applySavedLayout(viewerId, layoutKey, { forceExpanded: true });
-        this.clampToViewport(viewerId);
-        this.applyViewPrefs(viewerId);
-        this.instances[viewerId]._applyingLayout = false;
-        if (typeof window.syncPlayDelayButtons === 'function') window.syncPlayDelayButtons();
-
-        return document.getElementById('fw-video-embed-box');
-    },
-
-    closeVideoWindow: function(opts) {
-        const viewerId = this.FLOATING_VIDEO_ID;
-        if (!this.instances[viewerId] && !document.getElementById(viewerId)) return;
-        this.close(viewerId, Object.assign({ userClosed: false, skipDockCallback: true }, opts || {}));
-    },
-
-    isVideoWindowOpen: function() {
-        const viewerId = this.FLOATING_VIDEO_ID;
-        return !!(this.instances[viewerId] && this.instances[viewerId].el && document.body.contains(this.instances[viewerId].el));
     },
 
     _renderUnsupportedBody: function(viewerId) {
@@ -2183,7 +2061,7 @@ function collectInlineAbcAttachments(song) {
 // 7. Γέφυρα Αυτόματης Φόρτωσης (Ανοίγει τα attachments ενός τραγουδιού στη Σκηνή Desktop)
 async function autoLoadAttachmentsForSong(song, opts) {
     if (typeof FloatingTools !== 'undefined') {
-        FloatingTools.closeAll({ keepVideo: true }); // Κλείνει τα προηγούμενα & ακυρώνει τυχόν εκκρεμή timers· κρατά το αιωρούμενο βίντεο στην αλλαγή τραγουδιού
+        FloatingTools.closeAll(); // Κλείνει τα προηγούμενα & ακυρώνει τυχόν εκκρεμή timers
     }
 
     if (!song) return;
