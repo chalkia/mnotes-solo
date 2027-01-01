@@ -1629,41 +1629,59 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
 
     // --- Aliases ---
     window.migratePlayDelaySettings = function() {
-        if (typeof userSettings === 'undefined' || !userSettings) return { playDelay: 3, playDelayEnabled: false };
-        if (typeof userSettings.playDelayEnabled === 'undefined') {
-            const legacy = parseInt(userSettings.playDelay, 10);
-            if (Number.isFinite(legacy) && legacy > 0) {
-                userSettings.playDelayEnabled = true;
-                userSettings.playDelay = Math.min(15, Math.max(1, legacy));
-            } else {
-                userSettings.playDelayEnabled = false;
-                userSettings.playDelay = 3;
+        if (typeof userSettings === 'undefined' || !userSettings) {
+            return { playDelay: 0, playDelayEnabled: false, playDelaySeconds: 3 };
+        }
+        let norm;
+        if (typeof window.AccountPrefs !== 'undefined' && typeof window.AccountPrefs.normalizePlayDelayGroup === 'function') {
+            norm = window.AccountPrefs.normalizePlayDelayGroup(userSettings);
+        } else {
+            const hasNew = (typeof userSettings.playDelayEnabled === 'boolean' || userSettings.playDelaySeconds !== undefined);
+            const rawLegacy = parseInt(userSettings.playDelay, 10);
+            const legacy = Number.isFinite(rawLegacy) ? Math.min(15, Math.max(0, rawLegacy)) : 0;
+            const rawSec = parseInt(userSettings.playDelaySeconds, 10);
+            let sec = (Number.isFinite(rawSec) && rawSec >= 1 && rawSec <= 15) ? rawSec : 3;
+            let enabled = !!userSettings.playDelayEnabled;
+            if (!hasNew) {
+                if (legacy > 0) { enabled = true; sec = legacy; }
+                else { enabled = false; sec = 3; }
+            } else if (legacy > 0 && (!enabled || sec !== legacy)) {
+                enabled = true; sec = legacy;
+            } else if (legacy === 0 && enabled) {
+                enabled = false;
             }
+            norm = { playDelayEnabled: enabled, playDelaySeconds: sec, playDelay: enabled ? sec : 0 };
+        }
+        const changed = (
+            userSettings.playDelayEnabled !== norm.playDelayEnabled ||
+            userSettings.playDelaySeconds !== norm.playDelaySeconds ||
+            userSettings.playDelay !== norm.playDelay
+        );
+        userSettings.playDelayEnabled = norm.playDelayEnabled;
+        userSettings.playDelaySeconds = norm.playDelaySeconds;
+        userSettings.playDelay = norm.playDelay;
+        if (changed) {
             try {
                 if (typeof safeSetLocal === 'function') safeSetLocal('mnotes_settings', JSON.stringify(userSettings));
                 else localStorage.setItem('mnotes_settings', JSON.stringify(userSettings));
             } catch (_) {}
-        } else {
-            const sec = parseInt(userSettings.playDelay, 10);
-            userSettings.playDelay = (Number.isFinite(sec) && sec >= 1 && sec <= 15) ? sec : 3;
-            userSettings.playDelayEnabled = !!userSettings.playDelayEnabled;
         }
-        return { playDelay: userSettings.playDelay, playDelayEnabled: userSettings.playDelayEnabled };
+        return norm;
     };
 
     window.getEffectivePlayDelay = function() {
         const s = window.migratePlayDelaySettings();
-        return s.playDelayEnabled ? s.playDelay : 0;
+        return s.playDelayEnabled ? s.playDelaySeconds : 0;
     };
 
     window.syncPlayDelayButtons = function() {
         const s = window.migratePlayDelaySettings();
-        const label = `⏱ ${s.playDelay}"`;
+        const label = `⏱ ${s.playDelaySeconds}"`;
         const ttlKey = s.playDelayEnabled ? 'ttl_play_delay_on' : 'ttl_play_delay_off';
         const fallback = s.playDelayEnabled
-            ? `Καθυστέρηση Play ΕΝΕΡΓΗ (${s.playDelay}")`
-            : `Καθυστέρηση Play ΑΝΕΝΕΡΓΗ (${s.playDelay}")`;
-        const ttl = (typeof t === 'function' ? t(ttlKey, fallback) : fallback).replace(/\{sec\}/g, String(s.playDelay));
+            ? `Καθυστέρηση Play ΕΝΕΡΓΗ (${s.playDelaySeconds}")`
+            : `Καθυστέρηση Play ΑΝΕΝΕΡΓΗ (${s.playDelaySeconds}")`;
+        const ttl = (typeof t === 'function' ? t(ttlKey, fallback) : fallback).replace(/\{sec\}/g, String(s.playDelaySeconds));
         document.querySelectorAll('.btn-play-delay-toggle').forEach(btn => {
             btn.textContent = label;
             btn.classList.toggle('is-active', !!s.playDelayEnabled);
@@ -1681,7 +1699,8 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
         }
         const s = window.migratePlayDelaySettings();
         userSettings.playDelayEnabled = !s.playDelayEnabled;
-        userSettings.playDelay = s.playDelay;
+        userSettings.playDelaySeconds = s.playDelaySeconds;
+        userSettings.playDelay = userSettings.playDelayEnabled ? userSettings.playDelaySeconds : 0;
         try {
             if (typeof safeSetLocal === 'function') safeSetLocal('mnotes_settings', JSON.stringify(userSettings));
             else localStorage.setItem('mnotes_settings', JSON.stringify(userSettings));
@@ -1689,6 +1708,7 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
         if (typeof window.recordAndSyncAccountPrefs === 'function') {
             window.recordAndSyncAccountPrefs({
                 playDelayEnabled: userSettings.playDelayEnabled,
+                playDelaySeconds: userSettings.playDelaySeconds,
                 playDelay: userSettings.playDelay
             });
         }

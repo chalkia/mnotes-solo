@@ -76,7 +76,7 @@ window.mNotes.ui.settings = window.mNotes.ui.settings || {};
             'setChordDist': userSettings.chordDist || 0,
             'setScrollSpeed': userSettings.scrollSpeed || 50,
             'setScrollDelay': userSettings.scrollDelay || 10,
-            'setPlayDelay': (typeof window.migratePlayDelaySettings === 'function') ? window.migratePlayDelaySettings().playDelay : ((parseInt(userSettings.playDelay, 10) >= 1) ? parseInt(userSettings.playDelay, 10) : 3),
+            'setPlayDelay': (typeof window.migratePlayDelaySettings === 'function') ? window.migratePlayDelaySettings().playDelaySeconds : ((parseInt(userSettings.playDelaySeconds, 10) >= 1) ? parseInt(userSettings.playDelaySeconds, 10) : 3),
             'setRefFreq': userSettings.refFreq || 440,
             'rngPitch': pitchSafe,
             'setMaxCapo': userSettings.maxCapo || 12,
@@ -245,7 +245,8 @@ window.mNotes.ui.settings = window.mNotes.ui.settings || {};
         const playDelayInp = document.getElementById('setPlayDelay');
         if (playDelayInp) {
             const pVal = parseInt(playDelayInp.value, 10);
-            userSettings.playDelay = Number.isFinite(pVal) ? Math.min(15, Math.max(1, pVal)) : 3;
+            userSettings.playDelaySeconds = Number.isFinite(pVal) ? Math.min(15, Math.max(1, pVal)) : 3;
+            userSettings.playDelay = userSettings.playDelayEnabled ? userSettings.playDelaySeconds : 0;
         }
         if (typeof window.syncPlayDelayButtons === 'function') window.syncPlayDelayButtons();
         if (refFreqInp) userSettings.refFreq = parseInt(refFreqInp.value) || 440;
@@ -279,7 +280,7 @@ window.mNotes.ui.settings = window.mNotes.ui.settings || {};
             const nextPrefs = readLocalAccountPrefs();
             const modalKeys = [
                 'theme', 'accidentalMode', 'maxCapo', 'introLabel', 'interLabel',
-                'showChords', 'smartScrollOnPlay', 'scrollDelay', 'playDelay', 'playDelayEnabled',
+                'showChords', 'smartScrollOnPlay', 'scrollDelay', 'playDelay', 'playDelayEnabled', 'playDelaySeconds',
                 'hideIntroInter', 'keyBadgeAction', 'refFreq', 'attachmentOpacity', 'metronomePitch'
             ];
             const changedPatch = AccountPrefs.diffAccountPrefs(prevPrefs, nextPrefs, modalKeys);

@@ -18,6 +18,7 @@
         'scrollDelay',
         'playDelay',
         'playDelayEnabled',
+        'playDelaySeconds',
         'hideIntroInter',
         'keyBadgeAction',
         'refFreq',
@@ -38,8 +39,9 @@
         showChords: true,
         smartScrollOnPlay: true,
         scrollDelay: 10,
-        playDelay: 3,
+        playDelay: 0,
         playDelayEnabled: false,
+        playDelaySeconds: 3,
         hideIntroInter: false,
         keyBadgeAction: 'key',
         refFreq: 440,
@@ -115,9 +117,11 @@
             case 'scrollDelay':
                 return clampInt(val, 0, 30, ACCOUNT_PREF_DEFAULTS.scrollDelay);
             case 'playDelay':
-                return clampInt(val, 1, 15, ACCOUNT_PREF_DEFAULTS.playDelay);
+                return clampInt(val, 0, 15, ACCOUNT_PREF_DEFAULTS.playDelay);
             case 'playDelayEnabled':
                 return !!val;
+            case 'playDelaySeconds':
+                return clampInt(val, 1, 15, ACCOUNT_PREF_DEFAULTS.playDelaySeconds);
             case 'hideIntroInter':
                 return !!val;
             case 'keyBadgeAction':
@@ -379,10 +383,52 @@
         return JSON.stringify(clean).length;
     }
 
+    /**
+     * 486: Συμβατότητα με live 2.10.0 (η οποία διαβάζει/γράφει μόνο playDelay).
+     * Επιστρέφει { playDelayEnabled, playDelaySeconds, playDelay }.
+     */
+    function normalizePlayDelayGroup(raw) {
+        var r = (raw && typeof raw === 'object') ? raw : {};
+        var hasEnabled = (typeof r.playDelayEnabled === 'boolean');
+        var hasSeconds = (r.playDelaySeconds !== undefined && r.playDelaySeconds !== null && r.playDelaySeconds !== '');
+        var hasLegacy = (r.playDelay !== undefined && r.playDelay !== null && r.playDelay !== '');
+        var legacyNum = hasLegacy ? parseInt(r.playDelay, 10) : NaN;
+        var hasValidLegacy = Number.isFinite(legacyNum);
+        var clampedLegacy = hasValidLegacy ? clampInt(legacyNum, 0, 15, 0) : 0;
+        var sec = hasSeconds ? clampInt(r.playDelaySeconds, 1, 15, 3) : 3;
+
+        // Πρώτη φορά (δεν υπάρχουν τα νέα πεδία)
+        if (!hasEnabled && !hasSeconds) {
+            if (clampedLegacy > 0) {
+                return { playDelayEnabled: true, playDelaySeconds: clampedLegacy, playDelay: clampedLegacy };
+            }
+            return { playDelayEnabled: false, playDelaySeconds: 3, playDelay: 0 };
+        }
+
+        var enabled = hasEnabled ? r.playDelayEnabled : false;
+
+        // Αλλαγή από live 2.10.0: playDelay > 0 και διαφωνεί με τα νέα πεδία
+        if (hasValidLegacy && clampedLegacy > 0 && (enabled !== true || sec !== clampedLegacy)) {
+            return { playDelayEnabled: true, playDelaySeconds: clampedLegacy, playDelay: clampedLegacy };
+        }
+
+        // Αλλαγή από live 2.10.0: playDelay === 0 ενώ ήταν ενεργό
+        if (hasValidLegacy && clampedLegacy === 0 && enabled === true) {
+            return { playDelayEnabled: false, playDelaySeconds: sec, playDelay: 0 };
+        }
+
+        return {
+            playDelayEnabled: enabled,
+            playDelaySeconds: sec,
+            playDelay: enabled ? sec : 0
+        };
+    }
+
     var api = {
         ACCOUNT_PREF_KEYS: ACCOUNT_PREF_KEYS,
         ACCOUNT_PREF_DEFAULTS: ACCOUNT_PREF_DEFAULTS,
         normalizeAccountPrefValue: normalizeAccountPrefValue,
+        normalizePlayDelayGroup: normalizePlayDelayGroup,
         normalizeAccountAppPrefs: normalizeAccountAppPrefs,
         normalizeSongTimingMap: normalizeSongTimingMap,
         diffAccountPrefs: diffAccountPrefs,

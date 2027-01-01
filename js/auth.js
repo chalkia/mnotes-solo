@@ -315,6 +315,9 @@ async function doLogout() {
             }
         });
 
+        if (typeof FloatingTools !== 'undefined' && typeof FloatingTools.closeAll === 'function') {
+            FloatingTools.closeAll();
+        }
         await supabaseClient.auth.signOut();
         window.location.reload();
     } catch (err) {

@@ -228,6 +228,9 @@ function trimLibraryToGuestLimit(reason = 'user') {
    ========================================= */
 async function handleLogout(reason = 'user') {
     console.log("🧹 [Session] Εκκίνηση αποσύνδεσης. Υποβιβασμός σε Guest...");
+    if (typeof FloatingTools !== 'undefined' && typeof FloatingTools.closeAll === 'function') {
+        FloatingTools.closeAll();
+    }
 
     // 1. Σκουπίζουμε τη μνήμη της συνεδρίας (προφίλ cache)
     if (typeof currentUser !== 'undefined' && currentUser) {
@@ -369,6 +372,7 @@ window.readLocalAccountPrefs = function () {
         scrollDelay: us.scrollDelay,
         playDelay: us.playDelay,
         playDelayEnabled: us.playDelayEnabled,
+        playDelaySeconds: us.playDelaySeconds,
         hideIntroInter: us.hideIntroInter,
         keyBadgeAction: us.keyBadgeAction,
         refFreq: us.refFreq,
@@ -390,7 +394,7 @@ window.applyAccountPrefsToLocal = function (appObj, opts) {
     const settingsKeys = [
         'lang', 'theme', 'sortMethod', 'accidentalMode', 'maxCapo',
         'introLabel', 'interLabel', 'showChords', 'smartScrollOnPlay',
-        'scrollDelay', 'playDelay', 'playDelayEnabled', 'hideIntroInter', 'keyBadgeAction',
+        'scrollDelay', 'playDelay', 'playDelayEnabled', 'playDelaySeconds', 'hideIntroInter', 'keyBadgeAction',
         'refFreq', 'metronomePitch'
     ];
     for (const k of settingsKeys) {
@@ -1497,7 +1501,13 @@ async function switchContext(targetId) {
         }
     }
 
+    const prevGroupId = currentGroupId;
     currentGroupId = targetId;
+    // 486β: Κλείσιμο ΟΛΩΝ των αιωρούμενων (και του βίντεο) μόνο σε ΠΡΑΓΜΑΤΙΚΗ αλλαγή βιβλιοθήκης
+    // (όχι στην επαναφόρτωση του ίδιου context κατά το boot, που θα έκλεινε τα auto-opened συνημμένα).
+    if (prevGroupId !== targetId && typeof FloatingTools !== 'undefined' && typeof FloatingTools.closeAll === 'function') {
+        FloatingTools.closeAll();
+    }
     if (typeof syncWorkspaceChrome === 'function') syncWorkspaceChrome();
 
     if (targetId === 'personal') {

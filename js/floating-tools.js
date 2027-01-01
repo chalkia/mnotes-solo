@@ -567,9 +567,10 @@ const FloatingTools = {
         });
     },
 
-    // Κλείνει ΟΛΑ τα παράθυρα (εκτός από το αιωρούμενο βίντεο όταν αλλάζει τραγούδι — το διαχειρίζεται η player.render)
+    // Κλείνει ΟΛΑ τα παράθυρα (προεπιλογή: κλείνει ΚΑΙ το αιωρούμενο βίντεο).
+    // Μόνο η αλλαγή τραγουδιού (autoLoadAttachmentsForSong) περνά { keepVideo: true }.
     closeAll: function(opts) {
-        const keepVideo = (opts && typeof opts.keepVideo === 'boolean') ? opts.keepVideo : true;
+        const keepVideo = !!(opts && opts.keepVideo);
         this._clearAutoLoadTimers();
         Object.keys(this.instances).forEach(id => {
             if (keepVideo && id === this.FLOATING_VIDEO_ID) return;
@@ -2182,7 +2183,7 @@ function collectInlineAbcAttachments(song) {
 // 7. Γέφυρα Αυτόματης Φόρτωσης (Ανοίγει τα attachments ενός τραγουδιού στη Σκηνή Desktop)
 async function autoLoadAttachmentsForSong(song, opts) {
     if (typeof FloatingTools !== 'undefined') {
-        FloatingTools.closeAll(); // Κλείνει τα προηγούμενα & ακυρώνει τυχόν εκκρεμή timers
+        FloatingTools.closeAll({ keepVideo: true }); // Κλείνει τα προηγούμενα & ακυρώνει τυχόν εκκρεμή timers· κρατά το αιωρούμενο βίντεο στην αλλαγή τραγουδιού
     }
 
     if (!song) return;
