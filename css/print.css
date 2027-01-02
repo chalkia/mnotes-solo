@@ -318,7 +318,7 @@ body {
     page-break-inside: avoid;
 }
 
-.print-inline-abc-paper svg [fill]:not([fill="none"]) {
+.print-inline-abc-paper svg [fill]:not([fill="none"]):not([fill="currentColor"]):not([fill="#fff"]):not([fill="#ffffff"]):not([fill="white"]) {
     fill: #000000 !important;
 }
 

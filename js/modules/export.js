@@ -269,34 +269,46 @@ window.mNotes.ui.export = window.mNotes.ui.export || {};
                     <h1>${t('lbl_toc')}</h1>
                     <ul class="print-toc-list" style="font-size: 18px; line-height: 1.6; margin-top: 40px; list-style-type: none; padding-left: 0;">
             `;
-            liveSetlist.forEach((item, index) => {
+            let tocPrintedCount = 0;
+            liveSetlist.forEach((item) => {
             let songId = typeof item === 'object' ? item.id : item;
             let s = resolveActiveSongVariant(songId);
-            if (s) {
-                let sTitle = s.title || t('lbl_untitled');
-                let sArtist = s.artist ? `<span style="color:#666; font-size:14px;"> - ${s.artist}</span>` : "";
-                let realKey = (s.key && s.key !== '-') ? s.key : '';
-                let pTrans = s.personal_transpose || 0;
-                if (realKey && typeof getNote === 'function') {
-                    realKey = getNote(realKey, pTrans, { baseKey: realKey, keyTranspose: pTrans });
-                }
-                let tocKeyBadge = (showTocKey && realKey && realKey !== '-')
-                    ? ` <span class="toc-key-badge" style="margin-left:8px; font-weight:700; color:#333;">(${realKey})</span>`
-                    : '';
-                let tocNum = showSongNumbers ? `<strong>${index + 1}.</strong> ` : '';
-                tocHtml += `<li style="margin-bottom: 10px; border-bottom: 1px dashed #ccc; padding-bottom: 5px;">
-                                ${tocNum}${sTitle} ${sArtist}${tocKeyBadge}
-                            </li>`;
+            if (!s) {
+                console.warn('[ExportPDF] Skipping missing/deleted song in ToC:', songId);
+                return;
             }
+            tocPrintedCount++;
+            let sTitle = s.title || t('lbl_untitled');
+            let sArtist = s.artist ? `<span style="color:#666; font-size:14px;"> - ${s.artist}</span>` : "";
+            let realKey = (s.key && s.key !== '-') ? s.key : '';
+            let pTrans = s.personal_transpose || 0;
+            if (realKey && typeof getNote === 'function') {
+                realKey = getNote(realKey, pTrans, { baseKey: realKey, keyTranspose: pTrans });
+            }
+            let tocKeyBadge = (showTocKey && realKey && realKey !== '-')
+                ? ` <span class="toc-key-badge" style="margin-left:8px; font-weight:700; color:#333;">(${realKey})</span>`
+                : '';
+            let tocNum = showSongNumbers ? `<strong>${tocPrintedCount}.</strong> ` : '';
+            tocHtml += `<li style="margin-bottom: 10px; border-bottom: 1px dashed #ccc; padding-bottom: 5px;">
+                            ${tocNum}${sTitle} ${sArtist}${tocKeyBadge}
+                        </li>`;
         });
             tocHtml += `</ul></div>`;
             fullHtmlBody += tocHtml; 
         }
 
-        liveSetlist.forEach((item, index) => {
+        const printableSongs = [];
+        liveSetlist.forEach((item) => {
             let songId = typeof item === 'object' ? item.id : item;
             let s = resolveActiveSongVariant(songId);
-            if (!s) return;
+            if (!s) {
+                console.warn('[ExportPDF] Skipping missing/deleted song in print:', songId);
+                return;
+            }
+            printableSongs.push(s);
+        });
+
+        printableSongs.forEach((s, pIndex) => {
 
             var title = s.title || t('lbl_untitled');
             var artist = s.artist || "";
@@ -560,8 +572,8 @@ window.mNotes.ui.export = window.mNotes.ui.export || {};
                 htmlBody = htmlBody.replace(/___[A-Z]+_\d+___/g, '');
             }
 
-            let pageBreakClass = index < liveSetlist.length - 1 ? 'page-break' : '';
-            let songNumberHtml = showSongNumbers ? `<span style="color: #666; margin-right: 8px;">${index + 1}.</span>` : "";
+            let pageBreakClass = pIndex < printableSongs.length - 1 ? 'page-break' : '';
+            let songNumberHtml = showSongNumbers ? `<span style="color: #666; margin-right: 8px;">${pIndex + 1}.</span>` : "";
             
             fullHtmlBody += `
                 <div class="song-page ${pageBreakClass}">
