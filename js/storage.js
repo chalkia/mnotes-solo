@@ -1922,6 +1922,10 @@ window.renderAbcWithTab = function (target, abcText, baseOpts, ctx) {
             let allOk = true;
             for (let i = 0; i < svgs.length; i++) {
                 const res = AT.finish(svgs[i], tune, abc, tab, { paper });
+                if (res && res.headerOnly === true) {
+                    // 497: SVG μόνο με τίτλο/λόγια (χωρίς πεντάγραμμο) δεν αποτελεί αποτυχία
+                    continue;
+                }
                 if (!res || res.ok !== true) {
                     allOk = false;
                 }

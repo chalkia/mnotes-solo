@@ -22,7 +22,7 @@
 }(typeof self !== 'undefined' ? self : this, function () {
   'use strict';
 
-  const VERSION = '1.0.0';
+  const VERSION = '1.0.1';
   const MAX_FRET = 24;
   const MAX_STRINGS = 6; // όσες γραμμές σχεδιάζει η ABCJS
   const LINE_RE = /^[ \t]*%%((?:[A-Za-z]\w*-)?tab)[ \t]*:[ \t]*(.*?)[ \t]*$/i;
@@ -344,14 +344,21 @@
   // → { ok, only, notes: [{ startChar, endChar, midi, string, fret, auto, chosen, el, x, top, bottom, lines }] }
   //   midi null: ακόρντο, εκτός έκτασης ή συνέχεια σύζευξης. auto: η χορδή που θα είχε χωρίς !Ns!. lines: ύψος κάθε χορδής, 1η πρώτη.
   //   Τα x, lines… είναι μέσα στο στοιχείο της γραμμής (g.abcjs-staff-wrapper) που περιέχει το el
+  //
+  // Με oneSvgPerLine η ABCJS δίνει ένα svg ανά γραμμή, και ένα μόνο για τον τίτλο. Δώσε το στοιχείο (τα διορθώνει όλα μαζί)
+  // ή κάθε svg χωριστά. Svg χωρίς πεντάγραμμο → { ok: true, only: false, headerOnly: true, notes: [] }, μένει όπως είναι
   function finish(target, tune, abcText, tab, opts) {
     const o = opts || {};
     const paper = o.paper || 'white';
-    const svg = target && target.tagName && target.tagName.toLowerCase() === 'svg' ? target : (target && target.querySelector('svg'));
     const fail = { ok: false, only: false, notes: [] };
-    if (!svg || !tune || !tab) return fail;
-    const wrappers = Array.from(svg.querySelectorAll('g.abcjs-staff-wrapper'));
-    const systems = wrappers.map(w => readSystem(w, tab)).filter(Boolean);
+    if (!target || !tune || !tab) return fail;
+    const single = Boolean(target.tagName && target.tagName.toLowerCase() === 'svg');
+    const pages = (single ? [target] : Array.from(target.querySelectorAll('svg')))
+      .map(svg => ({ svg, wrappers: Array.from(svg.querySelectorAll('g.abcjs-staff-wrapper')) }))
+      .filter(p => p.wrappers.length);
+    if (!pages.length) return single ? { ok: true, only: false, headerOnly: true, notes: [] } : fail;
+    pages.forEach(p => { p.systems = p.wrappers.map(w => readSystem(w, tab)).filter(Boolean); });
+    const systems = pages.reduce((a, p) => a.concat(p.systems), []);
     if (!systems.length || systems.some(s => !(s.bottom - s.top > 0) && s.lineEls.length > 1)) return fail; // κρυφό στοιχείο: δεν μετριέται
 
     systems.forEach(s => {
@@ -361,6 +368,7 @@
 
     const byWrapper = new Map(systems.map(s => [s.el, s]));
     const notes = [];
+    let before = null; // η προηγούμενη νότα, και από άλλη γραμμή
     (tune.lines || []).forEach(line => {
       const voice = line.staff && line.staff[0] && line.staff[0].voices && line.staff[0].voices[0];
       if (!voice) return;
@@ -368,21 +376,32 @@
         const node = el.abselem && el.abselem.elemset && el.abselem.elemset[0];
         if (el.el_type !== 'note' || !node) return;
         const sys = byWrapper.get(node.closest('g.abcjs-staff-wrapper'));
-        if (sys) sys.notes.push({ el, node });
+        if (sys) sys.notes.push({ el, node, before });
+        if (!el.rest) before = node;
       });
     });
 
     systems.forEach(s => { s.placed = []; placeNumbers(s, tab, abcText, s.placed); notes.push(...s.placed); });
     systems.forEach(s => backgrounds(s.el, paper));
 
-    const labels = Array.from(svg.querySelectorAll('.abcjs-instrument-name'));
-    labels.slice(1).forEach(t => t.remove());
-    if (labels[0]) labels[0].setAttribute('transform', `translate(${(systems[0].left - box(labels[0]).x).toFixed(1)} 0)`);
+    const labels = pages.reduce((a, p) => a.concat(Array.from(p.svg.querySelectorAll('.abcjs-instrument-name'))), []);
+    const kept = single && labelBefore(target) ? null : labels[0];
+    labels.forEach(t => { if (t !== kept) t.remove(); });
+    if (kept) kept.setAttribute('transform', `translate(${(systems[0].left - box(kept).x).toFixed(1)} 0)`);
 
     const wantOnly = o.only !== undefined ? Boolean(o.only) : tab.only;
-    const canOnly = systems.length === wrappers.length && systems.every(s => s.music.length === 1); // όχι στο πιάνο με δύο πεντάγραμμα
-    if (wantOnly && canOnly) onlyTab(svg, systems, labels[0], paper);
+    const canOnly = pages.every(p => p.systems.length === p.wrappers.length) && systems.every(s => s.music.length === 1); // όχι στο πιάνο με δύο πεντάγραμμα
+    if (wantOnly && canOnly) pages.forEach(p => onlyTab(p.svg, p.systems, kept && p.svg.contains(kept) ? kept : null, paper));
     return { ok: true, only: wantOnly && canOnly, notes };
+  }
+
+  // Ένα svg ανά γραμμή (oneSvgPerLine): η ABCJS το βάζει σε δικό του div, με ετικέτα «… section N»
+  function isLineSvg(svg) { return / section \d+$/.test(svg.getAttribute('aria-label') || ''); }
+  function labelBefore(svg) {
+    const box0 = isLineSvg(svg) && svg.parentElement && svg.parentElement.parentElement;
+    if (!box0) return false;
+    const all = Array.from(box0.querySelectorAll('svg'));
+    return all.slice(0, all.indexOf(svg)).some(v => v.querySelector('.abcjs-instrument-name'));
   }
 
   function readSystem(w, tab) {
@@ -540,7 +559,7 @@
 
       // Ο αριθμός μπαίνει μέσα στο στοιχείο της νότας του
       const numbers = [];
-      s.notes.forEach(({ el, node }) => {
+      s.notes.forEach(({ el, node, before }) => {
         const q = s.placed.find(p => p.node === node);
         if (!q || el.rest) return;
         if (q.el) {
@@ -550,8 +569,12 @@
           q.el = node;
         } else { // σύζευξη που συνεχίζεται: ο ίδιος αριθμός σε παρένθεση
           const prev = numbers[numbers.length - 1];
-          (prev ? prev.texts : []).forEach(t => {
-            const n = make('text', { x: q.x.toFixed(2), y: t.getAttribute('y'), 'text-anchor': 'middle', 'font-size': 10, 'font-family': 'Arial', opacity: 0.65, class: 'abcjs-tab-tied', fill: 'currentColor' }, node, `(${t.textContent.trim()})`);
+          // Σύζευξη που περνά σε νέα γραμμή: ο αριθμός είναι στο τέλος της προηγούμενης
+          const tied = !prev && before && el.pitches && el.pitches.some(n => n.endTie);
+          const from = prev ? prev.texts : (tied ? Array.from(before.querySelectorAll('.abcjs-tab-number, .abcjs-tab-tied')) : []);
+          const drop = prev || !from.length ? 0 : s.top - Number(before.getAttribute('data-tab-top'));
+          from.forEach(t => {
+            const n = make('text', { x: q.x.toFixed(2), y: (Number(t.getAttribute('y')) + drop).toFixed(2), 'text-anchor': 'middle', 'font-size': 10, 'font-family': 'Arial', opacity: 0.65, class: 'abcjs-tab-tied', fill: 'currentColor' }, node, `(${t.textContent.trim().replace(/[()]/g, '')})`);
             const b = box(n);
             const r = make('rect', { x: b.x.toFixed(2), y: (b.y + b.height * 0.2).toFixed(2), width: b.width.toFixed(2), height: (b.height * 0.62).toFixed(2), class: 'abcjs-tab-bg' });
             r.style.setProperty('fill', paper, 'important');
@@ -561,7 +584,7 @@
         }
       });
       // Πάνω από τις γραμμές της ταμπλατούρας
-      s.notes.forEach(({ node }) => w.appendChild(node));
+      s.notes.forEach(({ node }) => { w.appendChild(node); node.setAttribute('data-tab-top', s.top.toFixed(2)); });
 
       let low = s.bottom + 8;
       if (lyrics.length) {
@@ -588,14 +611,16 @@
 
     // Τα συστήματα στοιβάζονται ξανά χωρίς τον χώρο του πενταγράμμου. Ό,τι υπάρχει ανάμεσά τους (υπότιτλοι) τα ακολουθεί
     const order = Array.from(svg.children).filter(e => e.tagName === 'g' || e.tagName === 'text');
+    const vb = viewBox(svg);
+    const origin = vb ? vb[1] : 0; // με oneSvgPerLine το svg κάθε γραμμής αρχίζει εκεί που τελείωσε το προηγούμενο
     let y = null, shift = 0;
     const bySys = new Map(systems.map(s => [s.el, s]));
     const flat = order.reduce((a, e) => a.concat(bySys.has(e) || !e.querySelector('g.abcjs-staff-wrapper') ? [e] : Array.from(e.children)), []);
-    let last = 0;
+    let last = null;
     flat.forEach(e => {
       const s = bySys.get(e);
       if (s) {
-        if (y === null) y = Math.min(s.high, last ? last + 6 : 10);
+        if (y === null) y = Math.min(s.high, last !== null ? last + 6 : origin + (origin ? 2 : 10));
         shift = y - s.high;
         shiftY(e, shift);
         s.dy = shift;
@@ -606,19 +631,24 @@
       }
       const b = e.getBBox && box(e);
       if (!b || !b.height) return;
-      if (y === null) { last = Math.max(last, b.y + b.height); return; }
+      if (y === null) { last = Math.max(last === null ? origin : last, b.y + b.height); return; }
       shiftY(e, y - b.y);
       y += b.height + 6;
       last = y;
     });
-    resize(svg, last);
+    resize(svg, last - origin);
+  }
+
+  function viewBox(svg) {
+    const vb = (svg.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
+    return vb.length === 4 && vb[2] > 0 && vb[3] > 0 ? vb : null;
   }
 
   function resize(svg, height) {
     const host = svg.parentElement;
-    const vb = (svg.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
+    const vb = viewBox(svg);
     let ratio = 1;
-    if (vb.length === 4 && vb[2] > 0 && vb[3] > 0) {
+    if (vb) {
       const oldH = vb[3];
       vb[3] = Math.ceil(height);
       ratio = vb[3] / oldH;
@@ -630,15 +660,21 @@
         return;
       }
     } else {
-      const zoom = /scale\(\s*([\d.]+)/.exec(svg.style.transform || ''); // επιλογή scale: μεγέθυνση με CSS, ύψος ήδη μεγεθυμένο
-      const h = Math.ceil(height * (zoom ? Number(zoom[1]) : 1));
+      // Επιλογή scale: μεγέθυνση με CSS. Πάνω από 1 η ABCJS γράφει ύψος ήδη μεγεθυμένο, κάτω από 1 το κανονικό
+      const zoom = /scale\(\s*([\d.]+)/.exec(svg.style.transform || '');
+      const h = Math.ceil(height * (zoom ? Math.max(1, Number(zoom[1])) : 1));
       ratio = h / (parseFloat(svg.getAttribute('height')) || h);
       svg.setAttribute('height', String(h));
     }
-    // Η ABCJS γράφει σταθερό ύψος και στο στοιχείο που έχει το svg
-    const px = host && /px$/.test(host.style.height) ? parseFloat(host.style.height) : 0;
-    if (px > 0) host.style.height = `${(px * ratio).toFixed(1)}px`;
+    // Η ABCJS γράφει σταθερό ύψος και στο στοιχείο που έχει το svg. Με oneSvgPerLine και στο στοιχείο που έχει όλες τις γραμμές
+    const px = pxHeight(host);
+    if (!px) return;
+    host.style.height = `${(px * ratio).toFixed(1)}px`;
+    const outer = isLineSvg(svg) ? host.parentElement : null;
+    const all = pxHeight(outer);
+    if (all) outer.style.height = `${Math.max(0, all + px * (ratio - 1)).toFixed(1)}px`;
   }
+  function pxHeight(e) { return e && /px$/.test(e.style.height) ? parseFloat(e.style.height) : 0; }
 
   return Object.freeze({
     VERSION, TUNINGS, MAX_FRET, MAX_STRINGS,
