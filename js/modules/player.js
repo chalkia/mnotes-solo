@@ -1401,8 +1401,138 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
     let _currentYtState = { ytId: null, startSec: 0, title: '' };
     const PIP_SIZE_KEY = 'mnotes_pip_video_size';
     let _pipWin = null;
+    let _pipIframe = null;
+    let _pipFrameReady = false;
+    let _pipPendingLoad = null;
+    let _pipLastState = { time: 0, playing: false };
+    let _pipSkipNextCountdown = false;
+    let _pipAllowedPlay = false;
+    let _pipHasCompletedInitialStart = false;
     let _pipClosing = false;
     let _pipBeforeUnloadBound = false;
+
+    player._postToPiP = function(payload) {
+        try {
+            if (_pipIframe && _pipIframe.contentWindow) {
+                _pipIframe.contentWindow.postMessage(payload, window.location.origin);
+                return true;
+            }
+        } catch (_e) {}
+        return false;
+    };
+
+    player._sendPiPLoad = function(ytId, startSec, autoResume, skipCountdown) {
+        const startNum = Number(startSec);
+        const cleanStart = (Number.isFinite(startNum) && startNum > 0) ? startNum : 0;
+        _pipLastState = { time: cleanStart, playing: !!autoResume };
+        _pipSkipNextCountdown = !!(skipCountdown && autoResume);
+        _pipAllowedPlay = !!autoResume;
+        _pipHasCompletedInitialStart = cleanStart > 0;
+        const msg = { type: 'load', videoId: ytId, start: cleanStart, play: !!autoResume };
+        if (_pipFrameReady && _pipIframe && _pipIframe.contentWindow) {
+            _pipPendingLoad = null;
+            player._postToPiP(msg);
+        } else {
+            _pipPendingLoad = msg;
+        }
+    };
+
+    player._cancelPiPCountdown = function(shouldPlay) {
+        player._postToPiP({ type: 'cancelCountdown', play: !!shouldPlay });
+        if (window.activePlayCountdown && window.activePlayCountdown._isPip) {
+            window.activePlayCountdown = null;
+        }
+    };
+
+    player._onPiPMessage = function(event) {
+        if (!event || event.origin !== window.location.origin) return;
+        const data = event.data;
+        if (!data || typeof data !== 'object' || data.source !== 'mnotes-pip-video') return;
+        if (_pipIframe && event.source && _pipIframe.contentWindow && event.source !== _pipIframe.contentWindow) return;
+
+        const ev = data.event;
+        if (ev === 'frameLoaded') {
+            _pipFrameReady = true;
+            if (_pipPendingLoad) {
+                const msg = _pipPendingLoad;
+                _pipPendingLoad = null;
+                player._postToPiP(msg);
+            }
+            return;
+        }
+        if (ev === 'ready' || ev === 'state') {
+            if (Number.isFinite(Number(data.time)) && Number(data.time) >= 0) {
+                _pipLastState.time = Number(data.time);
+            }
+            if (typeof data.playing === 'boolean') {
+                _pipLastState.playing = data.playing;
+            }
+            return;
+        }
+        if (ev === 'ended') {
+            if (Number.isFinite(Number(data.time)) && Number(data.time) >= 0) {
+                _pipLastState.time = Number(data.time);
+            }
+            _pipLastState.playing = false;
+            return;
+        }
+        if (ev === 'stateChange') {
+            const st = Number(data.state);
+            if (Number.isFinite(Number(data.time)) && Number(data.time) >= 0) {
+                _pipLastState.time = Number(data.time);
+            }
+            _pipLastState.playing = (st === 1);
+            if (st === 1) {
+                if (_pipSkipNextCountdown) {
+                    _pipSkipNextCountdown = false;
+                    _pipHasCompletedInitialStart = true;
+                    _pipAllowedPlay = false;
+                    return;
+                }
+                const delay = (typeof window.getEffectivePlayDelay === 'function') ? window.getEffectivePlayDelay() : 0;
+                if (delay > 0 && !_pipAllowedPlay) {
+                    player._postToPiP({ type: 'pause' });
+                    _pipLastState.playing = false;
+                    const hint = (typeof t === 'function') ? t('msg_tap_start_now', 'Πάτημα για άμεση εκκίνηση') : 'Πάτημα για άμεση εκκίνηση';
+                    player._postToPiP({ type: 'countdown', seconds: delay, hint });
+                    window.activePlayCountdown = {
+                        _isPip: true,
+                        complete: () => {
+                            _pipHasCompletedInitialStart = true;
+                            _pipAllowedPlay = true;
+                            player._cancelPiPCountdown(true);
+                        },
+                        cancel: () => {
+                            _pipAllowedPlay = false;
+                            player._cancelPiPCountdown(false);
+                        }
+                    };
+                } else {
+                    _pipHasCompletedInitialStart = true;
+                    _pipAllowedPlay = false;
+                }
+            } else if (st === 2) {
+                _pipAllowedPlay = false;
+            }
+            return;
+        }
+        if (ev === 'countdownDone' || ev === 'countdownClick') {
+            _pipHasCompletedInitialStart = true;
+            _pipAllowedPlay = true;
+            window.activePlayCountdown = null;
+            player._postToPiP({ type: 'play' });
+            return;
+        }
+        if (ev === 'error') {
+            console.warn('[PiP] YouTube error code:', data.code);
+            if (Number.isFinite(Number(data.time)) && Number(data.time) >= 0) {
+                _pipLastState.time = Number(data.time);
+            }
+            const errMsg = (typeof t === 'function') ? t('msg_video_pip_error', 'Το βίντεο δεν παίζει σε PiP') : 'Το βίντεο δεν παίζει σε PiP';
+            player.closeVideoPiP();
+            if (typeof showToast === 'function') showToast(errMsg, 'warning');
+        }
+    };
 
     player._readPipSize = function() {
         try {
@@ -1470,6 +1600,7 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
         const esc = (typeof window.escHtml === 'function') ? window.escHtml : (v => String(v || ''));
         const safeTitle = esc(String(titleText || 'YouTube'));
         const retLbl = esc(typeof t === 'function' ? t('btn_video_pip_return', 'Επιστροφή στο mNotes') : 'Επιστροφή στο mNotes');
+        const pipUrl = new URL('pip-video.html', window.location.href).href;
         doc.title = `${String(titleText || 'YouTube')} — mNotes PiP`;
         doc.head.innerHTML = `
             <style>
@@ -1480,7 +1611,7 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
                 .pip-ret-btn { background: transparent; border: 1px solid rgba(255,255,255,0.28); color: #f8fafc; border-radius: 4px; padding: 2px 8px; font-size: 11px; font-weight: 600; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
                 .pip-ret-btn:hover { background: #22c55e; border-color: #22c55e; color: #000; }
                 .pip-stage { position: relative; flex: 1; width: 100%; height: 100%; background: #000; overflow: hidden; }
-                .pip-stage iframe, .pip-stage > div { width: 100%; height: 100%; border: 0; display: block; }
+                .pip-stage iframe { width: 100%; height: 100%; border: 0; display: block; }
             </style>
         `;
         doc.body.innerHTML = `
@@ -1488,8 +1619,12 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
                 <span class="pip-title" id="pip-song-title" title="${safeTitle}">${safeTitle}</span>
                 <button type="button" class="pip-ret-btn" id="pip-return-btn">${retLbl}</button>
             </div>
-            <div class="pip-stage" id="pip-video-box"></div>
+            <div class="pip-stage" id="pip-video-box">
+                <iframe id="pip-video-iframe" src="${esc(pipUrl)}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+            </div>
         `;
+        _pipIframe = doc.getElementById('pip-video-iframe');
+        _pipFrameReady = false;
         const retBtn = doc.getElementById('pip-return-btn');
         if (retBtn) {
             retBtn.addEventListener('click', () => player.closeVideoPiP());
@@ -1526,6 +1661,7 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
         const title = (s && s.title) || _currentYtState.title || 'YouTube';
         _currentYtState.title = title;
 
+        pipWin.addEventListener('message', player._onPiPMessage);
         player._setupPiPDocument(pipWin, title);
 
         const embedBox = document.getElementById('video-embed-box');
@@ -1546,6 +1682,10 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
             });
         }
 
+        if (ytPlayerInstance && typeof ytPlayerInstance.destroy === 'function') {
+            try { ytPlayerInstance.destroy(); } catch (_e) {}
+            ytPlayerInstance = null;
+        }
         player.loadYoutubeVideo(_currentYtState.ytId, _currentYtState.startSec, {
             inPiP: true,
             resumeTime: snap.time,
@@ -1566,10 +1706,11 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
         _pipClosing = true;
         try {
             if (!win.closed) player._savePipSize(win);
-            const snap = player._captureYtPlayback();
+            const snap = { time: _pipLastState.time || 0, wasPlaying: !!_pipLastState.playing };
             const ytId = _currentYtState.ytId;
             const startSec = _currentYtState.startSec || 0;
 
+            player._postToPiP({ type: 'destroy' });
             if (ytPlayerInstance && typeof ytPlayerInstance.destroy === 'function') {
                 try { ytPlayerInstance.destroy(); } catch (_e) {}
                 ytPlayerInstance = null;
@@ -1578,6 +1719,10 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
                 try { window.activePlayCountdown.cancel(); } catch (_e) {}
             }
 
+            try { win.removeEventListener('message', player._onPiPMessage); } catch (_e) {}
+            _pipIframe = null;
+            _pipFrameReady = false;
+            _pipPendingLoad = null;
             _pipWin = null;
             window._activeVideoPipWin = null;
             if (!o.fromPageHide && !win.closed) {
@@ -1643,13 +1788,15 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
         };
 
         const inPiP = !!(o.inPiP && player.isVideoPiPOpen());
-        const targetDoc = inPiP ? _pipWin.document : document;
-        const container = o.targetEl || targetDoc.getElementById(inPiP ? 'pip-video-box' : 'video-embed-box');
+        if (inPiP) {
+            const startArg = resumeTime > 0 ? resumeTime : initialStart;
+            player._sendPiPLoad(ytId, startArg, autoResume, skipNextCountdown);
+            return;
+        }
+        const container = o.targetEl || document.getElementById('video-embed-box');
         if (!container) return;
 
         container.innerHTML = '<div id="yt-player-element" style="width:100%; height:100%; position:absolute; top:0; left:0; border-radius: 8px;"></div>';
-        const mountEl = targetDoc.getElementById('yt-player-element');
-
         const safeGetCurrentTime = () => {
             if (!ytPlayerInstance || typeof ytPlayerInstance.getCurrentTime !== 'function') return null;
             try {
@@ -1671,32 +1818,22 @@ window.mNotes.ui.player = window.mNotes.ui.player || {};
             if (startArg > 0) {
                 playerVars.start = startArg;
             }
-            const targetArg = inPiP ? mountEl : 'yt-player-element';
-            try {
-                ytPlayerInstance = new YT.Player(targetArg, {
-                    videoId: ytId,
-                    playerVars,
-                    events: {
-                        'onReady': () => {
-                            if (resumeTime > 0 && ytPlayerInstance && typeof ytPlayerInstance.seekTo === 'function') {
-                                try { ytPlayerInstance.seekTo(resumeTime, true); } catch(e) {}
-                            }
-                            if (autoResume && ytPlayerInstance && typeof ytPlayerInstance.playVideo === 'function') {
-                                allowedYtPlay = true;
-                                try { ytPlayerInstance.playVideo(); } catch(e) {}
-                            }
-                        },
-                        'onStateChange': onPlayerStateChange
-                    }
-                });
-            } catch (err) {
-                // Fallback για περιπτώσεις όπου το YT.Player δεν δέχεται element από άλλο document (PiP)
-                if (inPiP) {
-                    console.warn('[PiP] Cross-document YT.Player fallback to embed iframe:', err);
-                    const params = `enablejsapi=1&rel=0&showinfo=0${startArg > 0 ? '&start=' + startArg : ''}${autoResume ? '&autoplay=1' : ''}`;
-                    container.innerHTML = `<iframe src="https://www.youtube.com/embed/${encodeURIComponent(ytId)}?${params}" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen style="width:100%; height:100%; border:0;"></iframe>`;
+            ytPlayerInstance = new YT.Player('yt-player-element', {
+                videoId: ytId,
+                playerVars,
+                events: {
+                    'onReady': () => {
+                        if (resumeTime > 0 && ytPlayerInstance && typeof ytPlayerInstance.seekTo === 'function') {
+                            try { ytPlayerInstance.seekTo(resumeTime, true); } catch(e) {}
+                        }
+                        if (autoResume && ytPlayerInstance && typeof ytPlayerInstance.playVideo === 'function') {
+                            allowedYtPlay = true;
+                            try { ytPlayerInstance.playVideo(); } catch(e) {}
+                        }
+                    },
+                    'onStateChange': onPlayerStateChange
                 }
-            }
+            });
         };
 
         function onPlayerStateChange(event) {
